@@ -1,0 +1,14 @@
+[package]
+name = "lumeris-skill-defs-1"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+lumeris-db = { version = "0.1.0", path = "../lumeris-db" }
+lumeris-map-core = { version = "0.1.0", path = "../lumeris-map-core" }
+lumeris-skill = { version = "0.1.0", path = "../lumeris-skill" }
+tracing = "0.1.44"
+
+[dev-dependencies]
+lumeris-skill = { version = "0.1.0", path = "../lumeris-skill", features = ["testkit"] }
+tokio = { version = "1.54.1", features = ["full", "test-util"] }

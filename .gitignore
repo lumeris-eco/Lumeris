@@ -1,0 +1,9 @@
+/target
+/run
+/Config
+**/Config/*.xml
+!/docker/config/*.xml
+*.local.*
+.env
+.env.*
+!.env.example

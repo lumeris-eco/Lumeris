@@ -1,0 +1,64 @@
+<?xml version="1.0"?>
+<LumerisValidation>
+  <!-- docker compose config: SET_BY_ENV values and the DB/login/public hosts are overridden by the LUMERIS_* variables in .env -->
+  <Port>12000</Port>
+
+  <!-- database server address -->
+  <dbhost>postgres</dbhost>
+  
+  <!-- database name for SQL -->
+  <dbname>lumeris</dbname>
+
+  <!-- database server port -->
+  <dbport>5432</dbport>
+
+  <!-- 
+            Info = 1,
+            Warning = 2,
+            Error = 4,
+            SQL = 8,
+            Debug = 16       
+  -->
+  <LogLevel>31</LogLevel>
+
+  <dbuser>lumeris</dbuser>
+  <dbpass>SET_BY_ENV</dbpass>
+
+  <!-- Password used for verify the connection from mapserver -->
+
+  <Password>SET_BY_ENV</Password>
+  <!-- Packet protocoll Version -->
+  <Version>ECO18</Version>
+
+  <!-- 设置服务器IP -->
+  <ServerName>Lumeris</ServerName>
+  <serverip>127.0.0.1:12001</serverip>
+
+  <!-- 服务器維護狀態 -->
+  <ServerClose>False</ServerClose>
+
+  <!-- Auto-maintenance: if MapServerCheck is True, players who try to log in
+       while the map server is offline get the "under maintenance" message
+       immediately at login. GMs (gmlevel >= 50) bypass this check.
+       MapServerHost/MapServerPort point at the map server's client listen port. -->
+  <MapServerCheck>True</MapServerCheck>
+  <MapServerHost>map</MapServerHost>
+  <MapServerPort>12002</MapServerPort>
+
+  <!-- 客戶端指紋 / Client version lock.
+       Saklar utama: <clientversionlock> True = lock NYALA, False = lock MATI (terima semua).
+       <clientgameversion> = daftar fingerprint 6-byte (12 hex char) yang boleh login
+       saat lock nyala. Bisa lebih dari satu, pisah dengan koma. Contoh:
+         <clientgameversion>03E8015F3771</clientgameversion>
+         <clientgameversion>03E8015F3771,042109AA1B31</clientgameversion>
+       Fingerprint bisa tetap tersimpan walau lock dimatikan — tinggal flip <clientversionlock>.
+       Akun GM (gmlevel >= 50) selalu bisa login walau versinya tidak cocok. -->
+  <clientversionlock>False</clientversionlock>
+  <clientgameversion></clientgameversion>
+
+  <!-- 0 = PostgreSQL, the only supported value -->  
+  <DBType>0</DBType>
+  
+  <dbEncoding>utf-8</dbEncoding>
+
+</LumerisValidation>

@@ -1,0 +1,26 @@
+[package]
+name = "lumeris-map"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+chrono = "0.4.45"
+lumeris-db = { version = "0.1.0", path = "../lumeris-db" }
+lumeris-lib = { version = "0.1.0", path = "../lumeris-lib" }
+lumeris-map-core = { version = "0.1.0", path = "../lumeris-map-core" }
+lumeris-scripts = { version = "0.1.0", path = "../lumeris-scripts" }
+lumeris-skill = { version = "0.1.0", path = "../lumeris-skill" }
+lumeris-skill-defs-1 = { version = "0.1.0", path = "../lumeris-skill-defs-1" }
+lumeris-skill-defs-2 = { version = "0.1.0", path = "../lumeris-skill-defs-2" }
+lumeris-skill-defs-3 = { version = "0.1.0", path = "../lumeris-skill-defs-3" }
+roxmltree = "0.21.2"
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres"] }
+tokio = { version = "1.54.1", features = ["full"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+
+[dev-dependencies]
+lumeris-map-core = { version = "0.1.0", path = "../lumeris-map-core", features = ["testkit"] }
+lumeris-skill = { version = "0.1.0", path = "../lumeris-skill", features = ["testkit"] }
+tokio = { version = "1.54.1", features = ["full", "test-util"] }

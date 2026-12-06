@@ -1,0 +1,19 @@
+[package]
+name = "lumeris-skill"
+edition.workspace = true
+version.workspace = true
+
+[features]
+# SkillFixture, smoke sweep, buff symmetry; scripted world RNG of lumeris-map-core
+testkit = ["lumeris-map-core/testkit", "tokio/test-util"]
+
+[dependencies]
+anyhow = "1.0.105"
+lumeris-db = { version = "0.1.0", path = "../lumeris-db" }
+lumeris-map-core = { version = "0.1.0", path = "../lumeris-map-core" }
+tokio = { version = "1.54.1", features = ["full"] }
+tracing = "0.1.44"
+
+[dev-dependencies]
+lumeris-map-core = { version = "0.1.0", path = "../lumeris-map-core", features = ["testkit"] }
+tokio = { version = "1.54.1", features = ["full", "test-util"] }

@@ -1,0 +1,76 @@
+# Lumeris game server: PostgreSQL + validation (12000), login (12001), map (12002).
+# Settings and secrets come from .env (copy .env.example). See README.md.
+name: lumeris
+
+x-server: &server
+  build: . # used by `docker compose up --build`; a server that only pulls never builds
+  image: ${LUMERIS_IMAGE:-lumeris-server:local}
+  restart: unless-stopped
+  init: true # forwards SIGTERM so `docker compose stop` shuts the servers down cleanly
+  volumes:
+    - ${LUMERIS_DATA_DIR:-./run}:/srv/lumeris:ro
+    - ./docker/config:/srv/lumeris/Config:ro
+  environment: &server-env
+    TZ: ${TZ:-UTC}
+    LUMERIS_DB_HOST: postgres
+    LUMERIS_DB_PORT: "5432"
+    LUMERIS_DB_NAME: ${LUMERIS_DB_NAME:-lumeris}
+    LUMERIS_DB_USER: ${LUMERIS_DB_USER:-lumeris}
+    LUMERIS_DB_PASSWORD: ${LUMERIS_DB_PASSWORD:?set LUMERIS_DB_PASSWORD in .env}
+    LUMERIS_PUBLIC_HOST: ${LUMERIS_PUBLIC_HOST:?set LUMERIS_PUBLIC_HOST in .env}
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-trixie
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      POSTGRES_DB: ${LUMERIS_DB_NAME:-lumeris}
+      POSTGRES_USER: ${LUMERIS_DB_USER:-lumeris}
+      POSTGRES_PASSWORD: ${LUMERIS_DB_PASSWORD:?set LUMERIS_DB_PASSWORD in .env}
+    volumes:
+      - lumeris-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${LUMERIS_DB_USER:-lumeris}", "-d", "${LUMERIS_DB_NAME:-lumeris}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  validation:
+    <<: *server
+    command: ["lumeris-validation"]
+    ports:
+      - "12000:12000"
+
+  login:
+    <<: *server
+    command: ["lumeris-login"]
+    environment:
+      <<: *server-env
+      LUMERIS_LINK_PASSWORD: ${LUMERIS_LINK_PASSWORD:?set LUMERIS_LINK_PASSWORD in .env}
+    ports:
+      - "12001:12001"
+
+  map:
+    <<: *server
+    command: ["lumeris-map"]
+    environment:
+      <<: *server-env
+      LUMERIS_LOGIN_HOST: login
+      LUMERIS_LOGIN_PORT: "12001"
+      LUMERIS_LINK_PASSWORD: ${LUMERIS_LINK_PASSWORD:?set LUMERIS_LINK_PASSWORD in .env}
+    # players are saved on shutdown
+    stop_grace_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      login:
+        condition: service_started
+    ports:
+      - "12002:12002"
+
+volumes:
+  lumeris-pgdata:
