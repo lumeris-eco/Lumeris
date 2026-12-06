@@ -5,7 +5,7 @@ use std::any::Any;
 
 use lumeris_map_core::combat::additions::{self, AdditionCore, Behavior, Class, concrete::default_buff};
 use lumeris_map_core::combat::damage::physical_attack_2;
-use lumeris_map_core::combat::skill_util::{count_item, take_item};
+use lumeris_map_core::combat::skill_util::take_item;
 use lumeris_skill::kit::{area, ground};
 use lumeris_skill::prelude::*;
 
@@ -13,8 +13,7 @@ const BOMB: u32 = 10022307;
 
 /// Takes one time bomb and returns 0; -12 without one.
 pub fn try_cast(w: &mut World, s: ActorKey, _d: Option<ActorKey>, _arg: &mut SkillArg) -> i32 {
-    if count_item(w, s, BOMB) > 0 {
-        take_item(w, s, BOMB, 1);
+    if take_item(w, s, BOMB, 1) {
         return 0;
     }
     -12

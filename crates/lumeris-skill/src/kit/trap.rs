@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use lumeris_db::ids::ActorKey;
 use lumeris_map_core::HResult;
 use lumeris_map_core::combat::additions::Buff;
-use lumeris_map_core::combat::skill_util::{check_valid_attack_target, count_item, take_item};
+use lumeris_map_core::combat::skill_util::{check_valid_attack_target, take_item};
 use lumeris_map_core::events::SkillArg;
 use lumeris_map_core::ids::TaskId;
 use lumeris_map_core::world::{HandlerKind, World};
@@ -65,9 +65,7 @@ const PERIOD_MS: i32 = 1000;
 /// Cast check: takes one trap item when the PC has one; returns 0 either way.
 // intentional: the item is taken but not required
 pub fn try_cast(w: &mut World, pc: ActorKey) -> i32 {
-    if count_item(w, pc, TRAP_ITEM) > 0 {
-        take_item(w, pc, TRAP_ITEM, 1);
-    }
+    let _ = take_item(w, pc, TRAP_ITEM, 1);
     0
 }
 

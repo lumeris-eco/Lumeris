@@ -4,7 +4,7 @@
 use lumeris_db::buff::BuffFlag;
 use lumeris_map_core::combat::numcast::cast_u32_f32;
 use lumeris_map_core::combat::flag;
-use lumeris_map_core::combat::skill_util::{count_item, take_item};
+use lumeris_map_core::combat::skill_util::take_item;
 use lumeris_map_core::events::EventType;
 use lumeris_map_core::world::broadcast::broadcast;
 use lumeris_skill::prelude::*;
@@ -13,8 +13,7 @@ const KIT: u32 = 10048800;
 
 /// Takes one first-aid kit → 0, none → -2.
 pub fn try_cast(w: &mut World, s: ActorKey, _d: Option<ActorKey>, _arg: &mut SkillArg) -> i32 {
-    if count_item(w, s, KIT) > 0 {
-        take_item(w, s, KIT, 1);
+    if take_item(w, s, KIT, 1) {
         return 0;
     }
     -2

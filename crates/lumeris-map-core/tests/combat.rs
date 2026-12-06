@@ -498,7 +498,8 @@ fn support_skill_target_must_be_in_range() {
     assert_ne!(cast(&mut t, k), REFUSED, "self");
     assert_ne!(cast(&mut t, other), REFUSED, "an ally in range");
     t.w.pc_mut(other).unwrap().hp = 0;
-    assert_ne!(cast(&mut t, other), REFUSED, "a dead ally (revive)");
+    assert_eq!(cast(&mut t, other), REFUSED, "a dead ally (not a revive skill)");
+    t.w.pc_mut(other).unwrap().hp = 1000;
     let mob = t.step(|w| place_spawn(w, FIXTURE_MAP, PRULU, spawn_ai(1000, 1000, 0))).unwrap();
     assert_ne!(cast(&mut t, mob), REFUSED, "a mob in range");
     t.w.actor_mut(mob).unwrap().invisible = true;

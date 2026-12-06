@@ -2,7 +2,7 @@
 //! Registered ids: 2326.
 
 use lumeris_map_core::combat::damage::physical_attack_1;
-use lumeris_map_core::combat::skill_util::{check_mob_type, count_item, get_pet, take_item};
+use lumeris_map_core::combat::skill_util::{check_mob_type, get_pet, take_item};
 use lumeris_skill::prelude::*;
 
 use crate::group06::active::backpackers::c2_2::gambler::skill_break::weapon_element;
@@ -24,8 +24,7 @@ pub fn try_cast(w: &mut World, s: ActorKey, _d: Option<ActorKey>, _arg: &mut Ski
     if w.pc(s).is_err() {
         return 0;
     }
-    if count_item(w, s, MISSILE) > 0 {
-        take_item(w, s, MISSILE, 1);
+    if take_item(w, s, MISSILE, 1) {
         return 0;
     }
     -2
@@ -44,6 +43,7 @@ pub(crate) mod tests {
 
     use lumeris_db::actor::{Actor, ActorMob, ActorPet};
     use lumeris_db::data::gd;
+    use lumeris_map_core::combat::skill_util::count_item;
     use lumeris_db::item::{ContainerType, Item};
     use lumeris_db::mob::{MobData, MobType};
     use lumeris_map_core::world::HandlerKind;

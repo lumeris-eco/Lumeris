@@ -2,7 +2,7 @@
 //! Registered ids: 2327.
 
 use lumeris_map_core::combat::damage::physical_attack_2;
-use lumeris_map_core::combat::skill_util::{count_item, take_item};
+use lumeris_map_core::combat::skill_util::take_item;
 use lumeris_skill::kit::area::targets;
 use lumeris_skill::prelude::*;
 
@@ -17,8 +17,7 @@ pub fn try_cast(w: &mut World, s: ActorKey, _d: Option<ActorKey>, _arg: &mut Ski
     if !robot(w, s) {
         return -54;
     }
-    if count_item(w, s, MISSILE) > 0 {
-        take_item(w, s, MISSILE, 1);
+    if take_item(w, s, MISSILE, 1) {
         return 0;
     }
     -57

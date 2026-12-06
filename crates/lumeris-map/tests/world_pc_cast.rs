@@ -8,12 +8,16 @@ use std::sync::Arc;
 use lumeris_db::actor::Actor;
 use lumeris_db::data::{DataConfig, DataRoot, GameData, gd};
 use lumeris_db::ids::ActorKey;
+use lumeris_db::map::MapInfo;
 use lumeris_db::mob::AiMode;
 use lumeris_map_core::hooks::{SpawnAi, hooks, install};
 use lumeris_map_core::testkit::{FIXTURE_MAP, TestWorld, fixture};
 use lumeris_map_core::world::HandlerKind;
 use lumeris_map_core::world::actors::{current_key, insert_actor, register_actor};
 use lumeris_skill::mob_ai::hate;
+
+/// A second map with the fixture layout.
+const OTHER_MAP: u32 = 10023997;
 
 fn cast_packet(skill: u16, target: u32, lv: u8) -> Vec<u8> {
     let mut p = vec![0x13, 0x87];
@@ -24,7 +28,7 @@ fn cast_packet(skill: u16, target: u32, lv: u8) -> Vec<u8> {
     p
 }
 
-/// The game data with the fixture map, and a 1500 ms cast time for 2177 through `skill_timing.csv` (the effect.ssp
+/// The game data with the fixture map (also as `OTHER_MAP`), and a 1500 ms cast time for 2177 and 3054 through `skill_timing.csv` (the effect.ssp
 /// value is 0, an instant cast), so the scenario walks the SkillCast task. False without the game data directory.
 fn install_data() -> bool {
     let Some(bin) = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().map(|a| a.join("run")).find(|b| b.join("DB").is_dir())
@@ -34,9 +38,10 @@ fn install_data() -> bool {
     let cfg = DataConfig::from_labels("utf-8", "Shift_JIS").expect("encodings");
     let mut data = GameData::load(&DataRoot::new(bin), &cfg).expect("run loads").0;
     if let Some(info) = fixture().maps.maps.remove(&FIXTURE_MAP) {
+        data.maps.maps.insert(OTHER_MAP, MapInfo { id: OTHER_MAP, ..info.clone() });
         data.maps.maps.insert(FIXTURE_MAP, info);
     }
-    data.skills.apply_timing_csv("2177,1500,1000\n3311,1500,1000\n", "test");
+    data.skills.apply_timing_csv("2177,1500,1000\n3311,1500,1000\n3054,1500,1000\n", "test");
     lumeris_db::data::install(data);
     true
 }
@@ -294,7 +299,8 @@ async fn element_bless_on_self_and_ally_is_accepted() {
     let Some((mut t, sid, pc, _)) = setup(&[3107]) else { return };
     assert!(gd().skills.get_skill(3107, 1).expect("3107").attack());
     let (_, ally) = t.add_pc(FIXTURE_MAP, 10150, 10150);
-    t.w.pc_mut(ally).expect("ally").invisible = false;
+    let a = t.w.pc_mut(ally).expect("ally");
+    (a.invisible, a.hp, a.max_hp) = (false, 1000, 1000);
     let ally_id = t.w.actor(ally).expect("ally").actor_id.0;
     let pc_id = t.w.actor(pc).expect("pc").actor_id.0;
     for (target, k, random) in [(pc_id, pc, 53i16), (ally_id, ally, 54)] {
@@ -303,4 +309,127 @@ async fn element_bless_on_self_and_ally_is_accepted() {
         t.advance(10_000).await;
         assert!(lumeris_map_core::combat::additions::has(&t.w, k, "FireShield"));
     }
+}
+
+/// security: Necromancy (3121) and Energy Freak (2330) run their bodies on `d` without a target check of their own;
+/// both carry ATTACK and data target 2, so the central check refuses them on the caster, a town PC and a party member
+/// in the coliseum (-14), with no target (0xFFFFFFFF, which would land on the caster) and on a dead or distant mob
+/// (-11), and nothing reaches those targets; a live mob in range is accepted.
+#[tokio::test(start_paused = true)]
+async fn necromancy_and_energy_freak_need_a_valid_target() {
+    use lumeris_db::actor::PlayerMode;
+    use lumeris_map_core::combat::additions::has;
+    let Some((mut t, sid, pc, mob)) = setup(&[3121, 2330]) else { return };
+    for id in [3121, 2330] {
+        let s = gd().skills.get_skill(id, 1).expect("skill");
+        assert!(s.attack() && s.data.target == 2, "skill {id}");
+    }
+    t.w.rng_test = lumeris_map_core::world::rng::RngTest { script: std::iter::repeat_n(0, 256).collect(), ..Default::default() };
+    let (town, town_id) = town_pc(&mut t);
+    let (_, mate) = t.add_pc(FIXTURE_MAP, 10150, 10150);
+    let m = t.w.pc_mut(mate).expect("mate");
+    (m.invisible, m.hp, m.max_hp, m.party_id) = (false, 1000, 1000, Some(lumeris_db::ids::PartyId(1)));
+    m.set_mode(PlayerMode::ColiseumMode);
+    let me = t.w.pc_mut(pc).expect("pc");
+    me.party_id = Some(lumeris_db::ids::PartyId(1));
+    me.set_mode(PlayerMode::ColiseumMode);
+    let id_of = |t: &TestWorld, k: ActorKey| t.w.actor(k).expect("actor").actor_id.0;
+    let (pc_id, mate_id, mob_id) = (id_of(&t, pc), id_of(&t, mate), id_of(&t, mob));
+    let mut random = 60i16;
+    let mut cast = |t: &mut TestWorld, skill: u16, target: u32| {
+        random += 1;
+        t.packet(sid, &cast_packet_r(skill, target, random)).expect("cast");
+        cast_result(t, sid)
+    };
+    let gone = ["NeKuRoMaNShi", "Silence", "Poison", "Stone"];
+    for skill in [3121u16, 2330] {
+        assert_eq!(cast(&mut t, skill, 0xFFFF_FFFF), -11, "{skill} with no target");
+        assert_eq!(cast(&mut t, skill, pc_id), -14, "{skill} on the caster");
+        assert_eq!(cast(&mut t, skill, town_id), -14, "{skill} on a town PC");
+        assert_eq!(cast(&mut t, skill, mate_id), -14, "{skill} on a party member");
+        t.w.actor_mut(mob).expect("mob").x = 13050;
+        assert_eq!(cast(&mut t, skill, mob_id), -11, "{skill} on a distant mob");
+        t.w.actor_mut(mob).expect("mob").x = 10150;
+        t.w.actor_mut(mob).expect("mob").hp = 0;
+        assert_eq!(cast(&mut t, skill, mob_id), -11, "{skill} on a dead mob");
+        t.w.actor_mut(mob).expect("mob").hp = 100_000;
+        t.advance(5000).await;
+    }
+    for k in [pc, town, mate, mob] {
+        assert!(gone.iter().all(|n| !has(&t.w, k, n)), "a refused cast reached {k:?}");
+    }
+    for k in [pc, town, mate] {
+        assert_eq!(t.w.actor(k).expect("pc").hp, 1000);
+    }
+    assert_eq!(t.w.actor(mob).expect("mob").hp, 100_000);
+    assert_eq!(cast(&mut t, 3121, mob_id), 0, "a live mob in range");
+    t.advance(5000).await;
+    assert!(has(&t.w, mob, "NeKuRoMaNShi"), "the legitimate cast lands");
+}
+
+/// security: a support skill aimed at another actor needs a live, visible actor on the caster's map within reach.
+/// Healing (3054) is refused on a far ally, on a PC on another map and on a dead ally (-11), also when the ally dies
+/// during the cast time; it is accepted on the caster and on a live ally in range. Resurrection (3055) still reaches a
+/// dead ally.
+#[tokio::test(start_paused = true)]
+async fn support_skill_needs_a_live_target_in_reach() {
+    use lumeris_db::buff::BuffFlag;
+    let Some((mut t, sid, pc, _)) = setup(&[3054, 3055]) else { return };
+    for id in [3054, 3055] {
+        let s = gd().skills.get_skill(id, 1).expect("skill");
+        assert!(!s.attack() && s.data.target == 2, "skill {id}");
+    }
+    let ally_at = |t: &mut TestWorld, map: u32, x: i16| {
+        let (_, k) = t.add_pc(map, x, 10050);
+        let a = t.w.pc_mut(k).expect("ally");
+        (a.invisible, a.hp, a.max_hp) = (false, 500, 1000);
+        (k, t.w.actor(k).expect("ally").actor_id.0)
+    };
+    let (near, near_id) = ally_at(&mut t, FIXTURE_MAP, 10150);
+    let (far, far_id) = ally_at(&mut t, FIXTURE_MAP, 13050);
+    let (away, away_id) = ally_at(&mut t, OTHER_MAP, 10050);
+    let (dead, dead_id) = ally_at(&mut t, FIXTURE_MAP, 10150);
+    let d = t.w.pc_mut(dead).expect("dead");
+    d.hp = 0;
+    d.buff.set(BuffFlag::Dead, true);
+    let pc_id = t.w.actor(pc).expect("pc").actor_id.0;
+    let mut random = 70i16;
+    let mut cast = |t: &mut TestWorld, skill: u16, target: u32| {
+        random += 1;
+        t.packet(sid, &cast_packet_r(skill, target, random)).expect("cast");
+        cast_result(t, sid)
+    };
+    assert_eq!(cast(&mut t, 3054, far_id), -11, "a far ally");
+    assert_eq!(cast(&mut t, 3054, away_id), -11, "a PC on another map");
+    assert_eq!(cast(&mut t, 3054, dead_id), -11, "a dead ally");
+    t.advance(5000).await;
+    for k in [far, away] {
+        assert_eq!(t.w.actor(k).expect("pc").hp, 500, "a refused heal reached {k:?}");
+    }
+    assert_eq!(t.w.actor(dead).expect("dead").hp, 0, "a refused heal reached the dead ally");
+
+    // the ally dies during the cast time: the heal does not land
+    assert_eq!(cast(&mut t, 3054, near_id), 0, "a live ally in range");
+    let n = t.w.pc_mut(near).expect("near");
+    n.hp = 0;
+    n.buff.set(BuffFlag::Dead, true);
+    t.advance(5000).await;
+    let refused = t.sent(sid).iter().any(|p| lumeris_map_core::testkit::op(p) == 0x1389 && p[4] as i8 == -11);
+    assert!(refused, "the cast completes with -11");
+    assert_eq!(t.w.actor(near).expect("near").hp, 0, "the heal reached an ally who died during the cast");
+    let n = t.w.pc_mut(near).expect("near");
+    n.hp = 500;
+    n.buff.set(BuffFlag::Dead, false);
+
+    t.w.actor_mut(pc).expect("pc").hp = 500;
+    assert_eq!(cast(&mut t, 3054, pc_id), 0, "the caster");
+    t.advance(5000).await;
+    assert!(t.w.actor(pc).expect("pc").hp > 500, "the self heal lands");
+    assert_eq!(cast(&mut t, 3054, near_id), 0, "a live ally in range");
+    t.advance(5000).await;
+    assert!(t.w.actor(near).expect("near").hp > 500, "the heal lands");
+
+    assert_eq!(cast(&mut t, 3055, dead_id), 0, "Resurrection on a dead ally");
+    t.advance(5000).await;
+    assert!(t.w.actor(dead).expect("dead").buff.test(BuffFlag::TurningPurple), "the revive offer lands");
 }

@@ -3,7 +3,7 @@
 
 use lumeris_map_core::HResult;
 use lumeris_map_core::combat::additions::{self, concrete};
-use lumeris_map_core::combat::skill_util::{DefaultAdditions, can_addition_apply_default, count_item, take_item};
+use lumeris_map_core::combat::skill_util::{DefaultAdditions, can_addition_apply_default, take_item};
 use lumeris_map_core::ids::TaskId;
 use lumeris_map_core::world::HandlerKind;
 use lumeris_map_core::world::spatial::check_actor_skill_in_range;
@@ -27,8 +27,7 @@ pub fn try_cast(w: &mut World, s: ActorKey, _d: Option<ActorKey>, arg: &mut Skil
     }
     let lv = arg.skill.as_ref().map_or(0, |k| k.level);
     let Some(&item) = ITEMS.get(usize::from(lv)).filter(|_| lv >= 1) else { return -17 };
-    if count_item(w, s, item) > 0 {
-        take_item(w, s, item, 1);
+    if take_item(w, s, item, 1) {
         return 0;
     }
     -2

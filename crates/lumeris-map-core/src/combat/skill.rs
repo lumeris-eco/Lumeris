@@ -717,6 +717,9 @@ fn check_skill(pc: &ActorPc, id: u32, lv: u8) -> bool {
 
 /// Element Bless 3107-3112: ATTACK-flagged support buffs cast on the caster and on allies.
 const SUPPORT_ATTACK: std::ops::RangeInclusive<u32> = 3107..=3112;
+/// Support skills aimed at dead actors: Resurrection 3055 (also cast by the revive items), Vicariously Resu 3251 and
+/// the partner resurrections 6817, 15168, 15172, 15391.
+const REVIVE: [u32; 6] = [3055, 3251, 6817, 15168, 15172, 15391];
 /// Offensive skills without the ATTACK flag: TurnUndead 3078 (a magic attack on the target).
 const OFFENSIVE_NO_ATTACK: [u32; 1] = [3078];
 
@@ -724,16 +727,20 @@ const OFFENSIVE_NO_ATTACK: [u32; 1] = [3078];
 /// skill (ATTACK flag except `SUPPORT_ATTACK`, plus `OFFENSIVE_NO_ATTACK`) aimed at an actor (data target 2, or a
 /// ground skill, target 4, that names an actor other than the caster, since the skill may still hit that actor) needs
 /// a live actor on the caster's map within the skill range (or the weapon range, if longer) plus one tile (-11),
-/// which `valid_attack_target` accepts (-14). 0 = ok. Support and self skills, and target id 0xFFFFFFFF, are not
-/// checked here. A support skill (data target 2) aimed at another actor needs a visible actor on the caster's map in
-/// the same reach (-11); dead targets pass (revives). Without that, Healing (holy damage on undead) could hit any mob
-/// on the map, invisible ones included.
+/// which `valid_attack_target` accepts (-14); target id 0xFFFFFFFF is refused for it (-11). 0 = ok. Support and self
+/// skills, and target id 0xFFFFFFFF on anything else, are not checked here. A support skill (data target 2) aimed at another actor needs a visible actor on the caster's map in
+/// the same reach (-11), and a live one unless the skill is in `REVIVE` (-11). Without that, Healing (holy damage on
+/// undead) could hit any mob on the map, invisible ones included, and a heal or buff could land on a dead actor.
 fn cast_target_err(w: &World, k: ActorKey, skill: &Skill, d_actor: u32) -> i32 {
     let id = skill.id();
     let offensive = if skill.attack() { !SUPPORT_ATTACK.contains(&id) } else { OFFENSIVE_NO_ATTACK.contains(&id) };
     let t = skill.data.target;
-    if !(t == 2 || t == 4) || d_actor == 0xFFFF_FFFF || (!offensive && t == 4) {
+    if !(t == 2 || t == 4) || (!offensive && t == 4) {
         return 0;
+    }
+    // no target: the skill would land on the caster, so a single-target attack needs one
+    if d_actor == 0xFFFF_FFFF {
+        return if offensive && t == 2 { -11 } else { 0 };
     }
     let Ok(pc) = w.pc(k) else { return -11 };
     // a ground skill aimed at the caster is a plain ground cast; the skill gets the caster as its target
@@ -746,11 +753,12 @@ fn cast_target_err(w: &World, k: ActorKey, skill: &Skill, d_actor: u32) -> i32 {
     if a.map_id != pc.map_id {
         return -11;
     }
+    let dead = a.hp == 0 || a.buff.test(BuffFlag::Dead);
     if !offensive {
-        if a.invisible {
+        if a.invisible || (dead && !REVIVE.contains(&id)) {
             return -11;
         }
-    } else if a.hp == 0 || a.buff.test(BuffFlag::Dead) {
+    } else if dead {
         return -11;
     } else if !valid_attack_target(w, k, d) {
         return -14;

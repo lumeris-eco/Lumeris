@@ -2,7 +2,7 @@
 //! Registered ids: 2362.
 
 use lumeris_map_core::combat::damage::physical_attack_1;
-use lumeris_map_core::combat::skill_util::{check_valid_attack_target, count_item, create_auto_cast_info, take_item};
+use lumeris_map_core::combat::skill_util::{check_valid_attack_target, create_auto_cast_info, take_item};
 use lumeris_skill::prelude::*;
 
 use crate::group09::active::fighter::c2_2::bountyhunter::slash::weapon_element;
@@ -14,8 +14,7 @@ pub fn try_cast(w: &mut World, s: ActorKey, d: Option<ActorKey>, _arg: &mut Skil
     if !d.is_some_and(|d| check_valid_attack_target(w, s, d)) {
         return -14;
     }
-    if count_item(w, s, BOMB) > 0 {
-        take_item(w, s, BOMB, 1);
+    if take_item(w, s, BOMB, 1) {
         0
     } else {
         -2

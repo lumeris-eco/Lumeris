@@ -83,13 +83,9 @@ pub(crate) fn status_msg(w: &mut World, a: ActorKey, c: &AdditionCore, enter: bo
     }
 }
 
-/// Takes one item `id` when `count_item` is above 0: true when one was taken (false for a non-PC).
+/// Takes one item `id`: true when one was taken (false for a non-PC).
 pub(crate) fn take_one(w: &mut World, a: ActorKey, id: u32) -> bool {
-    if lumeris_map_core::combat::skill_util::count_item(w, a, id) > 0 {
-        lumeris_map_core::combat::skill_util::take_item(w, a, id, 1);
-        return true;
-    }
-    false
+    lumeris_map_core::combat::skill_util::take_item(w, a, id, 1)
 }
 
 /// Max of dual/main level of skill 994 (poison mastery), 0 when not learned.

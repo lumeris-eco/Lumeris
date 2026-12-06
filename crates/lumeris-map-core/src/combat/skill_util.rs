@@ -685,9 +685,11 @@ pub fn count_item(w: &World, pc: ActorKey, item_id: u32) -> i32 {
     w.pc(pc).ok().and_then(|p| p.inventory.get_item_by(item_id, SearchType::ItemId)).map_or(0, |i| i32::from(i.stack))
 }
 
-/// Deletes `count` items with `item_id`.
-pub fn take_item(w: &mut World, pc: ActorKey, item_id: u32, count: u16) {
-    crate::item::delete_item_id(w, pc, item_id, count, true);
+/// Deletes `count` items with `item_id` from the first stack; false (nothing taken) when that stack holds fewer.
+// security: callers gate any reward on the result, so a missing or short item never pays out
+#[must_use]
+pub fn take_item(w: &mut World, pc: ActorKey, item_id: u32, count: u16) -> bool {
+    count_item(w, pc, item_id) >= i32::from(count) && crate::item::delete_item_id(w, pc, item_id, count, true).is_some()
 }
 
 /// Adds `count` single identified items. Returns copies of them.

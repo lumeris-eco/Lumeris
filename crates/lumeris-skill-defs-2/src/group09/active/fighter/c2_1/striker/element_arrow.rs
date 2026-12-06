@@ -8,7 +8,7 @@ use lumeris_db::global::{ActorType, AttackType};
 use lumeris_db::item::{EquipSlot, ItemType};
 use lumeris_map_core::combat::additions::{self, AdditionCore, Behavior, concrete::default_buff};
 use lumeris_map_core::combat::damage::physical_attack_1;
-use lumeris_map_core::combat::skill_util::{count_item, get_possessed_actor, is_equipment_right, take_item};
+use lumeris_map_core::combat::skill_util::{get_possessed_actor, is_equipment_right, take_item};
 use lumeris_map_core::events::{EventType, SkillArgType};
 use lumeris_map_core::world::broadcast::broadcast;
 use lumeris_skill::prelude::*;
@@ -58,8 +58,7 @@ pub fn try_cast(w: &mut World, s: ActorKey, _d: Option<ActorKey>, _arg: &mut Ski
     }
     let item = item_of(element);
     let left = w.pc(s).ok().and_then(|p| p.inventory.equipment(EquipSlot::LeftHand)).map(|i| i.id);
-    if count_item(w, s, item) > 0 {
-        take_item(w, s, item, 1);
+    if take_item(w, s, item, 1) {
         0
     } else if left == Some(item) {
         -55

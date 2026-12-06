@@ -30,8 +30,7 @@ pub fn proc(w: &mut World, s: ActorKey, d: ActorKey, arg: &mut SkillArg, lv: u8)
     if w.pc(s).is_err() {
         return;
     }
-    if count_item(w, s, item) > 0 {
-        take_item(w, s, item, 1);
+    if take_item(w, s, item, 1) {
         let element = w.resolve(s).map_or(Element::Neutral, |a| a.actor.weapon_element());
         physical_attack_1(w, s, d, arg, element, factor);
     }

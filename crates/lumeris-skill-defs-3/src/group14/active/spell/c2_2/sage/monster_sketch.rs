@@ -32,12 +32,11 @@ pub fn proc(w: &mut World, s: ActorKey, d: ActorKey, _arg: &mut SkillArg, _lv: u
     else {
         return;
     };
-    // security: the Sketchbook check of `try_cast` is redone here, so a book used up during the cast time cannot
-    // yield a finished one for free
-    if w.pc(s).is_err() || count_item(w, s, SKETCHBOOK) == 0 {
+    // security: the finished sketch is gated on actually taking a Sketchbook now, so a book used up during the cast
+    // time (or never there) cannot yield one for free
+    if w.pc(s).is_err() || !take_item(w, s, SKETCHBOOK, 1) {
         return;
     }
-    take_item(w, s, SKETCHBOOK, 1);
     let finished = |pc: &lumeris_db::actor::ActorPc| -> Vec<u32> {
         let ware = pc.inventory.ware_house().iter().flat_map(|(_, l)| l.iter());
         pc.inventory
@@ -119,6 +118,24 @@ mod tests {
         let ware: Vec<u32> = p.inventory.ware_house().iter().flat_map(|(_, l)| l.iter()).map(|i| i.pict_id).collect();
         let mob_id = fx.t.w.resolve(mob).and_then(|a| a.actor.as_mob().map(|m| m.mob_id()));
         assert_eq!(ware.first().copied(), mob_id);
+    }
+
+    /// Security: `take_item` reports a short take (two asked, one held) and takes nothing, so the proc can gate the
+    /// finished sketch on it.
+    #[test]
+    fn take_item_short_reports_false() {
+        use lumeris_map_core::combat::skill_util::{count_item, take_item};
+        let mut fx = SkillFixture::new();
+        let pc = fx.pc;
+        let items = &lumeris_db::data::gd().items.items;
+        let mut book = items.new_item(1, true);
+        book.id = super::SKETCHBOOK;
+        let p = fx.t.w.pc_mut(pc).expect("pc");
+        p.inventory.add_item(lumeris_db::item::types::ContainerType::Body, book, items).expect("add");
+        assert!(!take_item(&mut fx.t.w, pc, super::SKETCHBOOK, 2));
+        assert_eq!(count_item(&fx.t.w, pc, super::SKETCHBOOK), 1);
+        assert!(take_item(&mut fx.t.w, pc, super::SKETCHBOOK, 1));
+        assert!(!take_item(&mut fx.t.w, pc, super::SKETCHBOOK, 1));
     }
 
     /// A Sketchbook gone by the time of the proc gives nothing.
