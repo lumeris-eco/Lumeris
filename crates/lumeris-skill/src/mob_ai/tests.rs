@@ -371,6 +371,8 @@ async fn runner_order_due_mirror_quantum() {
 #[tokio::test(start_paused = true)]
 async fn runner_stale_entry_not_ticked() {
     let mut t = world();
+    // a PC keeps the map awake (a dormant runner skips the pass)
+    t.add_pc(FIXTURE_MAP, 5000, 5000);
     let m = mob(&mut t.w, 1100, 1000, 400, 0);
     events::start(&mut t.w, m);
     let now = Instant::now() + Duration::from_secs(7);
@@ -418,4 +420,36 @@ async fn runner_rebuilds_lost_proxy() {
     t.advance(2_000).await;
     assert!(t.w.ai_runners.contains_key(&FIXTURE_MAP));
     assert_eq!(runner::ext(&t.w).unwrap().runners[&FIXTURE_MAP].ais, [m]);
+}
+
+/// Dormant maps: a map with no PC, partner, pet or golem runs no AI callback (43k idle mobs wandering for
+/// nobody burned a core); the first PC on the map wakes the runner and the AIs tick again.
+#[tokio::test(start_paused = true)]
+async fn runner_dormant_without_players() {
+    let mut t = world();
+    let m = mob(&mut t.w, 1100, 1000, 400, ai_flag::NO_MOVE);
+    events::start(&mut t.w, m);
+    let due = obj(&t.w, m).unwrap().next_update;
+    t.advance(60_000).await;
+    assert_eq!(obj(&t.w, m).unwrap().next_update, due, "no AI callback on a map without players");
+    t.add_pc(FIXTURE_MAP, 1000, 1000);
+    t.advance(15_000).await;
+    assert!(obj(&t.w, m).unwrap().next_update > Instant::now() - Duration::from_secs(10), "the first PC wakes the AIs");
+}
+
+/// Waking a dormant map re-seeds only the dues that went stale: a hit landed before the runner's poll keeps its
+/// immediate due (it is answered at once) and is not pushed out by the 1-6 s wake spread.
+#[tokio::test(start_paused = true)]
+async fn runner_dormant_wake_keeps_event_due() {
+    let mut t = world();
+    let m = mob(&mut t.w, 1100, 1000, 400, ai_flag::NO_MOVE);
+    t.w.resolve_mut(m).unwrap().actor.as_mob_mut().unwrap().mob_range = 1.0;
+    events::start(&mut t.w, m);
+    t.advance(60_000).await;
+    let (_, pc) = t.add_pc(FIXTURE_MAP, 1000, 1000);
+    t.w.actor_mut(pc).unwrap().hp = 100;
+    events::on_attacked(&mut t.w, m, pc, 100);
+    t.w.rng_test = RngTest::strict([50]);
+    runner::tick_map(&mut t.w, FIXTURE_MAP, Instant::now() + Duration::from_millis(1));
+    assert_eq!(world_log(&t.w), [(0, 99)], "the hit's callback ran on wake (its attack roll)");
 }

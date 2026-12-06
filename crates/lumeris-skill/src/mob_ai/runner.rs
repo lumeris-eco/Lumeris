@@ -18,6 +18,8 @@ use super::{ms, obj, obj_mut, set_next_update, tick};
 
 /// The runner wakes at most every 10 ms.
 pub const AI_WAKE_QUANTUM_MS: u64 = 10;
+/// A dormant runner (no PC, partner, pet or golem on its map) checks for one this often.
+pub const DORMANT_POLL_MS: u64 = 1000;
 
 /// Process-wide runner counters for load tests: AI duty, wake rate and the worst single map tick.
 pub struct RunnerStats {
@@ -50,6 +52,8 @@ pub struct RunnerState {
     last_wake: Option<Instant>,
     /// Real time spent in this map's ticks.
     pub busy_ns: u64,
+    /// The last wake found no PC, partner, pet or golem on the map.
+    pub dormant: bool,
 }
 
 /// This crate's slot in the world's `skill_ext`, shared by the mob AI runners and the kit's traps.
@@ -200,15 +204,33 @@ pub fn remove(w: &mut World, map: u32, k: ActorKey) {
 /// (strict) runs its callback and is rescheduled with the per-AI jitter `rng.next(0, max(100, period / 4))` when
 /// not moving. Returns the next wake (wake quantum applied).
 pub fn tick_map(w: &mut World, map: u32, now: Instant) -> Option<Instant> {
-    let (deleting, adding) = {
+    let (deleting, adding, prev_wake) = {
         let r = runner_mut(w, map)?;
-        r.last_wake = Some(now);
-        (std::mem::take(&mut r.deleting), std::mem::take(&mut r.adding))
+        let prev = r.last_wake.replace(now);
+        (std::mem::take(&mut r.deleting), std::mem::take(&mut r.adding), prev)
     };
     // the list and its due mirror are rebuilt only when they change; `set_next_update` and `pause` keep
     // the mirror current, so a plain wake is one contiguous scan without a lookup per AI
     if !deleting.is_empty() || !adding.is_empty() {
         rebuild(w, map, &deleting, adding)?;
+    }
+    // dormant maps (a deliberate choice): mobs nobody can see do not tick, else 43k idle wanderers and their
+    // mob-vs-mob visibility scans keep a core busy; the first PC re-seeds the dues over the `start` spread
+    if !awake(w, map) {
+        runner_mut(w, map)?.dormant = true;
+        return Some(now + Duration::from_millis(DORMANT_POLL_MS));
+    }
+    if std::mem::take(&mut runner_mut(w, map)?.dormant) {
+        for k in runner_mut(w, map)?.ais.clone() {
+            // only dues gone stale while dormant; one an event set since the last poll (aggro on the arriving PC,
+            // a hit) stands, so it is answered at once
+            let Some(o) = obj_mut(w, k).filter(|o| o.st.activated && prev_wake.is_none_or(|p| o.next_update < p))
+            else {
+                continue;
+            };
+            let due = now + ms(o.rng.next(1000, 6000));
+            set_next_update(w, k, due);
+        }
     }
     let n = runner_mut(w, map)?.ais.len();
     let mut soonest: Option<Instant> = None;
@@ -264,6 +286,17 @@ pub fn tick_map(w: &mut World, map: u32, now: Instant) -> Option<Instant> {
         i += 1;
     }
     soonest.map(|s| s.max(now + Duration::from_millis(AI_WAKE_QUANTUM_MS)))
+}
+
+/// True when the map holds a PC, partner, pet or golem (or is not hosted here).
+fn awake(w: &World, map: u32) -> bool {
+    use lumeris_db::global::ActorType as T;
+    let Some(m) = w.maps.get(&map) else { return true };
+    !m.pc_by_name.is_empty()
+        || m.actors_by_id.values().any(|&k| {
+            w.resolve(k)
+                .is_some_and(|a| matches!(a.actor.actor_type(), T::Pc | T::Partner | T::Pet | T::Golem))
+        })
 }
 
 /// Removals then additions, gone actors dropped, slots and the due mirror rewritten.
