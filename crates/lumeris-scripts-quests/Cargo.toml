@@ -1,0 +1,15 @@
+[package]
+name = "lumeris-scripts-quests"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+futures = "0.3.31"
+lumeris-db = { version = "0.1.0", path = "../lumeris-db" }
+lumeris-map-core = { version = "0.1.0", path = "../lumeris-map-core" }
+lumeris-scripts = { version = "0.1.0", path = "../lumeris-scripts" }
+
+[dev-dependencies]
+lumeris-lib = { version = "0.1.0", path = "../lumeris-lib" }
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres"] }
+tokio = { version = "1.54.1", features = ["full", "test-util"] }

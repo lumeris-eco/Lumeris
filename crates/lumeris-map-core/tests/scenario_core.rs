@@ -349,7 +349,7 @@ async fn dialog_select_then_disconnect_mid_dialog() {
         eprintln!("LUMERIS_TEST_PG unset: skipped");
         return;
     }
-    let Some(s) = TestServer::start_with(|w| w.script.registry = Registry::build(&EVENTS)).await else { return };
+    let Some(s) = TestServer::start_with(|w| w.script.registry = Registry::build(&[&EVENTS])).await else { return };
     let ia = account(&s, "alice").await;
     let mut a = enter(&s, "alice", ia).await;
     let sid = a.sid(&s);

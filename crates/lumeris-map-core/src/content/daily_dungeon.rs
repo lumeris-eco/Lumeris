@@ -3,7 +3,7 @@
 
 use chrono::{Duration, NaiveDateTime, Timelike};
 use lumeris_db::actor::ActorPc;
-use lumeris_db::global::PcRace;
+use lumeris_db::global::{PcRace, pos_x16to8, pos_y16to8};
 use lumeris_db::data::gd;
 use lumeris_db::ids::ActorKey;
 use lumeris_db::item::EquipSlot;
@@ -13,7 +13,7 @@ use lumeris_lib::Packet;
 use crate::HResult;
 use crate::ids::SessionId;
 use crate::packets::content as pk;
-use crate::extras::dungeon;
+use crate::content::dungeon;
 use crate::social::chat::send_system_text;
 use crate::world::World;
 
@@ -56,6 +56,7 @@ const MSG_MAX_TRUST: &str =
     "Your partner's trust is at maximum. Trust rewards would be wasted. Change your partner first.";
 const MSG_QUEST_POINTS: &str = "You need quest points to enter again today.";
 const MSG_UNAVAILABLE: &str = "This daily dungeon is not available.";
+const MSG_CREATE_FAILED: &str = "Failed to create the daily dungeon.";
 
 /// The reset day start: before 05:00 the day is still yesterday.
 fn day_of(now: NaiveDateTime) -> NaiveDateTime {
@@ -116,10 +117,9 @@ pub fn is_possessing(pc: &lumeris_db::actor::ActorPc) -> bool {
     pc.possession_target != 0
 }
 
-/// Always false: dungeon templates carry no daily flag.
-pub fn is_daily_dungeon_map(map_id: u32) -> bool {
-    let _ = map_id;
-    false
+/// True when the map is a piece of a daily dungeon run.
+pub fn is_daily_dungeon_map(w: &World, map_id: u32) -> bool {
+    dungeon::is_daily_map(w, map_id)
 }
 
 /// partner.reliability >= 9
@@ -251,9 +251,18 @@ pub fn on_daily_dungeon_join(w: &mut World, sid: SessionId, p: &mut Packet) -> H
     });
     if let Some(m) = block {
         send_system_text(w, sid, m);
+        return Ok(());
     }
-    // `has_template` returns false for every daily template, so each join ends at the unavailable check and no
-    // dungeon is created.
+    if cleared {
+        let p = w.pc_mut(k)?;
+        p.set_quest_remaining(p.quest_remaining() - REPEAT_QUEST_POINT_COST);
+    }
+    let p = w.pc(k)?;
+    let Some(info) = w.maps.get(&p.map_id).map(|m| m.info) else { return Ok(()) };
+    let exit = (p.map_id, pos_x16to8(p.x, info.width), pos_y16to8(p.y, info.height));
+    if !dungeon::create_daily(w, k, template, exit, kind, !cleared) {
+        send_system_text(w, sid, MSG_CREATE_FAILED);
+    }
     Ok(())
 }
 

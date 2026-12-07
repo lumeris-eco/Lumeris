@@ -9,8 +9,8 @@ use std::time::Duration;
 use lumeris_lib::frame::Prefix;
 use lumeris_lib::net::{self, PacketReader, PacketWriter};
 use lumeris_map_core::testkit::op;
-use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::net::TcpStream;
 use tokio::time::timeout;
 
 /// How long an `expect` waits for the next packet.
@@ -28,7 +28,9 @@ impl TestClient {
     /// TCP connect and the client side of the key exchange.
     pub async fn connect(addr: SocketAddr) -> io::Result<Self> {
         let mut s = TcpStream::connect(addr).await?;
-        let c = timeout(WAIT, net::connect(&mut s)).await.map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+        let c = timeout(WAIT, net::connect(&mut s))
+            .await
+            .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
         let (r, w) = s.into_split();
         Ok(Self {
             r: PacketReader::new(r, c.clone(), Prefix::U16),
@@ -51,7 +53,10 @@ impl TestClient {
     /// The next packet that is not ignored; `None` on EOF. Panics after `WAIT` or on a read error.
     pub async fn next(&mut self) -> Option<Vec<u8>> {
         loop {
-            let p = timeout(WAIT, self.r.next()).await.expect("timeout waiting for a packet").expect("read error")?;
+            let p = timeout(WAIT, self.r.next())
+                .await
+                .expect("timeout waiting for a packet")
+                .expect("read error")?;
             if !self.ignored.contains(&op(&p)) {
                 return Some(p);
             }
@@ -59,7 +64,10 @@ impl TestClient {
     }
 
     pub async fn expect(&mut self, want: u16) -> Vec<u8> {
-        let p = self.next().await.unwrap_or_else(|| panic!("EOF, expected {want:04X}"));
+        let p = self
+            .next()
+            .await
+            .unwrap_or_else(|| panic!("EOF, expected {want:04X}"));
         assert_eq!(op(&p), want, "expected {want:04X}, got {:02X?}", p);
         p
     }
@@ -108,7 +116,10 @@ impl TestClient {
 
     /// The server closed the connection.
     pub async fn expect_closed(&mut self) {
-        match timeout(WAIT, self.r.next()).await.expect("timeout waiting for close") {
+        match timeout(WAIT, self.r.next())
+            .await
+            .expect("timeout waiting for close")
+        {
             Ok(None) | Err(_) => {}
             Ok(Some(p)) => panic!("expected close, got {p:02X?}"),
         }
@@ -117,17 +128,29 @@ impl TestClient {
 
 /// Compares `got` with a golden: whitespace-separated hex tokens and `$NAME` (4 bytes) or `$NAME:n` (n bytes)
 /// placeholders. The first use of a name captures the bytes into `ids`, later uses must equal them.
-pub fn match_golden(ids: &mut HashMap<String, Vec<u8>>, golden: &str, got: &[u8]) -> Result<(), String> {
+pub fn match_golden(
+    ids: &mut HashMap<String, Vec<u8>>,
+    golden: &str,
+    got: &[u8],
+) -> Result<(), String> {
     let mut at = 0;
     for tok in golden.split_whitespace() {
         if let Some(ph) = tok.strip_prefix('$') {
             let (name, n) = match ph.split_once(':') {
-                Some((name, n)) => (name, n.parse::<usize>().map_err(|_| format!("bad placeholder {tok}"))?),
+                Some((name, n)) => (
+                    name,
+                    n.parse::<usize>()
+                        .map_err(|_| format!("bad placeholder {tok}"))?,
+                ),
                 None => (ph, 4),
             };
-            let bytes = got.get(at..at + n).ok_or_else(|| format!("{got:02X?} too short for {tok} at {at}"))?;
+            let bytes = got
+                .get(at..at + n)
+                .ok_or_else(|| format!("{got:02X?} too short for {tok} at {at}"))?;
             match ids.get(name) {
-                Some(v) if v != bytes => return Err(format!("{tok} at {at}: {bytes:02X?} != captured {v:02X?}")),
+                Some(v) if v != bytes => {
+                    return Err(format!("{tok} at {at}: {bytes:02X?} != captured {v:02X?}"));
+                }
                 Some(_) => {}
                 None => {
                     ids.insert(name.to_owned(), bytes.to_vec());

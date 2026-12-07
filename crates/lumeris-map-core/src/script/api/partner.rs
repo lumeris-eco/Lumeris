@@ -4,7 +4,7 @@ use lumeris_db::actor::GolemType;
 use lumeris_db::ids::ActorKey;
 
 use crate::partner::{golem, managers, marionette, partner as pt};
-use crate::script::ctx::{ScriptCtx, ScriptError};
+use crate::script::ctx::{ScriptCtx, ScriptError, ScriptResult};
 
 impl ScriptCtx {
     /// Rebirths the summoned partner.
@@ -103,6 +103,20 @@ impl ScriptCtx {
 
     pub fn set_partner_auto_feed(&mut self, on: bool) -> Result<(), ScriptError> {
         self.with(|w, h| pt::set_auto_feed(w, h.pc, on))
+    }
+
+    /// Saves the summoned partner's record now; nothing without one.
+    pub fn save_partner(&mut self) -> ScriptResult {
+        self.with(|w, h| {
+            if let Some(k) = crate::partner::summoned(w, h.pc) {
+                crate::partner::save(w, k);
+            }
+        })
+    }
+
+    /// Deploys the summoned partner as a capture unit; false without a partner or when one is already deployed.
+    pub fn send_partner_as_unit(&mut self) -> Result<bool, ScriptError> {
+        self.with(|w, h| pt::send_partner_as_unit(w, h.pc))
     }
 }
 

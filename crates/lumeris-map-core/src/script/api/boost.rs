@@ -54,6 +54,21 @@ impl ScriptCtx {
         self.with(|w, h| B::give_stat_boost(w, h.pc, item, minutes, now()))
     }
 
+    /// Starts the stat boost of a max HP item; the deltas come from the item row, as for `give_stat_boost`.
+    pub fn give_max_hp_boost(&mut self, item: u32, minutes: u32) -> ScriptResult {
+        self.give_stat_boost(item, minutes)
+    }
+
+    /// Starts the stat boost of a max MP item; the deltas come from the item row, as for `give_stat_boost`.
+    pub fn give_max_mp_boost(&mut self, item: u32, minutes: u32) -> ScriptResult {
+        self.give_stat_boost(item, minutes)
+    }
+
+    /// Starts the stat boost of a max SP item; the deltas come from the item row, as for `give_stat_boost`.
+    pub fn give_max_sp_boost(&mut self, item: u32, minutes: u32) -> ScriptResult {
+        self.give_stat_boost(item, minutes)
+    }
+
     /// Starts the EP boost.
     pub fn give_ep_boost(&mut self, item: u32, rate: u32, minutes: u32) -> ScriptResult {
         self.with(|w, h| B::give_ep_boost(w, h.pc, item, rate, minutes, now()))

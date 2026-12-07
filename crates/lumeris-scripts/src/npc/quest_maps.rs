@@ -8,6 +8,7 @@ use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::timers::TimerKey;
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptResult};
 
+use crate::bases::owns_instance;
 use crate::flags::{DJQuest, Neko_06};
 
 // ---- Marsha's Flying Garden (50038000) -------------------------------------------------------------------------
@@ -142,7 +143,10 @@ fn romell(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             return Ok(());
         }
         ctx.pc_mut(|pc| ORBS.iter().for_each(|k| pc.c_int[*k] = 0))?;
-        if ctx.pc_mut(|pc| pc.t_int[INST])? == 0 {
+        // security: a slot whose instance is gone, or now another character's, gets a fresh instance; the PC is never
+        // warped into a map that is not its own
+        let cur = ctx.pc_mut(|pc| pc.t_int[INST])?;
+        if !owns_instance(ctx, cur)? {
             let inst = ctx.create_map_instance(BATTLE_TEMPLATE, EXIT_MAP, 1, 24, true, 1, false)?;
             ctx.pc_mut(|pc| {
                 pc.t_int[INST] = inst;

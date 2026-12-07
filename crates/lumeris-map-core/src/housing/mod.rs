@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use lumeris_db::actor::{Actor, ActorFurniture};
+use lumeris_db::actor::{Actor, ActorEventType, ActorFurniture};
 use lumeris_db::econ::garden::FfGarden;
 use lumeris_db::ids::{ActorKey, CharId, RingId};
 use lumeris_db::item::{ContainerType, Item, WarehousePlace};
@@ -16,7 +16,7 @@ use crate::HResult;
 use crate::events::EventType;
 use crate::ids::SessionId;
 use crate::world::World;
-use crate::world::actors::{current_key, drop_actor, insert_actor, register_actor};
+use crate::world::actors::{current_key, delete_actor, drop_actor, insert_actor, register_actor};
 use crate::world::broadcast::broadcast;
 use crate::world::{HandlerKind, instance};
 
@@ -62,14 +62,37 @@ pub struct HousingWorld {
 #[derive(Debug, Default)]
 pub struct HousingActor {}
 
-/// Disconnect step: the garden and room instances go away with their owner.
-/// The rope actor is not tracked (the item module creates the rope), so only the instances are disposed; the rope
-/// cleanup goes here once the rope is tracked.
+/// Disconnect step: the rope, garden and room go away with their owner.
 pub fn on_logout(w: &mut World, sid: SessionId) -> HResult {
-    let Ok(k) = w.session_pc(sid) else { return Ok(()) };
-    let Ok(pc) = w.pc(k) else { return Ok(()) };
+    if let Ok(k) = w.session_pc(sid) {
+        return_rope(w, k);
+    }
+    Ok(())
+}
+
+/// The rope event actor `char_id` placed (key, event id), lowest actor id first. The garden record holds no rope
+/// link, so the world is scanned.
+pub fn rope_of(w: &World, char_id: CharId) -> Option<(ActorKey, u32)> {
+    w.actors
+        .values()
+        .filter_map(|a| match &a.actor {
+            Actor::Event(e) if e.event_type == ActorEventType::Rope && e.caster == char_id => Some((a.rt.key, e.event_id)),
+            _ => None,
+        })
+        .min_by_key(|(k, _)| k.id.0)
+}
+
+/// Stows the PC's rope (actor and its event clone) and disposes its garden and room instances; the room takes the
+/// garden's exit first. Does nothing without a garden.
+pub fn return_rope(w: &mut World, k: ActorKey) {
+    let Ok(pc) = w.pc(k) else { return };
     let char_id = pc.char_id;
-    let Some((map_id, room_id)) = pc.fgarden.as_ref().map(|g| (g.map_id, g.room_map_id)) else { return Ok(()) };
+    let Some((map_id, room_id)) = pc.fgarden.as_ref().map(|g| (g.map_id, g.room_map_id)) else { return };
+    if let Some((rope, ev)) = rope_of(w, char_id) {
+        delete_actor(w, rope);
+        w.script.registry.remove_dynamic(ev);
+        drop_actor(w, rope);
+    }
     if room_id != 0 {
         let exit = w.maps.get(&map_id).and_then(|m| m.inst.as_ref()).map(|i| (i.exit_map, i.exit_x, i.exit_y));
         if let (Some((m, x, y)), Some(inst)) = (exit, w.maps.get_mut(&room_id).and_then(|r| r.inst.as_mut())) {
@@ -80,11 +103,10 @@ pub fn on_logout(w: &mut World, sid: SessionId) -> HResult {
     if map_id != 0 {
         instance::delete_map_instance(w, map_id);
     }
-    if let Some(g) = w.pc_mut(k)?.fgarden.as_mut() {
+    if let Some(g) = w.pc_mut(k).ok().and_then(|p| p.fgarden.as_mut()) {
         (g.map_id, g.room_map_id) = (0, 0);
     }
     w.housing.fg.remove(&char_id);
-    Ok(())
 }
 
 /// Enter-map step: on a garden instance whose creator has a model house, sends the model-house event area. The

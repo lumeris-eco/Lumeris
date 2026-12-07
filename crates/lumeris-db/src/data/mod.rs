@@ -149,6 +149,7 @@ pub struct GameData {
     pub titles: TitleDb,
     pub announce: Vec<Announce>,
     pub exp: ExpTable,
+    pub dungeons: crate::map::dungeon::DungeonDb,
 }
 
 impl GameData {
@@ -187,6 +188,7 @@ impl GameData {
         econ.load_tamaire(cx)?;
         let announce = announce::load(cx)?;
         let exp = exp::load(cx)?;
+        let dungeons = map::dungeon::load(cx)?;
         let gd = GameData {
             items,
             iris,
@@ -210,6 +212,7 @@ impl GameData {
             titles,
             announce,
             exp,
+            dungeons,
         };
         Ok((gd, std::mem::take(&mut cx.report)))
     }

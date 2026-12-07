@@ -554,6 +554,13 @@ pub fn npc_set_event_area(event: u32, sx: u32, sy: u32, ex: u32, ey: u32, effect
     d
 }
 
+/// Show NPC (0x05DF), 6 bytes: the NPC id at 2.
+pub fn npc_show(npc: u32) -> Vec<u8> {
+    let mut d = pkt(0x05DF, 6);
+    put(&mut d, 2, &npc.to_be_bytes());
+    d
+}
+
 // ---- Daily dungeon ----
 
 /// Daily dungeon info (0x1F77): 10-byte base, grown past 3 ids.

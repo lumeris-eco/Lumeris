@@ -1,4 +1,4 @@
-//! Game content: DEM, Iris cards, dual job, Enshu + Knight Army, ODWar, defence wars and the daily dungeon.
+//! Game content: DEM, Iris cards, dual job, Enshu + Knight Army, ODWar, defence wars, random and daily dungeons.
 //! The infinite corridor packets (0x2294/0x229C) are dispatched to a no-op; level limits are not handled.
 
 use lumeris_db::ids::ActorKey;
@@ -11,6 +11,7 @@ pub mod daily_dungeon;
 pub mod defwar;
 pub mod dem;
 pub mod dual_job;
+pub mod dungeon;
 pub mod enshu;
 pub mod iris;
 pub mod knight_army;
@@ -39,6 +40,7 @@ pub struct ContentWorld {
     pub enshu: enshu::EnshuWorld,
     pub odwar: odwar::OdWarWorld,
     pub defwar: defwar::DefWarWorld,
+    pub dungeon: dungeon::DungeonWorld,
 }
 
 /// Disconnect steps of the content module: the session flags die with the session; only the Enshu queue holds

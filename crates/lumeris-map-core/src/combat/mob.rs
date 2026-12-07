@@ -191,8 +191,26 @@ pub fn place_spawn(w: &mut World, map_id: u32, mob_id: u32, spawn: SpawnAi) -> O
     Some(k)
 }
 
+/// The data root of the boot spawn load, kept for `load_spawn_file`.
+static SPAWN_ROOT: std::sync::OnceLock<lumeris_db::data::DataRoot> = std::sync::OnceLock::new();
+
+/// Spawns one spawn file (path relative to the data root) with every spawn moved to `set_map` (0 = the maps named in
+/// the file). Returns the mobs spawned; 0 before the boot spawn load or when the file cannot be read.
+// the file is read under the world lock: spawn files are a few KiB and only a handful of quest scripts load them
+pub fn load_spawn_file(w: &mut World, file: &str, set_map: u32) -> usize {
+    let Some(root) = SPAWN_ROOT.get() else { return 0 };
+    match root.read(file) {
+        Ok(b) => spawn_defs(w, &parse_spawns(&b, set_map), true, true),
+        Err(e) => {
+            tracing::error!("{file}: {e}");
+            0
+        }
+    }
+}
+
 /// Spawns every `*.xml` under `dir`. Called at boot after the maps are loaded.
 pub fn load_spawns(w: &mut World, root: &lumeris_db::data::DataRoot, dir: &str) -> usize {
+    let _ = SPAWN_ROOT.set(root.clone());
     let files = match root.search(dir, "*.xml", true) {
         Ok(f) => f,
         Err(e) => {
@@ -280,7 +298,7 @@ pub fn on_die_with(w: &mut World, mob: ActorKey, loot: bool) {
     w.add_task(mob, "DeleteCorpse", Box::new(DeleteCorpse { mob }), 5000, 5000);
     let delay = spawn_of(w, mob).map_or(0, |s| s.spawn_delay_ms);
     let map_id = w.resolve(mob).map_or(0, |a| a.actor.map_id);
-    if delay != 0 && !crate::content::daily_dungeon::is_daily_dungeon_map(map_id) {
+    if delay != 0 && !crate::content::daily_dungeon::is_daily_dungeon_map(w, map_id) {
         w.add_task(mob, "Respawn", Box::new(Respawn { mob }), delay, delay);
     }
     if let Some(st) = (hooks().ai.state_mut)(w, mob) {
@@ -306,7 +324,7 @@ fn drops(w: &mut World, mob: ActorKey) {
     let on_map_pc = |w: &World, id| w.maps.get(&map_id).and_then(|m| m.get_actor(id)).is_some_and(|k| w.pc(k).is_ok());
     let allow = table.iter().any(|(&id, &d)| d > 0 && on_map_pc(w, id));
     // only damage by a PC on the map allows drops (an owner's partner trail does not count); daily dungeons never drop
-    if !allow || crate::content::daily_dungeon::is_daily_dungeon_map(map_id) {
+    if !allow || crate::content::daily_dungeon::is_daily_dungeon_map(w, map_id) {
         return;
     }
     let owner = (hooks().ai.first_attacker)(w, mob).filter(|&o| w.pc(o).is_ok());

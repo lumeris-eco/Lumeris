@@ -45,6 +45,8 @@ pub fn on_create(w: &mut World, sid: SessionId, success: bool) {
         if w.pc(k).is_ok_and(|p| p.partner.is_some()) {
             crate::partner::partner::delete_partner(w, k);
         }
+        // security: the capture unit stays on its map, so a map change ends capture mode and removes it
+        crate::partner::partner::delete_unit(w, k);
         // The possession READY flag is cleared together with the pending possession task.
         crate::partner::possession::possession_prepare_cancel(w, k, false);
     }

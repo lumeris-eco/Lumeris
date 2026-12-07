@@ -72,14 +72,15 @@ impl ScriptCtx {
         })
     }
 
-    /// The cancel and FAILED endings of `handle_quest`: texts, sound, one fame lost, the quest dropped. A quest
-    /// dungeon is not destroyed here.
+    /// The cancel and FAILED endings of `handle_quest`: the quest dungeon collapses, then texts, sound, one fame
+    /// lost, the quest dropped.
     async fn quest_fail_ending(
         &mut self,
         text: &str,
         l10n: &str,
         set_failed: bool,
     ) -> ScriptResult {
+        self.quest_dungeon_cancel()?;
         self.say(131, text)?;
         self.say(131, l10n)?;
         self.play_sound(4007, false, 100, 50)?;
@@ -104,6 +105,7 @@ impl ScriptCtx {
         if q.status != QUEST_STATUS_COMPLETED {
             return Ok(());
         }
+        self.quest_dungeon_cancel()?;
         let texts = self.event_texts()?;
         self.say(131, texts.quest_completed)?;
         self.say(131, l(crate::l10n::strings().quest_rewarded))?;
@@ -566,6 +568,17 @@ impl ScriptCtx {
                 .get(&map)
                 .map_or_else(String::new, |m| m.info.name.clone())
         })
+    }
+
+    /// `flag` is set on hosted map (or instance) `map`; false for a map not hosted here.
+    pub fn check_map_flag(&mut self, map: u32, flag: lumeris_db::map::MapFlags) -> Result<bool, ScriptError> {
+        self.with(|w, _| crate::world::flags::map_has_flag(w, map, flag.0 as u32))
+    }
+
+    /// `flag` is set on the PC's current map.
+    pub fn check_pc_map_flag(&mut self, flag: lumeris_db::map::MapFlags) -> Result<bool, ScriptError> {
+        let map = self.pc_mut(|pc| pc.map_id)?;
+        self.check_map_flag(map, flag)
     }
 
     /// The stack of the first matching item. intentional: only the first stack counts.

@@ -11,6 +11,7 @@ use lumeris_lib::Packet;
 
 use super::{find_client, me, member_ref, social_mut};
 use crate::HResult;
+use crate::content::dungeon::DestroyType;
 use crate::db_writer::DbJob;
 use crate::events::{EventType, MapEventArgs};
 use crate::ids::SessionId;
@@ -181,7 +182,6 @@ pub fn party_created(w: &mut World, party: Party, then_add: Option<CharId>) {
     }
     w.social.parties.insert(id, Party { members: Default::default(), ..party });
     add_member(w, id, leader);
-    // a dungeon the leader is in is not told about the party change
     if let Some(m) = then_add
         && find_client(w, m).is_some_and(|(_, k)| w.pc(k).is_ok_and(|p| p.party_id.is_none()))
     {
@@ -212,6 +212,7 @@ pub fn add_member(w: &mut World, id: PartyId, c: CharId) {
     broadcast(w, EventType::PartyNameUpdate, None, k, true);
     save(w, id);
     update_party_info(w, id);
+    member_dungeon_change(w, k, DestroyType::PartyMemberChange);
     // online members only
     for (_, _, s, k) in online(w, id) {
         crate::status_calc::calc_status(w, k);
@@ -219,6 +220,13 @@ pub fn add_member(w: &mut World, id: PartyId, c: CharId) {
         send_roll_info(w, s);
     }
     let _ = sid;
+}
+
+/// A party change of `k` collapses the dungeon `k` created.
+fn member_dungeon_change(w: &mut World, k: ActorKey, why: DestroyType) {
+    if let Some(d) = w.pc(k).ok().map(|p| p.dungeon_id).filter(|&d| d != 0) {
+        crate::content::dungeon::destroy(w, d, why);
+    }
 }
 
 /// Removes `c` from party `id` with `reason`; a party left with one member is dismissed.
@@ -239,9 +247,15 @@ pub fn delete_member(w: &mut World, id: PartyId, c: CharId, reason: i32) {
             revive_marker_exit(w, k, (197, 165));
             crate::status_calc::calc_status(w, k);
             crate::pc::info::send_player_info(w, s);
+            member_dungeon_change(w, k, DestroyType::PartyMemberChange);
         } else {
             w.send(s, pk::party_member(-1, c.0, "", false));
-            // a dungeon the member is in is not told that `c` left
+            // security: a PC that left the party does not stay inside a dungeon of a former member
+            if let Some(d) = w.pc(k).ok().map(|p| p.dungeon_id).filter(|&d| d != 0)
+                && let Some((_, left)) = find_client(w, c)
+            {
+                crate::content::dungeon::send_to_exit(w, d, left);
+            }
         }
     }
     let Some(p) = w.social.parties.get_mut(&id) else { return };
@@ -269,6 +283,7 @@ fn revive_marker_exit(w: &mut World, k: ActorKey, (x, y): (u8, u8)) {
 pub fn party_dismiss(w: &mut World, id: PartyId) {
     let Some(name) = w.social.parties.get(&id).map(|p| p.name.clone()) else { return };
     for (_, _, s, k) in online(w, id) {
+        member_dungeon_change(w, k, DestroyType::PartyDismiss);
         w.send(s, pk::party_delete(id.0, &name, DISMISSED));
         if let Ok(pc) = w.pc_mut(k) {
             pc.party_id = None;
@@ -392,9 +407,26 @@ pub fn update_member_hpmpsp(w: &mut World, pc: CharId) {
     }
 }
 
-/// The party member dungeon position. It needs the dungeon map data, so nothing is sent.
+/// Swaps dungeon positions between `pc` and every other online member (0x1C84 both ways).
 pub fn update_member_dungeon_position(w: &mut World, pc: CharId) {
-    let _ = (w, pc);
+    let Some((_, to)) = others(w, pc) else { return };
+    let Some((me_sid, me)) = find_client(w, pc) else { return };
+    for (s, k) in to {
+        send_member_dungeon_position(w, s, k, me);
+        send_member_dungeon_position(w, me_sid, me, k);
+    }
+}
+
+/// Tells session `to` (PC `to_pc`) where `about` stands; only when both stand on dungeon maps.
+fn send_member_dungeon_position(w: &mut World, to: SessionId, to_pc: ActorKey, about: ActorKey) {
+    let map_of = |k: ActorKey| w.pc(k).ok().map(|p| p.map_id);
+    let (Some(here), Some(there)) = (map_of(to_pc), map_of(about)) else { return };
+    if !crate::content::dungeon::is_dungeon(w, here) {
+        return;
+    }
+    let Some((x, y, dir)) = crate::content::dungeon::dungeon_map_pos(w, there) else { return };
+    let Ok(c) = w.pc(about).map(|p| p.char_id.0) else { return };
+    w.send(to, pk::party_member_dungeon_position(c, there, x, y, dir));
 }
 
 /// Sends the party info, the party name, every member row and their details.

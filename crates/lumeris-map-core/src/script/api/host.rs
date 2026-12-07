@@ -18,10 +18,12 @@ const MISSING_REF: &str = "a required object is missing.";
 impl ScriptCtx {
     /// Warps to tile `(x, y)` of a hosted map only; the tiles convert with the new map's size.
     pub fn warp(&mut self, map: u32, x: u8, y: u8) -> ScriptResult {
-        let Some(info) = gd().maps.get(map) else {
+        // the live map first: an instance id has no map data entry of its own
+        let live = self.with(|w, _| w.maps.get(&map).map(|m| (m.info.width, m.info.height)))?;
+        let Some((width, height)) = live.or_else(|| gd().maps.get(map).map(|i| (i.width, i.height))) else {
             return if self.with(|w, _| w.hosted_maps.contains(&map))? { Err(ScriptError::Msg(MISSING_REF.into())) } else { Ok(()) };
         };
-        self.warp_pos(map, pos_x8to16(x, info.width), pos_y8to16(y, info.height))
+        self.warp_pos(map, pos_x8to16(x, width), pos_y8to16(y, height))
     }
 
     /// Warps to position `(x, y)` (map units) of a hosted map only; an active marionette ends first.

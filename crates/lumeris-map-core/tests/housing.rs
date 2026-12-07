@@ -897,3 +897,23 @@ fn ff_furniture_needs_right_and_lock_holds() {
     t.step(|w| housing::ff_garden::join(w, osid, RING));
     assert_eq!(t.w.pc(ok).unwrap().map_id, FIXTURE_MAP);
 }
+
+fn s_save_ff(ctx: &mut lumeris_map_core::script::ScriptCtx) -> futures::future::BoxFuture<'_, lumeris_map_core::script::ScriptResult> {
+    Box::pin(async move { ctx.save_ff(RING) })
+}
+
+/// The script castle save queues one `save_garden` at once; a ring without a loaded castle queues nothing.
+#[test]
+fn script_save_ff_queues_one_save() {
+    use lumeris_map_core::script::registry::{EventKind, Registry, event_def};
+    static EV: [lumeris_map_core::script::EventDef; 1] = [event_def(20401, "Script.SaveFf", EventKind::Npc, s_save_ff)];
+    let (mut t, mut rx) = tw();
+    t.w.script.registry = Registry::build(&[&EV]);
+    let (sid, k) = add_pc(&mut t, FIXTURE_MAP, 100, 100);
+    t.step(|w| lumeris_map_core::script::event_activate(w, sid, 20401));
+    assert_eq!(saves(&mut rx), 0);
+    set_ring_ff(&mut t, k, vec![]);
+    t.w.housing.ff.get_mut(&RING).unwrap().ff.set_farm_level(1);
+    t.step(|w| lumeris_map_core::script::event_activate(w, sid, 20401));
+    assert_eq!(saves(&mut rx), 1);
+}

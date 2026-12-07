@@ -13,7 +13,7 @@ use lumeris_map_core::testkit::FIXTURE_MAP;
 use lumeris_map_core::world::World;
 use tokio::net::TcpListener;
 
-use super::{FAKE_PASSWORD, PgFixture, TestClient, fake_login, real_data};
+use super::{fake_login, real_data, PgFixture, TestClient, FAKE_PASSWORD};
 
 /// The second hosted map (map changes).
 pub const SECOND_MAP: u32 = 10023100;
@@ -39,7 +39,11 @@ fn install_config() {
         sql_log: false,
         ..Config::default()
     });
-    assert_eq!(config::cfg().login_port, login.port(), "cfg() was read before TestServer installed it");
+    assert_eq!(
+        config::cfg().login_port,
+        login.port(),
+        "cfg() was read before TestServer installed it"
+    );
 }
 
 impl TestServer {
@@ -58,19 +62,30 @@ impl TestServer {
         setup(&mut world);
         let srv = Server::new(world, Some(pg.db.clone()));
         let (id_tx, id_rx) = tokio::sync::oneshot::channel();
-        tokio::spawn(link::run(srv.clone(), link::LinkConfig::from_cfg(), Some(id_tx)));
+        tokio::spawn(link::run(
+            srv.clone(),
+            link::LinkConfig::from_cfg(),
+            Some(id_tx),
+        ));
         id_rx.await.expect("identified at FakeLogin");
         startup::after_link(&srv, &pg.db).await.expect("after link");
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         startup::start_tasks(&srv);
         tokio::spawn(startup::accept(srv.clone(), listener));
-        Some(Self { srv, addr, pg, writer: Some(writer) })
+        Some(Self {
+            srv,
+            addr,
+            pg,
+            writer: Some(writer),
+        })
     }
 
     /// A new client that completed the key exchange.
     pub async fn client(&self) -> TestClient {
-        TestClient::connect(self.addr).await.expect("key exchange with the map server")
+        TestClient::connect(self.addr)
+            .await
+            .expect("key exchange with the map server")
     }
 
     /// One step on the server's world.

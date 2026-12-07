@@ -668,7 +668,7 @@ fn shop_sell(slot: u32, n: u32) -> Vec<u8> {
 }
 
 async fn scripted() -> Option<TestServer> {
-    start_with(|w| w.script.registry = Registry::build(&EVENTS)).await
+    start_with(|w| w.script.registry = Registry::build(&[&EVENTS])).await
 }
 
 #[tokio::test]

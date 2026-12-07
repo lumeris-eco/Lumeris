@@ -40,6 +40,9 @@ pub struct ScriptTimer {
     pub event_id: u32,
     pub custom: Vec<TimerData>,
     pub task: Option<TaskId>,
+    /// The PC's instance this timer collapses: if the PC logs out while the timer runs, the instance is deleted at
+    /// the timer's next tick without it.
+    pub instance: Option<u32>,
 }
 
 /// All script timers by key.
@@ -99,6 +102,43 @@ impl MapTask for TimerTask {
     }
 }
 
+/// At logout: the PC's auto-dispose timers leave the registry (their tasks stop with the PC's tasks). A running one
+/// with an `instance` hands it to a PC-less [`CollapseTask`] due at the timer's next tick, so an instance that does
+/// not dispose itself at logout still collapses.
+pub fn on_logout(w: &mut World, pc: ActorKey) {
+    let Ok(creator) = w.pc(pc).map(|p| p.char_id) else { return };
+    let keys: Vec<TimerKey> =
+        w.script.timers.0.iter().filter(|(_, t)| t.pc == Some(pc) && t.auto_dispose).map(|(k, _)| k.clone()).collect();
+    let now = tokio::time::Instant::now();
+    for key in keys {
+        let Some(t) = w.script.timers.0.remove(&key) else { continue };
+        let (Some(map), Some(next)) = (t.instance, t.task.and_then(|id| w.task_next(id))) else { continue };
+        let due = i32::try_from(next.saturating_duration_since(now).as_millis()).unwrap_or(i32::MAX);
+        w.activate_task(Box::new(CollapseTask { map, creator }), due, Due::Periodic { period_ms: 0 });
+    }
+}
+
+/// One-shot deletion of an instance whose collapse timer stopped with its creator's logout.
+pub struct CollapseTask {
+    pub map: u32,
+    pub creator: lumeris_db::ids::CharId,
+}
+
+impl MapTask for CollapseTask {
+    fn name(&self) -> &str {
+        "InstanceCollapse"
+    }
+
+    fn call(&mut self, w: &mut World, me: TaskId) -> HResult {
+        w.deactivate_task(me);
+        // security: only the creator's own instance is deleted; an id freed and reused meanwhile is left alone
+        if w.maps.get(&self.map).and_then(|m| m.inst.as_ref()).is_some_and(|i| i.creator == Some(self.creator)) {
+            crate::world::instance::delete_map_instance(w, self.map);
+        }
+        Ok(())
+    }
+}
+
 fn start_background(
     w: &mut World,
     event_id: u32,
@@ -153,6 +193,7 @@ impl ScriptCtx {
                 event_id: h.event_id,
                 custom: Vec::new(),
                 task: None,
+                instance: None,
             };
             w.script.timers.0.insert(key.clone(), t);
             Ok(key)

@@ -254,6 +254,8 @@ pub fn on_logout(w: &mut World, sid: SessionId) -> HResult {
     if w.pc(k)?.partner.is_some() {
         partner::delete_partner(w, k);
     }
+    // security: the capture unit leaves with its owner, so logging out leaves no ownerless unit on the map
+    partner::delete_unit(w, k);
     let apids: Vec<u32> = w
         .pc(k)?
         .inventory

@@ -14,6 +14,10 @@ Emil Chronicle Online game server.
 | `lumeris-map` | map server binary |
 | `lumeris-map-core` | map server core: world loop, packets, handlers, combat |
 | `lumeris-scripts` | NPC and event scripts |
+| `lumeris-scripts-acropolis` |  |
+| `lumeris-scripts-fields` |  |
+| `lumeris-scripts-misc` |  |
+| `lumeris-scripts-quests` |  |
 | `lumeris-skill` | skill engine, mob AI, partner AI |
 | `lumeris-skill-defs-1` | skill definitions (part 1) |
 | `lumeris-skill-defs-2` | skill definitions (part 2) |

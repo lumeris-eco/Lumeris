@@ -877,6 +877,10 @@ dependencies = [
  "lumeris-lib",
  "lumeris-map-core",
  "lumeris-scripts",
+ "lumeris-scripts-acropolis",
+ "lumeris-scripts-fields",
+ "lumeris-scripts-misc",
+ "lumeris-scripts-quests",
  "lumeris-skill",
  "lumeris-skill-defs-1",
  "lumeris-skill-defs-2",
@@ -912,6 +916,58 @@ dependencies = [
  "lumeris-db",
  "lumeris-lib",
  "lumeris-map-core",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
+name = "lumeris-scripts-acropolis"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "lumeris-db",
+ "lumeris-lib",
+ "lumeris-map-core",
+ "lumeris-scripts",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
+name = "lumeris-scripts-fields"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "lumeris-db",
+ "lumeris-lib",
+ "lumeris-map-core",
+ "lumeris-scripts",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
+name = "lumeris-scripts-misc"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "lumeris-db",
+ "lumeris-lib",
+ "lumeris-map-core",
+ "lumeris-scripts",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
+name = "lumeris-scripts-quests"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "lumeris-db",
+ "lumeris-lib",
+ "lumeris-map-core",
+ "lumeris-scripts",
  "sqlx",
  "tokio",
 ]

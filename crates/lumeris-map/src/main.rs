@@ -84,7 +84,15 @@ async fn main() -> Result<()> {
 
     let mut world = startup::new_world(queue)?;
     // script registry
-    world.script.registry = lumeris_map_core::script::Registry::build(&lumeris_scripts::EVENTS);
+    let sets: Vec<&'static [lumeris_map_core::script::EventDef]> = [
+        &[&lumeris_scripts::EVENTS[..], &lumeris_scripts::portals::PORTALS[..]][..],
+        lumeris_scripts_acropolis::SETS,
+        lumeris_scripts_quests::SETS,
+        lumeris_scripts_fields::SETS,
+        lumeris_scripts_misc::SETS,
+    ]
+    .concat();
+    world.script.registry = lumeris_map_core::script::Registry::build(&sets);
     startup::load_overlays(&mut world, &root);
     let srv = Server::new(world, Some(db.clone()));
 

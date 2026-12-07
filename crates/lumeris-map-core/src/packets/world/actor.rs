@@ -302,3 +302,10 @@ pub fn chat_motion(id: u32, motion: u16, r#loop: u8) -> Vec<u8> {
     p.put_u8_at(r#loop, 8);
     p.data
 }
+
+/// Chat motion (0x121C) with the motion speed (u32 at 10: 0 = default, 10 = 1x, 50 = 5x, below 10 slower).
+pub fn chat_motion_speed(id: u32, motion: u16, r#loop: u8, speed: u32) -> Vec<u8> {
+    let mut p = chat_motion(id, motion, r#loop);
+    p[10..14].copy_from_slice(&speed.to_be_bytes());
+    p
+}

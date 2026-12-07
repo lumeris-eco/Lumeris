@@ -224,7 +224,7 @@ static EVENTS: [EventDef; 10] = [
 fn tw() -> TestWorld {
     data();
     let mut tw = TestWorld::new();
-    tw.w.script.registry = Registry::build(&EVENTS);
+    tw.w.script.registry = Registry::build(&[&EVENTS]);
     tw
 }
 

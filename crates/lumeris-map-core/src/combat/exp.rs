@@ -370,7 +370,7 @@ fn apply_bond_bonus(w: &mut World, pc: ActorKey, mob_base: u32, mob_level: u8, p
 pub fn process_mob_exp(w: &mut World, mob: ActorKey) {
     let Some(a) = w.resolve(mob) else { return };
     let Some(m) = a.actor.as_mob() else { return };
-    if m.owner.is_some() || crate::content::daily_dungeon::is_daily_dungeon_map(a.actor.map_id) {
+    if m.owner.is_some() || crate::content::daily_dungeon::is_daily_dungeon_map(w, a.actor.map_id) {
         return;
     }
     // exp comes from the mob's base data

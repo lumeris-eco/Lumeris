@@ -11,7 +11,7 @@ use lumeris_lib::frame::Prefix;
 use lumeris_lib::intern::{self, Register};
 use lumeris_lib::net::{self, PacketReader, PacketWriter};
 use lumeris_lib::startup::StartupSetting;
-use lumeris_map_core::testkit::{FIXTURE_MAP, op};
+use lumeris_map_core::testkit::{op, FIXTURE_MAP};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 
@@ -40,7 +40,10 @@ pub fn fake_login() -> &'static FakeLogin {
         let log = Arc::new(Mutex::new(Log::default()));
         let l = log.clone();
         std::thread::spawn(move || {
-            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
             rt.block_on(async move {
                 let listener = TcpListener::from_std(std_listener).unwrap();
                 while let Ok((sock, _)) = listener.accept().await {
@@ -54,12 +57,24 @@ pub fn fake_login() -> &'static FakeLogin {
 
 /// `<StartStatus>` per race 0..=3, starting on `FIXTURE_MAP` (128, 128).
 pub fn start_status() -> BTreeMap<u8, StartupSetting> {
-    let s = StartupSetting { str_: 8, dex: 8, int: 8, vit: 8, agi: 8, mag: 8, start_map: FIXTURE_MAP, x: 128, y: 128 };
+    let s = StartupSetting {
+        str_: 8,
+        dex: 8,
+        int: 8,
+        vit: 8,
+        agi: 8,
+        mag: 8,
+        start_map: FIXTURE_MAP,
+        x: 128,
+        y: 128,
+    };
     (0..=3).map(|race| (race, s)).collect()
 }
 
 async fn serve(mut sock: TcpStream, log: Arc<Mutex<Log>>) {
-    let Ok(c) = net::accept(&mut sock).await else { return };
+    let Ok(c) = net::accept(&mut sock).await else {
+        return;
+    };
     let (r, w) = sock.into_split();
     let mut r = PacketReader::new(r, c.clone(), Prefix::U16);
     let mut w = PacketWriter::new(w, c, Prefix::U16);
@@ -76,7 +91,9 @@ async fn serve(mut sock: TcpStream, log: Arc<Mutex<Log>>) {
     while let Ok(Some(p)) = r.next().await {
         match op(&p) {
             intern::INTERN_LOGIN_REGISTER => {
-                let Some(reg) = intern::parse_register(&p) else { return };
+                let Some(reg) = intern::parse_register(&p) else {
+                    return;
+                };
                 if reg.password != FAKE_PASSWORD {
                     let _ = tx.send(intern::build_config_answer(false, &BTreeMap::new()));
                     return;
@@ -90,7 +107,14 @@ async fn serve(mut sock: TcpStream, log: Arc<Mutex<Log>>) {
                 if intern::parse_request_config(&p).is_none() {
                     return;
                 }
-                let _ = tx.send(intern::build_config_answer(auth, &if auth { start_status() } else { BTreeMap::new() }));
+                let _ = tx.send(intern::build_config_answer(
+                    auth,
+                    &if auth {
+                        start_status()
+                    } else {
+                        BTreeMap::new()
+                    },
+                ));
                 if !auth {
                     return;
                 }

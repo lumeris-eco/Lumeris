@@ -191,6 +191,15 @@ impl ScriptCtx {
         r.map(drop)
     }
 
+    /// Sends a warehouse put result (0x09FD) with `code`; nothing for a background run.
+    pub fn send_ware_put_result(&mut self, code: i32) -> ScriptResult {
+        self.with(|w, h| {
+            if let Some(sid) = h.sid {
+                w.send(sid, P::ware_put_result(code));
+            }
+        })
+    }
+
     /// Opens the enhance window: false (and no packet) when nothing can be enhanced. intentional: `price` is unused,
     /// the attempt costs a fixed 5000.
     pub async fn item_enhance(&mut self, price: u32) -> Result<bool, ScriptError> {

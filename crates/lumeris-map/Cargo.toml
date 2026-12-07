@@ -10,6 +10,10 @@ lumeris-db = { version = "0.1.0", path = "../lumeris-db" }
 lumeris-lib = { version = "0.1.0", path = "../lumeris-lib" }
 lumeris-map-core = { version = "0.1.0", path = "../lumeris-map-core" }
 lumeris-scripts = { version = "0.1.0", path = "../lumeris-scripts" }
+lumeris-scripts-acropolis = { version = "0.1.0", path = "../lumeris-scripts-acropolis" }
+lumeris-scripts-fields = { version = "0.1.0", path = "../lumeris-scripts-fields" }
+lumeris-scripts-misc = { version = "0.1.0", path = "../lumeris-scripts-misc" }
+lumeris-scripts-quests = { version = "0.1.0", path = "../lumeris-scripts-quests" }
 lumeris-skill = { version = "0.1.0", path = "../lumeris-skill" }
 lumeris-skill-defs-1 = { version = "0.1.0", path = "../lumeris-skill-defs-1" }
 lumeris-skill-defs-2 = { version = "0.1.0", path = "../lumeris-skill-defs-2" }

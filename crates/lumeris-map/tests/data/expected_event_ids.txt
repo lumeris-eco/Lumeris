@@ -1,0 +1,3092 @@
+# Event ids that must be registered: generated from docs/spec/scripts-inventory.tsv (event_ids column) for the
+# script files translated so far. data_only rows and ids whose class is disabled in the game data are left out.
+# One id per line, '#' starts a comment.
+
+11000010  # Answer Uncle (11000010)
+11000003  # Antique Shop Clerk (11000003)
+11000002  # Cafe Owner (11000002)
+18000010  # Anomine (18000010)
+18000039  # Archer Senior (18000039)
+11001977  # Ash Colchica (11001977)
+18001906  # Auto-Medic Alma(18001906)
+11000620  # Backpack Merchant Traveling (11000620)
+11000621  # Backpack Merchant Traveling (11000621)
+11000622  # Backpack Merchant Traveling (11000622)
+11000623  # Backpack Merchant Traveling (11000623)
+18001600  # Bear Alma(18001600)
+18000160  # Bernio (18000160)
+11000079  # Black (11000079)
+11000108  # Caroline (11000108)
+12001157  # Cellar East Board 1 (12001157)
+12001153  # Cellar East Board 2 (12001153)
+12001160  # Cellar North Board 1 (12001160)
+12001156  # Cellar North Board 2 (12001156)
+12001159  # Cellar South Board 1 (12001159)
+12001155  # Cellar South Board 2 (12001155)
+12001158  # Cellar West Board 1 (12001158)
+12001154  # Cellar West Board 2 (12001154)
+18000394  # Clown Bro (18000394)
+11000086  # Crybaby Boy (11000086)
+11111111  # DEM Daily EP Claim (11111111)
+11000071  # Doctor Know-It-All (11000071)
+11000001  # Downtown Excellent Auntie (11000001)
+11000403  # Dye Shop Auntie (11000403)
+11000765  # Dye Shop Auntie (11000765)
+11000006  # East Open Shop Clerk (11000006)
+18000041  # Elementalist Senior (18000041)
+18000045  # Farmer Senior (18000045)
+13000157  # Fickle Painter (13000157)
+11000080  # Forgetful Old Man (11000080)
+13000024  # Gift Porter (13000024)
+12001009  # Graffiti Machine (12001009)
+11000082  # Grandpa's Grandchild (11000082)
+11000084  # Grandpa's Subordinate (11000084)
+11000338  # Guide Robot (11000338)
+11000340  # Guide Robot (11000340)
+11000341  # Guide Robot (11000341)
+11000367  # Guide Robot (11000367)
+11000368  # Guide Robot (11000368)
+11000055  # Guild Merchant (11000055)
+11000619  # Guild Merchant (11000619)
+12001008  # Item Box
+12001020  # Item Ticket Exchanger
+12001021  # Item Ticket Exchanger
+12001022  # Item Ticket Exchanger
+12001023  # Item Ticket Exchanger
+11001173  # Jade (11001173)
+18002358  # Job Board (18002358)
+18000037  # Knight Senior (18000037)
+18001602  # Kokkokko Alma(18001602)
+18000146  # Lab Guide (18000146)
+11000076  # Magic (11000076)
+18000043  # Magic Striker Senior (18000043)
+11000406  # Master (11000406)
+18000046  # Merchant Senior (18000046)
+18000044  # Miner Senior (18000044)
+11000009  # North Open Shop Clerk (11000009)
+13000118  # Open Storage Merchant (13000118)
+11001171  # Platinum (11001171)
+18000042  # Priest Senior (18000042)
+11003346  # Recycle Device (11003346)
+18001860  # Salamander Alma(18001860)
+11000078  # Seira (11000078)
+18001601  # Shabotan Alma(18001601)
+11000077  # Shelly (11000077)
+11001172  # Silver (11001172)
+11000008  # South Open Shop Clerk (11000008)
+13000216  # Strange Dye Shop Auntie (13000216)
+11000049  # Street Boy (11000049)
+13000215  # Suspicious Dye Shop Auntie (13000215)
+18000036  # Swordsman Senior (18000036)
+11000106  # Tavern Madonna (11000106)
+18000238  # Teddy Merchant (18000238)
+18000047  # Tent (18000047)
+18000038  # Thief Senior (18000038)
+11000107  # Tom's Mother (11000107)
+12000023  # Trash Can
+12000024  # Trash Can
+12000025  # Trash Can
+12000026  # Trash Can
+12000027  # Trash Can
+12000028  # Trash Can
+12000029  # Trash Can
+12000030  # Trash Can
+12000031  # Trash Can
+12000032  # Trash Can
+12000033  # Trash Can
+12000034  # Trash Can
+12000035  # Trash Can
+12000036  # Trash Can
+12000037  # Trash Can
+12000038  # Trash Can
+12000039  # Trash Can
+12000040  # Trash Can
+12000041  # Trash Can
+12000042  # Trash Can
+12000043  # Trash Can
+12000044  # Trash Can
+12000045  # Trash Can
+12000046  # Trash Can
+12000047  # Trash Can
+12000048  # Trash Can
+12000049  # Trash Can
+12000050  # Trash Can
+12000051  # Trash Can
+12000052  # Trash Can
+12001048  # Underground Bulletin Board (12001048)
+12001049  # Underground Bulletin Board (12001049)
+12001050  # Underground Bulletin Board (12001050)
+12001051  # Underground Bulletin Board (12001051)
+11000905  # West Army Knight Member (11000905)
+11000007  # West Open Shop Clerk (11000007)
+18000040  # Wizard Senior (18000040)
+11001975  # Wrecker Bakia (11001975)
+11000383  # Famous Fortune Teller Remia (11000383)
+11000005  # Fortune Shop Clerk (11000005)
+11000160  # Theater Lady (11000160)
+11000191  # Theater Manager (11000191)
+11000161  # Theater Lady (11000161)
+11000261  # Theater Manager (11000261)
+11000192  # Theater Usher (11000192)
+11000194  # Theater Usher (11000194)
+11000634  # Cocola (11000634)
+11000162  # Theater Lady (11000162)
+11000262  # Theater Manager (11000262)
+11000633  # Yaika's Supporter (11000633)
+11000163  # Theater Lady (11000163)
+11000263  # Theater Manager (11000263)
+11000193  # Theater Usher (11000193)
+11000195  # Theater Usher (11000195)
+11000004  # Weapon Shop Clerk (11000004)
+11000159  # Weapon Smithy Clerk (11000159)
+11000033  # Commander Office Guard (11000033)
+11000037  # East Army Knight Commander (11000037)
+11000766  # Green Shield Priest (11000766)
+18001641  # Dark Feather Alma (18001641)
+13000025  # Gift Porter (13000025)
+11000624  # Guild Merchant (11000624)
+12001004  # Item Box
+12001005  # Item Box
+12001016  # Item Ticket Exchanger
+12001017  # Item Ticket Exchanger
+13000114  # Open Storage Merchant (13000114)
+11000347  # Revival Warrior (11000347)
+12000014  # Trash Can
+12000016  # Trash Can
+10000003  # Uptown East Gate Guard (10000003)
+11000036  # Commander Office Guard (11000036)
+11000040  # North Army Knight Commander (11000040)
+11000535  # Beginner Guide (11000535)
+11000627  # Guild Merchant (11000627)
+12001002  # Item Box
+12001003  # Item Box
+12001014  # Item Ticket Exchanger
+12001015  # Item Ticket Exchanger
+13000117  # Open Storage Merchant (13000117)
+11000350  # Revival Warrior (11000350)
+12000013  # Trash Can
+12000015  # Trash Can
+10000033  # Uptown North Gate Guard (10000033)
+11000035  # Commander Office Guard (11000035)
+11001835  # Marsha (11001835)
+11000039  # South Army Knight Commander (11000039)
+11000534  # Beginner Guide (11000534)
+11000626  # Guild Merchant (11000626)
+12001006  # Item Box
+12001007  # Item Box
+12001018  # Item Ticket Exchanger
+12001019  # Item Ticket Exchanger
+13000116  # Open Storage Merchant (13000116)
+11000349  # Revival Warrior (11000349)
+12000010  # Trash Can
+12000012  # Trash Can
+10000023  # Uptown South Gate Guard (10000023)
+11000533  # Beginner Guide (11000533)
+11001081  # Coin-Collecting Boy (11001081)
+11000625  # Guild Merchant (11000625)
+12001000  # Item Box
+12001001  # Item Box
+12001012  # Item Ticket Exchanger
+12001013  # Item Ticket Exchanger
+13000115  # Open Storage Merchant (13000115)
+11000348  # Revival Warrior (11000348)
+12000006  # Trash Can
+12000008  # Trash Can
+10000013  # Uptown West Gate Guard (10000013)
+11000034  # Commander Office Guard (11000034)
+11000038  # West Army Knight Commander (11000038)
+11000042  # Black Cathedral Priest (11000042)
+12001078  # Skill Shop (12001078)
+12001079  # Skill Shop (12001079)
+13000004  # Stamp Rally Member (13000004)
+11000043  # Gem Merchant (11000043)
+11000000  # Guild Palace Guide (11000000)
+11000018  # Archer Steward (11000018)
+11000011  # Guild Palace Guide (11000011)
+11000016  # Knight Steward (11000016)
+11000015  # Swordsman Steward (11000015)
+11000017  # Thief Steward (11000017)
+11000020  # Miner Steward (11000020)
+11000022  # Farmer Steward (11000022)
+11000012  # Guild Palace Guide (11000012)
+11000021  # Machinist Steward (11000021)
+11000019  # Magic Steward (11000019)
+11000025  # Adventurer Steward (11000025)
+11000023  # Alchemist Steward (11000023)
+11000013  # Guild Palace Guide (11000013)
+12001070  # Skill Shop (12001070)
+12001071  # Skill Shop (12001071)
+12001072  # Skill Shop (12001072)
+12001073  # Skill Shop (12001073)
+12001074  # Skill Shop (12001074)
+12001075  # Skill Shop (12001075)
+11000590  # Guild Palace Guide (11000590)
+11000585  # Soft-Hearted Gurudo (11000585)
+11000026  # Merchant Steward (11000026)
+11000024  # Puppeteer Steward (11000024)
+11000032  # Little Cupid (11000032)
+11000028  # Domini Representative (11000028)
+11000014  # Guild Palace Guide (11000014)
+11000031  # Kama (11000031)
+11000029  # Maos (11000029)
+11000030  # Pitou (11000030)
+11000027  # Tania Representative (11000027)
+11000357  # Bear Bear (11000357)
+11003014  # Dyeing Girl (11003014)
+11000149  # Tailor Auntie (11000149)
+18000989  # Amis(18000989)
+11000510  # Apprentice Blacksmith Arus (11000510)
+11000616  # Backpack Merchant Traveling (11000616)
+11000617  # Backpack Merchant Traveling
+11000511  # Ballerina (11000511)
+18001907  # Baruru Alma(18001907)
+18001787  # Bau Alma(18001787)
+13000071  # Beryl (13000071)
+13000061  # Beryl Girl's Supporter (13000061)
+13000076  # Beryl Girl's Supporter (13000076)
+11000411  # Black Hain Hair Salon (11000411)
+18000151  # Bulletin Circuit Machine (18000151)
+11001258  # Cafe Clerk Stamp Manager (11001258)
+13000134  # Celebration Teddy (13000134)
+11000250  # Corps Administrator (11000250)
+12001053  # Corps Recruitment Board 1 (12001053)
+12001054  # Corps Recruitment Board 2 (12001054)
+11001692  # Dark Merchant (18000200)
+20010025  # Domain (20010025)
+18001578  # ECO Ticket Collector (18001578)
+12001044  # East Board 1 (12001044)
+12001045  # East Board 2 (12001045)
+11000155  # Elena (11000155)
+11000512  # Emil (11000512)
+13000074  # Emil Girl's Supporter (13000074)
+11000794  # Furniture Craftsman (11000794)
+11000081  # Grandpa's Child (11000081)
+11000085  # Grandpa's Daughter-in-Law (11000085)
+11000083  # Grandpa's Friend (11000083)
+11000339  # Guide Robot (11000339)
+11000369  # Guide Robot (11000369)
+11000370  # Guide Robot (11000370)
+11000371  # Guide Robot (11000371)
+11000372  # Guide Robot (11000372)
+11000054  # Guild Merchant (11000054)
+11000618  # Guild Merchant (11000618)
+11000074  # Honest Man (11000074)
+12001024  # Item Box
+12001025  # Item Box
+12001026  # Item Box
+12001027  # Item Box
+12001028  # Item Box
+12001029  # Item Box
+12001030  # Item Box
+12001031  # Item Box
+12001032  # Item Ticket Exchanger
+12001033  # Item Ticket Exchanger
+12001034  # Item Ticket Exchanger
+12001035  # Item Ticket Exchanger
+12001036  # Item Ticket Exchanger
+12001037  # Item Ticket Exchanger
+12001038  # Item Ticket Exchanger
+12001039  # Item Ticket Exchanger
+12001052  # Item Ticket Exchanger
+18000022  # Little Hill (18000022)
+13000158  # Lurie (13000158)
+13000185  # Lurie (13000185)
+13000213  # Lurie (13000213)
+13000057  # Martha (13000057)
+13000078  # Martha (13000078)
+13000212  # Martha (13000212)
+12001066  # Monster Stamp Board (12001066)
+13000037  # New Year Card Manager (13000037)
+11000115  # Nibelot Hair Salon (11000115)
+12001040  # North Board 1 (12001040)
+12001041  # North Board 2 (12001041)
+13000028  # Peddler (13000028)
+11000072  # Plain Man (11000072)
+11000073  # Pretentious Person (11000073)
+12002072  # Request Board (12002072)
+13000154  # Rudy (13000154)
+13000015  # Santa's Sleigh (13000015)
+11000508  # Sapane (11000508)
+18000716  # Seahorse Alma(18000716)
+11000260  # Senhime (11000260)
+11000075  # Sexy Girl (11000075)
+13000016  # Sleigh Manager (13000016)
+11000509  # Solo (11000509)
+12001042  # South Board 1 (12001042)
+12001043  # South Board 2 (12001043)
+11001164  # Suspicious Debodhi (11001164)
+11000776  # Teddy (11000776)
+11002995  # Tenkai (11002995)
+13000070  # Tido (13000070)
+13000079  # Tido (13000079)
+13000060  # Tido Girl's Supporter (13000060)
+13000075  # Tido Girl's Supporter (13000075)
+11004924  # Title King (11004924)
+11001335  # Tonka Express Staff (11001335)
+12000005  # Trash Can
+12000007  # Trash Can
+12000009  # Trash Can
+12000011  # Trash Can
+12000017  # Trash Can
+12000018  # Trash Can
+12000019  # Trash Can
+12000021  # Trash Can
+12000022  # Trash Can
+12000069  # Trash Can
+12000070  # Trash Can
+12000071  # Trash Can
+12000072  # Trash Can
+12000073  # Trash Can
+12000074  # Trash Can
+12000075  # Trash Can
+12000076  # Trash Can
+13000038  # Unused (13000038)
+13000039  # Unused (13000039)
+13000040  # Unused (13000040)
+13000041  # Unused (13000041)
+13000042  # Unused (13000042)
+13000043  # Unused (13000043)
+13000044  # Unused (13000044)
+11000374  # Uptown East Gate Guard (11000374)
+11000045  # Uptown East Gate Guard(11000045)
+11000377  # Uptown North Gate Guard (11000377)
+11000067  # Uptown North Gate Guard(11000067)
+11000376  # Uptown South Gate Guard (11000376)
+11000047  # Uptown South Gate Guard(11000047)
+11000375  # Uptown West Gate Guard (11000375)
+11000046  # Uptown West Gate Guard(11000046)
+11000070  # Village Old Man (11000070)
+13000058  # Weiwei (13000058)
+13000073  # Weiwei (13000073)
+13000080  # Weiwei (13000080)
+12001046  # West Board 1 (12001046)
+12001047  # West Board 2 (12001047)
+12001076  # Skill Shop (12001076)
+12001077  # Skill Shop (12001077)
+13000003  # Stamp Rally Member (13000003)
+11000041  # White Cathedral Priest (11000041)
+11000278  # Antique Shop Clerk (11000278)
+11000275  # Appraiser (11000275)
+11000274  # Item Refiner (11000274)
+11000271  # Cafe Clerk (11000271)
+11000591  # Old Man Feng (11000591)
+11000280  # Gem Merchant (11000280)
+11000282  # Arus's Lover (11000282)
+11000313  # Aion City Guard (11000313)
+11000326  # Aion Saus Mother (11000326)
+11000384  # Apprentice Adventurer Pall (11000384)
+11000900  # Bell (11000900)
+11000318  # Biki (11000318)
+11000322  # Cisle (11000322)
+11000803  # Dark Merchant (11000803)
+11000321  # Dispatch Unit (11000321)
+11000546  # Dispatch Unit (11000546)
+11000571  # Food Shop Granny (11000571)
+11000316  # Gala (11000316)
+11000324  # Juan (11000324)
+11000555  # Large Factory Owner (11000555)
+11000323  # Lucretia (11000323)
+11000572  # Open Stall Merchant (11000572)
+11000311  # Pepe (11000311)
+11000315  # Raul (11000315)
+11000314  # Storyteller (11000314)
+11000312  # Timid Adventurer (11000312)
+11000317  # Tom (11000317)
+11000802  # Tonka Flying Garden Craftsman (11000802)
+12000096  # Trash Can
+12000097  # Trash Can
+12000098  # Trash Can
+12000099  # Trash Can
+12000100  # Trash Can
+12000101  # Trash Can
+12000102  # Trash Can
+12000103  # Trash Can
+12000104  # Trash Can
+12000105  # Trash Can
+12000106  # Trash Can
+12000107  # Trash Can
+12000108  # Trash Can
+12000109  # Trash Can
+11001900  # Welcome Bunny (11001900)
+11000065  # Guild Merchant (11000065)
+11000276  # Weapon Shop Clerk (11000276)
+11000277  # Weapon Smithy Clerk (11000277)
+11001201  # Gatling Gun (11001201)
+11000298  # Large Factory Deputy (11000298)
+11000557  # Large Factory Owner (11000557)
+11000296  # Operator Dudi (11000296)
+11000558  # Operator Hush (11000558)
+11000297  # Operator Inzaghi (11000297)
+11001187  # Fio (11001187)
+11000556  # Plantz (11000556)
+11000589  # Franz (11000589)
+11000584  # Sincere Gurudo (11000584)
+11000300  # Operator Hans (11000300)
+11000301  # Operator Steve (11000301)
+11000302  # Steel Factory Deputy (11000302)
+11000299  # Steel Factory Owner (11000299)
+11000273  # Appraiser (11000273)
+11000272  # Item Refiner (11000272)
+11000390  # Cafe Clerk (11000390)
+11000389  # Gourmet (11000389)
+11000281  # Guild Merchant (11000281)
+11000279  # Tailor Shop Clerk (11000279)
+11000307  # Aion City Guard (11000307)
+11000308  # Aion City Guard (11000308)
+11000309  # Aion City Guard (11000309)
+11000310  # Aion City Guard (11000310)
+11000303  # Air Force Guard (11000303)
+11000304  # Air Force Guard (11000304)
+12001188  # Cool Bike (12001188)
+11000319  # Dispatch Unit (11000319)
+11000320  # Dispatch Unit (11000320)
+11002090  # Dreaming Hallelujah (11002090)
+11000553  # Feiji (11000553)
+11000573  # Flower-Selling Girl (11000573)
+11000797  # Furniture Craftsman (11000797)
+11000288  # Mercenary Corps Guard (11000288)
+11003351  # Recycle Device (11003351)
+11001672  # Resistance Mercenary (11001672)
+11000554  # Revival Warrior (11000554)
+12000112  # Trash Can
+12000113  # Trash Can
+12000114  # Trash Can
+11000545  # Yaan (11000545)
+11000290  # Air Force Soldier (11000290)
+11000291  # Air Force Soldier (11000291)
+11000292  # Air Force Commander (11000292)
+11000293  # Council Finance Minister (11000293)
+11000579  # Council Staff (11000579)
+11000580  # Council Staff (11000580)
+11000578  # Receptionist Elizabeth (11000578)
+11000295  # Clara (11000295)
+11000294  # Deputy (11000294)
+11000396  # Nursery Rhyme Grandpa (11000396)
+11000284  # Bad-Impression Mercenary (11000284)
+11000285  # Spy (11000285)
+11000287  # Council Finance Minister (11000287)
+11001836  # Marsha
+11001198  # Mercenary (11001198)
+11000286  # Mercenary Commander (11000286)
+11000283  # Arus's Mother (11000283)
+20010011  # Bau Alma (20010011)
+11000336  # Breeze (11000336)
+11000337  # Bright Moon (11000337)
+11000402  # Dye Shop Auntie (11000402)
+11000413  # East Cape Border Guard (11000413)
+11000414  # East Cape Border Guard (11000414)
+11000409  # East Cape Food Vendor (11000409)
+11003180  # Fishing Tackle Shop Clerk (11003180)
+11000410  # Lucky (11000410)
+11003352  # Recycle Device (11003352)
+11000352  # Revival Warrior (11000352)
+12002027  # Signpost (12002027)
+12002028  # Signpost (12002028)
+12000065  # Trash Can
+11000398  # Willow (11000398)
+11000331  # Dingding (11000331)
+11000334  # Dooley (11000334)
+11000335  # Genie (11000335)
+11000333  # Go Game (11000333)
+11000434  # Imp Gabriel (11000434)
+11000330  # Mama (11000330)
+11000332  # Zorn (11000332)
+11000595  # Dooley (11000595)
+11000596  # Genie (11000596)
+11000594  # Go Game (11000594)
+11000588  # Imp Gabriel (11000588)
+11000583  # Kind Gurudo (11000583)
+11000593  # Zorn (11000593)
+11000060  # Guild Merchant (11000060)
+11000171  # Mr. Liji (11000171)
+11000451  # Appraiser (11000451)
+11000448  # Item Refiner (11000448)
+11000200  # Ais (11000200)
+11000201  # Ais (11000201)
+11000199  # Ais Chief (11000199)
+11001261  # Flying Garden Usher (11001261)
+11001269  # Forest Guild Member (11001269)
+11001270  # Grocery Store (11001270)
+11000069  # Guild Merchant (11000069)
+11001272  # Pharmacy (11001272)
+11001260  # Pilgrim Fortune Teller (11001260)
+11001276  # Ruins Surveyor (11001276)
+11001263  # Survey Team East Rep (11001263)
+11001277  # Survey Team Gunner (11001277)
+11001266  # Survey Team North Rep (11001266)
+11001265  # Survey Team South Rep (11001265)
+11001264  # Survey Team West Rep (11001264)
+11001273  # Tavern Clerk (11001273)
+11001271  # Weapon & Armor Shop (11001271)
+11000148  # Maos Chancellor (11000148)
+11000139  # Maos Elder (11000139)
+11000140  # Maos Resident (11000140)
+11000141  # Maos Resident (11000141)
+11000142  # Maos Resident (11000142)
+11000143  # Maos Resident (11000143)
+11000144  # Maos Resident (11000144)
+11000145  # Maos Resident (11000145)
+11000146  # Maos Resident (11000146)
+11000147  # Maos Resident (11000147)
+11000823  # Craftsman's Mistress (11000823)
+11000846  # Gun Shop (11000846)
+11000864  # Dark Merchant (11000864)
+11000866  # Employee (11000866)
+11000862  # Lucky Mel (11000862)
+11000865  # Newly Rich Man (11000865)
+11000858  # Refinery Deputy (11000858)
+11000851  # Celebrity Shop (11000851)
+11000852  # Celebrity Shop (11000852)
+11000816  # Rosen (11000816)
+11000815  # Tycoon Diamond (11000815)
+11000828  # Usher (11000828)
+11000829  # Usher (11000829)
+12001119  # Pot (12001119)
+11000853  # Deputy (11000853)
+11000854  # Deputy (11000854)
+11000855  # Reporter Zhiqi (11000855)
+11000838  # Antique Shop Clerk (11000838)
+11000812  # Cafe Owner (11000812)
+11000826  # Airport Food Shop (11000826)
+11000827  # Airport Pharmacy (11000827)
+11000824  # Airport Staff (11000824)
+11000825  # Airport Staff (11000825)
+11000831  # Appraiser (11000831)
+11000817  # Bena (11000817)
+11000835  # Food Shop (11000835)
+11001780  # Franz (11001780)
+11001779  # Grand Merchant Cathedral (11001779)
+11000064  # Guild Merchant (11000064)
+11000830  # Item Refiner (11000830)
+11000833  # Laubach (11000833)
+11000813  # Local Miner (11000813)
+11000814  # Local Miner (11000814)
+11000847  # Local Miner (11000847)
+11000839  # Mercenary Corps Guard (11000839)
+11000811  # Miner (11000811)
+11000848  # Miner Apprentice (11000848)
+11000849  # Miner Apprentice (11000849)
+12001057  # Morgan Bulletin Board (12001057)
+12001058  # Morgan Bulletin Board (12001058)
+12001059  # Morgan Bulletin Board (12001059)
+12001060  # Morgan Bulletin Board (12001060)
+11000819  # Morgan City Guard (11000819)
+11000820  # Morgan City Guard (11000820)
+11000822  # Otto Craftsman (11000822)
+11000834  # Pharmacy (11000834)
+11003349  # Recycle Device (11003349)
+11000845  # Revival Warrior (11000554)
+11001468  # Smuggling Route Old Man (11001468)
+12000132  # Trash Can
+12000133  # Trash Can
+12000134  # Trash Can
+12000135  # Trash Can
+12000136  # Trash Can
+12000137  # Trash Can
+11000856  # Waiting Adventurer (11000856)
+11000844  # Waiting Woman (11000844)
+11001899  # Welcome Bunny (11001899)
+11000821  # Xiaote (11000821)
+11000836  # Gem Merchant (11000836)
+11000840  # Mercenary (11000840)
+11000841  # Mercenary Army Deputy (11000841)
+11000818  # Cafe Owner (11000818)
+11000842  # Pet Doctor (11000842)
+11000843  # Regular Customer (11000843)
+11000837  # Tailor Shop Clerk (11000837)
+11000850  # Weapon Shop Clerk (11000850)
+11000857  # Refinery Deputy (11000857)
+11000859  # Refinery Deputy (11000859)
+11000861  # Bioletta (11000861)
+11000860  # Warrior Guild Deputy (11000860)
+11000668  # Cafe Owner (11000668)
+11000687  # Weapon Smithy Clerk (11000687)
+11000660  # Black Market Clerk (11000660)
+11000661  # Black Market Clerk (11000661)
+11000662  # Black Market Clerk (11000662)
+11000663  # Black Market Clerk (11000663)
+11000795  # Furniture Craftsman (11000795)
+11000063  # Guild Merchant (11000063)
+11000656  # Mystery Group Member (11000656)
+11000657  # Mystery Group Member (11000657)
+11000658  # Mystery Group Member (11000658)
+11000659  # Mystery Group Member (11000659)
+12000116  # Trash Can
+12000117  # Trash Can
+11000768  # Officer Bru (11000768)
+11000234  # Boy Apprentice (11000234)
+11000235  # Girl Apprentice (11000235)
+12001088  # Mirror of Oblivion (12001088)
+12001089  # Mirror of Oblivion (12001089)
+11000231  # Grand Master (11000231)
+11000232  # Grand Master's Subordinate (11000232)
+11000233  # Grand Master's Subordinate (11000233)
+11000385  # Maria (11000385)
+11000387  # Morgan Politician (11000387)
+11000386  # Pastel Politician (11000386)
+11000399  # Fallen Tania (11000399)
+11000247  # Appraiser (11000247)
+11000246  # Item Refiner (11000246)
+11000215  # Appraiser (11000215)
+11000214  # Item Refiner (11000214)
+11000248  # Ballerina's Brother (11000248)
+11000381  # Rokuhime (11000381)
+11000629  # Ais (11000629)
+11000220  # Ballerina (11000220)
+11000269  # Kumataro (11000269)
+11000630  # Maos (11000630)
+11000631  # Ore Spirit (11000631)
+11000586  # Ballerina's Brother (11000586)
+11000581  # Busy Gurudo (11000581)
+11000219  # Gem Merchant (11000219)
+12001086  # Item Box
+11000223  # Monk (11000223)
+11000224  # Monk (11000224)
+11000225  # Monk (11000225)
+11000252  # Monk (11000252)
+11000253  # Monk (11000253)
+11000251  # Young Monk (11000251)
+11000226  # Female Monk (11000226)
+11000227  # Female Monk (11000227)
+11000228  # Female Monk (11000228)
+11000255  # Female Monk (11000255)
+11000256  # Female Monk (11000256)
+12001087  # Item Box
+11000254  # Young Female Monk (11000254)
+11000222  # Magic Shop Clerk (11000222)
+10000645  # Beldegard (10000645)
+12001113  # Ketel's Treasure Box (12001113)
+12001116  # Market's Treasure Box (12001116)
+12001114  # Tippelet's Treasure Box (12001114)
+12001115  # Yepde's Treasure Box (12001115)
+11000230  # Female Guard (11000230)
+11000241  # Female Guard (11000241)
+11000242  # Female Guard (11000242)
+11000243  # Female Guard (11000243)
+11000229  # Guard (11000229)
+11000238  # Guard (11000238)
+11000239  # Guard (11000239)
+11000240  # Guard (11000240)
+11000210  # Baby (11000210)
+12001187  # Cool Bike (12001187)
+11000792  # Desperate Merchant (11000792)
+11001984  # Dreaming Hallelujah (11001984)
+11000236  # Female Monk (11000236)
+11000244  # Female Monk (11000244)
+11000902  # Female Monk (11000902)
+11000791  # Fiery Dragu (11000791)
+20010031  # Male Warrior Monk (20010031)
+11001671  # Mercenary (11001671)
+11000237  # Monk (11000237)
+11000245  # Monk (11000245)
+11000212  # Norton Female Monk (11000212)
+11000213  # Norton Monk (11000213)
+11003350  # Recycle Device (11003350)
+11000211  # Sweetheart (11000211)
+12000079  # Trash Can
+12000080  # Trash Can
+12000081  # Trash Can
+12000082  # Trash Can
+12000083  # Trash Can
+12000084  # Trash Can
+12000085  # Trash Can
+12000086  # Trash Can
+12000087  # Trash Can
+12000088  # Trash Can
+12000089  # Trash Can
+12000090  # Trash Can
+11000249  # Vladimir (11000249)
+11000216  # Guild Merchant (11000216)
+11000066  # Guild Merchant (11000066)
+11000218  # Tailor Shop (11000218)
+11003366  # Norton Kingdom Citizen (11003366)
+11003367  # Norton Kingdom Citizen (11003367)
+11003368  # Norton Kingdom Citizen (11003368)
+11003369  # Norton Kingdom Citizen (11003369)
+11003370  # Norton Kingdom Citizen (11003370)
+10002164  # Norton Underground Waypoint File
+10002165  # Norton Underground Waypoint File
+10002166  # Norton Underground Waypoint File
+10002167  # Norton Underground Waypoint File
+10002168  # Norton Underground Waypoint File
+10002169  # Norton Underground Waypoint File
+10002186  # Norton Underground Waypoint File
+10002187  # Norton Underground Waypoint File
+10002188  # Norton Underground Waypoint File
+11003359  # Norton Queen (11003359)
+11000221  # Weapon Shop Clerk (11000221)
+11000745  # Adventurer Steward Deputy (11000745)
+11000697  # Farmer Guild President (11000697)
+11000746  # Merchant Steward Deputy (11000746)
+11000744  # Miner Steward Deputy (11000744)
+11000655  # Green Shield Soldier (11000655)
+11000696  # Bureau Uncle (11000696)
+11000665  # Dark Merchant (11000665)
+11000678  # Mystery Group Liaison (11000678)
+11000686  # Cafe Owner (11000686)
+11001695  # Mandrake Carrot (11001695)
+11001696  # Mandrake Carrot (11001696)
+11001697  # Mandrake Carrot (11001697)
+11001693  # Suspicious Merchant (11001693)
+11001694  # Suspicious Merchant (11001694)
+11000677  # Antique Shop (11000677)
+11000682  # Bella (11000682)
+11000760  # Bianca (11000760)
+12001097  # Chick No.1 (12001097)
+12001098  # Chick No.2 (12001098)
+12001099  # Chick No.3 (12001099)
+12001100  # Chick No.4 (12001100)
+12001101  # Chick No.5 (12001101)
+12001102  # Chick No.6 (12001102)
+11000432  # Confused Adventurer (11000432)
+12001186  # Cool Bike (12001186)
+11001701  # Country Bumpkin (11001701)
+12002060  # Danger Ahead! (12002060)
+11002266  # Dreaming Hallelujah (11002266)
+11000685  # Dye Shop Auntie (11000685)
+11000680  # East Guard (11000680)
+11000679  # East Guard Dog (11000679)
+11001186  # Farmer Guild Envoy (11001186)
+11000756  # Fencer Farmer (11000756)
+11000675  # Food Shop (11000675)
+11000650  # Green Shield Dog Soldier (11000650)
+11000651  # Green Shield Recruit A (11000651)
+11000654  # Green Shield Sergeant (11000654)
+11000674  # Hana (11000674)
+11000681  # Joyful Al (11000681)
+11001838  # Marsha (11001838)
+11000759  # Michelle (11000759)
+11000748  # Mom (11000748)
+11000758  # Momoko (11000758)
+11000647  # North Guard (11000647)
+11000646  # North Guard Dog (11000646)
+11000778  # Orchard Lady (11000778)
+12001056  # Pastel Bulletin Board (12001056)
+11000676  # Pharmacy (11000676)
+11000793  # Pier (11000793)
+11000761  # Pull (11000761)
+11001670  # Resistance Mercenary (11001670)
+12001104  # Scarecrow (12001104)
+12001105  # Scarecrow (12001105)
+12001106  # Scarecrow (12001106)
+12001107  # Scarecrow (12001107)
+12001108  # Scarecrow (12001108)
+12001109  # Scarecrow (12001109)
+11000649  # South Guard (11000649)
+11000648  # South Guard Dog (11000648)
+11000757  # Strawberry (11000757)
+11000672  # Swindling Merchant (11000672)
+11000673  # Tourism Bureau Staff (11000673)
+11000683  # Tourism Bureau Staff (11000683)
+11000431  # Troubled Adventurer (11000431)
+11000755  # Village Chief (11000755)
+11000701  # Village Spring (11000701)
+11000684  # Water Watcher (11000684)
+11000645  # West Guard (11000645)
+11000644  # West Guard Dog (11000644)
+11000694  # Gem Merchant (11000694)
+11000690  # Magic Shop Clerk (11000690)
+11000691  # Tailor Shop Clerk (11000691)
+11000695  # Weapon Shop Clerk (11000695)
+11000699  # Detention Student (11000699)
+11000741  # Kameyu (11000741)
+11000742  # Rudein (11000742)
+11000698  # Sir (11000698)
+11000750  # Charlie (11000750)
+12001103  # Chick No.7 (12001103)
+11000762  # Dull Old Man (11000762)
+11000763  # Hanako (11000763)
+11001892  # Muscle Moomoo (11001892)
+10001700  # (10001700)
+13000211  # (13000211) 
+13000238  # (13000238)
+18000166  # (18000166)
+18000167  # (18000167)
+11001236  # 1st Anniversary Monument (11001236)
+18000176  # AD Debodhi (18000176)
+18000001  # Agopolis Teddy (18000001)
+11001237  # Anniversary Spirit (11001237)
+11000719  # Baby (11000719)
+11001239  # Broken Circuit Machine (11001239)
+13000125  # Business-Savvy Teddy (13000125)
+11000739  # Cafe Clerk (11000739)
+13000210  # Celebrity Impersonator Clone (13000210)
+11000919  # Cosplay-Loving Girl (11000919)
+11000735  # Crawler Kelio (11000735)
+13000240  # Dark Okonomiyaki Shop (13000240)
+13000243  # Dark Takoyaki Shop (13000243)
+11000977  # Digikeler (11000977)
+11001243  # Downtown Excellent Auntie (11001243)
+18000170  # Dr. Quark (18000170)
+18000168  # Dreamer (18000168)
+11001203  # Ebony (11001203)
+11000733  # Event Puppet Circuit Machine (11000733)
+11000732  # Event Puppet Humura (11000732)
+11000731  # Event Puppet Mandrake (11000731)
+11000740  # Event Puppet Pino (11000740)
+13000236  # Fallen Tiny (13000236)
+12001121  # Geir (12001121)
+11000734  # Guild Merchant (11000734)
+11001240  # Gurudo (11001240)
+11001245  # Homesick Boy (11001245)
+13000120  # Hot Wind Manager (13000120)
+13000131  # Hunting Goddess (13000131)
+11001247  # Imp Boy (11001247)
+11000722  # Imp Gabriel (11000722)
+11000736  # Item Refiner (11000736)
+12001061  # Item Ticket Exchanger (Template) (12001061)
+13000251  # Jumbo Okonomiyaki Shop (13000251)
+13000241  # Jumbo Takoyaki Shop (13000241)
+13000129  # Kumajiro (13000129)
+11000725  # Lakeside Weiwei (11000725)
+13000119  # Lucky Maos (13000119)
+11003341  # Magic Stylist (11003341)
+11000721  # Mama (11000721)
+13000130  # Moon (13000130)
+11001893  # Moon Pegasus (11001893)
+13000275  # Mysterious Boy (13000275)
+13000237  # Mysterious Girl (13000237)
+18000177  # Mystery Member Baluru (18000177)
+18000173  # Mystery Member Bochi (18000173)
+18000171  # Mystery Member Gridi (18000171)
+18000172  # Mystery Member Kirin (18000172)
+11000708  # Native Teddy (11000708)
+11000709  # Native Teddy (11000709)
+11000710  # Native Teddy (11000710)
+11000711  # Native Teddy (11000711)
+11000712  # Native Teddy (11000712)
+11000713  # Native Teddy (11000713)
+13000250  # Okonomiyaki Shop (13000250)
+18000174  # Old Bell (Bru) (18000174)
+11001241  # Onigiri Kado (11001241)
+13000124  # Part-Time Girl (13000124)
+11000702  # Pirate Teddy (11000702)
+11000703  # Pirate Teddy (11000703)
+11000704  # Pirate Teddy (11000704)
+11000705  # Pirate Teddy (11000705)
+11000706  # Pirate Teddy (11000706)
+11000707  # Pirate Teddy (11000707)
+18000163  # Pot (18000163)
+13000126  # Quiet Teddy (13000126)
+11003342  # Recycle Device (11003342)
+18000164  # Rental Bookstore Owner (18000164)
+11000717  # Resting Teddy (11000717)
+11000718  # Resting Teddy (11000718)
+11000737  # Resting Teddy (11000737)
+11000738  # Resting Teddy (11000738)
+11001242  # Riro (11001242)
+18000162  # Rita's Hallelujah (18000162)
+11000724  # Sea-Gazing Teddy (11000724)
+13000123  # Shower Manager (13000123)
+13000128  # Sky-Gazing Native (13000128)
+13000242  # Slacker Tiny (13000242)
+11001246  # Snowman (11001246)
+13000244  # Squid Grill Shop (13000244)
+13000247  # Squid Grill Shop (13000247)
+13000249  # Squid Grill Shop (13000249)
+13000246  # Stall Tiny (13000246)
+13000127  # Star-Loving Pirate (13000127)
+11000720  # Sweetheart (11000720)
+11001238  # Tailor Auntie (11001238)
+13000245  # Takoyaki Shop (13000245)
+13000248  # Takoyaki Shop (13000248)
+11000723  # Teddy (11000723)
+11000714  # Teddy Baby (11000714)
+11000715  # Teddy Baby (11000715)
+11000716  # Teddy Baby (11000716)
+11000799  # Teddy Furniture Craftsman (11000799)
+18000169  # Tsukuyomi (18000169)
+18000175  # Vice Officer Messia (18000175)
+11001244  # Waiting Woman (11001244)
+18000165  # Wandering Bard Brad (18000165)
+11001202  # Wanwan (11001202)
+13000121  # Watching Maos (13000121)
+13000122  # Wind Manager (13000122)
+11000726  # Working Teddy (11000726)
+11001055  # Aion Saus Guide (11001055)
+11001036  # Appraiser (11001036)
+11001027  # Assistant Hallelujah (11001027)
+11001139  # Assistant Hallelujah (11001139)
+11001256  # Assistant Hallelujah (11001256)
+11001080  # Backache Grandpa (11001080)
+12001126  # Broken Gigant (12001126)
+11001125  # Dors Army Hallelujah (11001125)
+11001126  # Dors Army Hallelujah (11001126)
+11001061  # Dors Army Pino (11001061)
+11001122  # Dors Army Pino (11001122)
+11001123  # Dors Army Pino (11001123)
+11001069  # Dreaming Craftsman (11001069)
+11000871  # Dye Shop Auntie (11000871)
+11001024  # Education Manager (11001024)
+11001030  # Event Puppet Researcher (11001030)
+11001031  # Event Puppet Researcher (11001031)
+11001143  # Fickle Dark Merchant (11001143)
+11001129  # Flower-Loving Mirando (11001129)
+11001057  # Flying-Garden-Admiring Boy (11001057)
+11001037  # Food Shop (11001037)
+11000870  # Furniture Craftsman (11000870)
+11001138  # Giant Guard Robot (11001138)
+11001033  # Gossip Woman (11001033)
+11001034  # Gossip Woman (11001034)
+11001065  # Guide Robot (11001065)
+11001040  # Guild Merchant (11001040)
+11001032  # Hallelujah (11001032)
+11001043  # Hello (11001043)
+11001140  # Helper Hallelujah (11001140)
+11001035  # Item Refiner (11001035)
+11001072  # Kellmel (11001072)
+11001021  # Kind Humura (11001021)
+11001056  # Lydia's Assistant (11001056)
+11001058  # Maimai Island Guide (11001058)
+11001063  # Mandrake (11001063)
+11001026  # Master Selena (11001026)
+11001098  # Master Tia (11001098)
+11001025  # Master Yue'er (11001025)
+11001062  # Morgan-Born Teregia (11001062)
+11001120  # Nim (11001120)
+11001141  # Nursery Rhyme Granny (11001141)
+11001071  # Pet Doctor (11001071)
+11001038  # Pharmacy (11001038)
+11001142  # Pino-Loving Child (11001142)
+11003347  # Recycle Device (11003347)
+11001039  # Revival Warrior (11001039)
+11001022  # Rita's Assistant (11001022)
+11001064  # Self-Proclaimed Genius Machinist (11001064)
+11001060  # Shy Boy (11001060)
+11001121  # Teddy (11001121)
+12001062  # Tonka Bulletin Board (12001062)
+12001063  # Tonka Bulletin Board (12001063)
+11001336  # Tonka Express Staff (11001336)
+11000868  # Tonka's Mother (11000868)
+11001059  # Traveling Pino (11001059)
+11001137  # Wandering Mercenary (11001137)
+11001902  # Welcome Bunny (11001902)
+11001051  # Gun Shop (11001051)
+11001050  # Cafe Owner (11001050)
+11001045  # Appraiser (11001045)
+11001044  # Item Refiner (11001044)
+11001048  # Weapon Shop Clerk (11001048)
+11001049  # Antique Shop Clerk (11001049)
+11001046  # Tailor Shop (11001046)
+11001047  # Gem Merchant (11001047)
+11001041  # Guild Merchant (11001041)
+11001042  # Guild Merchant (11001042)
+11001130  # Cooking-Loving Shira (11001130)
+11001124  # Maos (11001124)
+11001298  # Adventurer Steward Deputy (11001298)
+11001297  # Farmer Steward Deputy (11001297)
+11001837  # Marsha (11001837)
+11001299  # Merchant Steward Deputy (11001299)
+11001296  # Miner Steward Deputy (11001296)
+11001053  # Tonka Imp (11001053)
+11001054  # Tonka Mayor (11001054)
+11001074  # Leo (11001074)
+11001076  # Salamander (11001076)
+11001079  # Newborn Ore Spirit (11001079)
+11001075  # Rita (11001075)
+11001131  # Ais (11001131)
+12001140  # Bipedal Robot (12001140)
+11001073  # Camillo (11001073)
+11001078  # Circuit Machine Assistant (11001078)
+11001077  # Lydia (11001077)
+11001132  # Event Puppet Institute (11001132)
+11001133  # Event Puppet Institute (11001133)
+11001134  # Event Puppet Institute (11001134)
+11001135  # Event Puppet Institute (11001135)
+11001136  # Mandrake (11001136)
+11001128  # Dors Army Hallelujah (11001128)
+11001127  # Dors Army Soldier (11001127)
+11001066  # Ais (11001066)
+11001028  # Event Puppet Representative (11001028)
+11001067  # Salamander (11001067)
+11001052  # Machinist Representative (11001052)
+11001068  # Subordinate No.1 (11001068)
+11001070  # Subordinate No.2 (11001070)
+11000104  # Reinhardt (11000104)
+11000343  # Caravan Merchant (11000343)
+11000099  # Kurak (11000099)
+11000113  # Light Spirit (11000113)
+11000915  # Mingming (11000915)
+11000346  # Miss Pamela (11000346)
+11000910  # Pet Breeding Researcher (11000910)
+11001200  # Roc Bird (11001200)
+11000517  # Thief Guild Member (11000517)
+11001199  # White Wolf (11001199)
+12001064  # Beginner Bulletin Board (12001064)
+11001119  # Bulletin Board Fairy (11001119)
+11000435  # Cafe Clerk (11000435)
+11000096  # Digger (11000096)
+11000127  # East Gate Guard (11000127)
+11000128  # East Gate Guard (11000128)
+11000122  # Food Shop Granny (11000122)
+11000168  # Miss Frances (11000168)
+11000135  # Mumu (11000135)
+12002030  # Party Recruitment Plaza (12002030)
+12002031  # Party Recruitment Plaza (12002031)
+12002019  # Signpost (12002019)
+11002459  # Suspicious Latent Equipment Enhancer (11002459)
+11000986  # Traveling Cafe Clerk (11000986)
+11000990  # Novice Adventurer (11000990)
+11000991  # Novice Adventurer (11000991)
+11000978  # Teacher (11000978)
+11000264  # Dye Shop Auntie (11000264)
+11000092  # Kano (11000092)
+18001784  # Moo Moo Alma(18001784)
+12002010  # Signpost (12002010)
+11000438  # Cafe Clerk (11000438)
+11000125  # Food Shop Granny (11000125)
+11000138  # Katrina (11000138)
+11000133  # North Gate Guard (11000133)
+11000134  # North Gate Guard (11000134)
+12002036  # Party Recruitment Plaza (12002036)
+12002037  # Party Recruitment Plaza (12002037)
+12002008  # Signpost (12002008)
+12002009  # Signpost (12002009)
+11002462  # Suspicious Latent Equipment Enhancer (11002462)
+11000091  # Tom (11000091)
+11000989  # Traveling Cafe Clerk (11000989)
+11000996  # Novice Adventurer (11000996)
+11000997  # Novice Adventurer (11000997)
+11000981  # Teacher (11000981)
+11003337  # Act Cube Fabricator Action (11003337)
+11003336  # Act Cube Fabricator Condition (11003336)
+11000437  # Cafe Clerk (11000437)
+11000124  # Food Shop Granny (11000124)
+11000098  # Let (11000098)
+11003308  # Marc (11003308)
+11000170  # Miss Pretty (11000170)
+11003309  # Nagi (11003309)
+11000097  # Nicolle (11000097)
+11004486  # Partner Elder (11004486)
+12002034  # Party Recruitment Plaza (12002034)
+12002035  # Party Recruitment Plaza (12002035)
+12002022  # Signpost (12002022)
+11000131  # South Gate Guard (11000131)
+11000132  # South Gate Guard (11000132)
+11002461  # Suspicious Latent Equipment Enhancer (11002461)
+11000988  # Traveling Cafe Clerk (11000988)
+11000137  # Victorina (11000137)
+11003310  # Zanaph (11003310)
+11000994  # Novice Adventurer (11000994)
+11000995  # Novice Adventurer (11000995)
+11000980  # Teacher (11000980)
+11000436  # Cafe Clerk (11000436)
+11003062  # Farm Fairy (11003062)
+11000123  # Food Shop Granny (11000123)
+11000095  # Girl (11000095)
+11000136  # Maloney (11000136)
+12002032  # Party Recruitment Plaza (12002032)
+12002033  # Party Recruitment Plaza (12002033)
+12002017  # Signpost (12002017)
+12002018  # Signpost (12002018)
+11002460  # Suspicious Latent Equipment Enhancer (11002460)
+11000987  # Traveling Cafe Clerk (11000987)
+11000129  # West Gate Guard (11000129)
+11000130  # West Gate Guard (11000130)
+11000992  # Novice Adventurer (11000992)
+11000993  # Novice Adventurer (11000993)
+11000979  # Teacher (11000979)
+12002055  # Beware Volcanic Coal! (12002055)
+11000126  # Agnes (11000126)
+11000393  # Careless Yellow (11000393)
+11000867  # Dark Merchant (11000867)
+11000801  # Fiery Dragu (11000801)
+11000100  # Friedrich (11000100)
+11000796  # Furniture Craftsman (11000796)
+11000392  # Gentle Blue (11000392)
+11000395  # Handsome Black (11000395)
+11000433  # Morgan Border Guard (11000433)
+11000428  # Morgan Morgan (11000428)
+11000394  # Ordinary Green (11000394)
+11000391  # Passionate Red (11000391)
+12002024  # Signpost (12002024)
+12002025  # Signpost (12002025)
+12002026  # Signpost (12002026)
+11000519  # Thief Guild Member (11000519)
+11000800  # Veteran Merchant (11000800)
+11000110  # Wind Spirit (11000110)
+11001259  # Forest Guild Member (11001259)
+11002463  # Capture Receptionist (11002463)
+11001350  # Blacksmith Smith (11001350)
+11000103  # Jasmine (11000103)
+11001351  # Living Zombie (11001351)
+12002029  # Signpost (12002029)
+11000547  # Aion City Guard (11000547)
+11000548  # Aion City Guard (11000548)
+12002054  # Beware Volcanic Coal! (12002054)
+11000549  # Bochian (11000549)
+11000551  # Heir (11000551)
+11000382  # Onigiri Kado (11000382)
+12002053  # Party Recruitment Plaza (12002053)
+11000109  # Earth Spirit (11000109)
+11000093  # Kuntas (11000093)
+12002013  # Signpost (12002013)
+11000743  # Nim Chief (11000743)
+11000779  # Stranded Adventurer (11000779)
+11000202  # Norton Kingdom Resident (11000202)
+11000203  # Norton Kingdom Resident (11000203)
+11000204  # Norton Kingdom Resident (11000204)
+11000205  # Norton Kingdom Resident (11000205)
+11000206  # Norton Kingdom Resident (11000206)
+11000207  # Norton Kingdom Resident (11000207)
+11000208  # Iwa (11000208)
+11000587  # Iwa (11000587)
+11000582  # Panicked Gurudo (11000582)
+11000102  # Eureka (11000102)
+12002065  # Choice of Fate (12002065)
+12002064  # Pastel City Entrance (12002064)
+11000552  # Al (11000552)
+12003000  # Flame Butterfly (12003000)
+12003001  # Flame Butterfly (12003001)
+11000592  # Mio (11000592)
+11000327  # Salamander (11000327)
+11000328  # Salamander (11000328)
+11000329  # Salamander (11000329)
+11000577  # Salamander (11000577)
+12002056  # Signpost (12002056)
+12002038  # 'Beehive' (12002038)
+11000105  # Garu (11000105)
+11000305  # Morgan Border Guard (11000305)
+12002015  # Signpost (12002015)
+12002016  # Signpost (12002016)
+11000325  # West Subjugation Soldier (11000325)
+12002039  # 'Shortcut' (12002039)
+12002040  # Signboard (12002040)
+12002041  # Signboard (12002041)
+12002042  # Signboard (12002042)
+12002043  # Signboard (12002043)
+12002044  # Signboard (12002044)
+12002045  # Signboard (12002045)
+12002046  # Signboard (12002046)
+12002047  # Signboard (12002047)
+12002048  # Signboard (12002048)
+12002049  # Signboard (12002049)
+12002050  # Signboard (12002050)
+12002051  # Signboard (12002051)
+12002052  # Signboard (12002052)
+11000342  # Caravan Merchant (11000342)
+11000289  # Grave Keeper Uncle (11000289)
+12002023  # Signpost (12002023)
+11000150  # Tailor Butterfly (11000150)
+11000388  # Ore Doctor (11000388)
+11001099  # South Army Soldier (11001099)
+11000751  # Commune Manager (11000751)
+11000752  # Commune Manager (11000752)
+11000753  # Commune Manager (11000753)
+11000790  # Crawler Latin (11000790)
+12002058  # Do Not Cross This Bridge (12002058)
+11000641  # Food Shop Granny (11000641)
+11000637  # Greedy Mobo (11000637)
+11000635  # Green Defense Soldier (11000635)
+11000636  # Green Defense Wanwan (11000636)
+11000639  # Green Shield Soldier (11000639)
+11000638  # Inn 'Mocamoca's Joy' Owner (11000638)
+11000664  # Kanan (11000664)
+11000640  # Little White (11000640)
+11000642  # Miss Pastel (11000642)
+11000666  # Morgan Morgan (11000666)
+11000643  # Mr. Pastel (11000643)
+12002057  # Mystery Group Fortress (12002057)
+11000754  # Neighbor Granny (11000754)
+12001055  # Pastel Bulletin Board (12001055)
+11000747  # Pet Keeper (11000747)
+11000669  # Pet Deity (11000669)
+12002020  # Signpost (12002020)
+12002062  # Moo Moo Plains Entrance (12002062)
+11000906  # Mystery Group Member (11000906)
+11000907  # Mystery Group Member (11000907)
+12002059  # Pastel City Entrance (12002063)
+12002061  # Staff Only! (12002061)
+11000767  # Aijia (11000767)
+11000804  # Belligerent Pirate (11000804)
+11000806  # Hired Mercenary (11000806)
+11000805  # Impatient Pirate (11000805)
+11000769  # Pirate Captain (11000769)
+11000808  # Resting Pirate (11000808)
+11000807  # Sleeping Pirate (11000807)
+11000257  # Dark Merchant (11000257)
+11000798  # Furniture Craftsman (11000798)
+11000056  # Norton Border Guard (11000056)
+11000057  # Norton Border Guard (11000057)
+11000172  # Norton Border Guard (11000172)
+11000089  # Olga (11000089)
+11000430  # Schmbel (11000430)
+12002000  # Signpost (12002000)
+12002001  # Signpost (12002001)
+12002002  # Signpost (12002002)
+11000400  # Village Veterinarian (11000400)
+11001770  # Legendary Treasure Box (11001770)
+11000345  # Strolling Ais (11000345)
+11000209  # General Store (11000209)
+11000217  # Panicked Merchant (11000217)
+11000198  # Mocamoca Heat Pack Vendor (11000198)
+11000197  # Norton Female Monk (11000197)
+11000196  # Norton Monk (11000196)
+11000700  # Broken Circuit Machine (11000700)
+12002021  # Signpost (12002021)
+11000152  # Tailor Butterfly (11000152)
+11000536  # Farm Manager (11000536)
+11000786  # Flying Garden Craftsman (11000786)
+11001204  # Mandrake Wood (11001204)
+11000306  # Pastel Border Guard (11000306)
+12002011  # Signpost (12002011)
+12002012  # Signpost (12002012)
+11000151  # Tailor Butterfly (11000151)
+11000169  # Mr. Louis (11000169)
+11000173  # Norton Border Guard (11000173)
+11000917  # Gabo (11000917)
+11000090  # Mashusha (11000090)
+11000912  # Pet Breeding Researcher (11000912)
+12002003  # Signpost (12002003)
+12002005  # Signpost (12002005)
+11000112  # Water Spirit (11000112)
+11001337  # Butterfly-- (11001337)
+11001448  # Diva Nana (11001448)
+11001338  # Male Hairstyle (11001338)
+11001449  # Minstrel (11001449)
+11001020  # Mysterious Maid (11001020)
+11001017  # Quest Reception Ciel (11001017)
+12001069  # Sky Bulletin Board (12001069)
+11001018  # Sky Cafe Helm (11001018)
+11001019  # Warp Event (11001019)
+11000166  # Aion Saus Border Guard (11000166)
+11000167  # Aion Saus Border Guard (11000167)
+11000379  # Aion Saus Border Guard (11000379)
+11000429  # Blazing Sun (11000429)
+11000165  # Bradu (11000165)
+11000378  # Dark Merchant (11000378)
+11000404  # Dye Shop Auntie (11000404)
+11000101  # Marta (11000101)
+11000408  # South Border Armor Clerk (11000408)
+11000164  # South Border Weapon Clerk (11000164)
+11000401  # Village Veterinarian (11000401)
+11000563  # Aion City Guard (11000563)
+11000564  # Aion City Guard (11000564)
+11000565  # Aion City Guard (11000565)
+11000566  # Aion City Guard (11000566)
+11000567  # Aion City Guard (11000567)
+11000568  # Aion City Guard (11000568)
+11000569  # Aion City Guard (11000569)
+11000570  # Aion City Guard (11000570)
+11000559  # Operator Beit (11000559)
+11000562  # Operator Mundu (11000562)
+11000560  # Operator Munsia (11000560)
+11000561  # Operator Raru (11000561)
+11000632  # Reed Marun (11000632)
+11000574  # Humura (11000574)
+11000575  # Humura (11000575)
+11000576  # Humura (11000576)
+11000914  # Corridor Cleaner (11000914)
+11000111  # Flame Spirit (11000111)
+11000344  # Guild Merchant (11000344)
+11000539  # Master D (11000539)
+11000874  # Homesick Boy (11000874)
+11000876  # Flying Garden Manager (11000876)
+11000863  # Suspicious Man (11000863)
+12000152  # Trash Can
+11000875  # Immobile Merchant (11000875)
+11001257  # Tania Researcher (11001257)
+12000153  # Trash Can
+11000777  # Bard (11000777)
+11000749  # Fallen Kingdom Princess (11000749)
+12001091  # Fallen Kingdom Princess (11000749)
+12001092  # Fallen Kingdom Princess (11000749)
+12001093  # Fallen Kingdom Princess (11000749)
+12001094  # Fallen Kingdom Princess (11000749)
+12001095  # Fallen Kingdom Princess (11000749)
+12001096  # Fallen Kingdom Princess (11000749)
+11000094  # Gulielmo (11000094)
+12002014  # Signpost (12002014)
+12000066  # Trash Can
+11000114  # Dark Spirit (11000114)
+11000405  # Master (11000405)
+11000628  # Pudding (11000628)
+18000247  # DEM Anything Doctor (18000247)
+11002232  # Dr. Quark (11002232)
+19230003  # Daily Stamp 10
+19230002  # Daily Stamp 5
+19230000  # Daily Stamp Book
+19230001  # Daily Stamp Normal
+11001783  # Rebel Mercenary (11001783)
+11001579  # West Fortress Guard (11001579)
+11001580  # West Fortress Guard (11001580)
+12001184  # Dark Spirit (12001184)
+12001183  # Dominion Dragon (12001183)
+11001628  # Ada (11001628)
+11001610  # Amary (11001610)
+11001600  # Appraisal Shop (11001600)
+12002093  # BOX (12002093)
+12002097  # Box (12002097)
+11001623  # Dominus Trainee (11001623)
+11001609  # Dr. Stein (11001609)
+11001586  # Fortune Telling Shop (11001586)
+11001607  # Homeless Man (11001607)
+11001622  # Instructor Gunbar (11001622)
+11001601  # Item Refiner (11001601)
+11001581  # Junk Shop (11001581)
+11001605  # Mary (11001605)
+11001584  # Merchant (11001584)
+11001599  # Merchant (11001599)
+11001624  # Mercury Trainee (11001624)
+11001625  # Morgue Trainee (11001625)
+11001663  # Nibelung Hair Salon (11001663)
+11001604  # Orphan Nina (11001604)
+11001617  # Rajomon Gatekeeper (11001617)
+11001618  # Rajomon Gatekeeper (11001618)
+11003344  # Recycle Device (11003344)
+11001627  # Resistance (11001627)
+11001673  # Resistance (11001673)
+11001674  # Resistance (11001674)
+11001602  # Resistance Apprentice Boy (11001602)
+11001603  # Resistance Apprentice Girl (11001603)
+11001619  # Resistance Guard (11001619)
+11001668  # Resistance Pilot (11001668)
+11001613  # Sky-Gazing Boy (11001613)
+11001611  # Smith (11001611)
+12001193  # Symbol No.1 Generator (12001193)
+12001194  # Symbol No.2 Generator (12001194)
+12001195  # Symbol No.3 Generator (12001195)
+12001196  # Symbol No.4 Generator (12001196)
+12001197  # Symbol No.5 Generator (12001197)
+12001198  # Symbol No.6 Generator (12001198)
+12001199  # Symbol No.7 Generator (12001199)
+11001583  # Tailor Shop (11001583)
+11001774  # Thor (11001774)
+12001171  # WRP Ranking (12001171)
+12001172  # WRP Ranking (12001172)
+12001173  # WRP Ranking (12001173)
+12001174  # WRP Ranking (12001174)
+11001614  # Wandering Bard (11001614)
+11001727  # War Tuner (11001727)
+11001582  # Weapon Shop (11001582)
+11001612  # Wendy (11001612)
+11001615  # West Fort Guard (11001615)
+11001620  # West Fort Guard (11001620)
+11001621  # West Fort Guard (11001621)
+11001606  # Worried Woman (11001606)
+11001608  # Wounded Man (11001608)
+11001773  # Yorn (11001773)
+11001711  # Symbol No.1 Generator (11001711)
+11001717  # Symbol No.2 Generator (11001717)
+11001714  # Symbol No.3 Generator (11001714)
+11001712  # Symbol No.4 Generator (11001712)
+11001713  # Symbol No.5 Generator (11001713)
+11001715  # Symbol No.6 Generator (11001715)
+11001716  # Symbol No.7 Generator (11001716)
+11001591  # Flying Garden Staff (11001591)
+11001630  # Refugee Girl (11001630)
+11001629  # Refugee Woman (11001629)
+11001592  # Resistance (11001592)
+11001593  # Resistance (11001593)
+11001782  # Resistance Mercenary (11001782)
+10001626  # Teleport (10001626)
+11001638  # Dark Spirit (11001638)
+11001594  # Flying Garden Staff (11001594)
+11001912  # Graveyard (11001912)
+11001632  # Refugee Girl (11001632)
+11001631  # Refugee Woman (11001631)
+11001595  # Resistance (11001595)
+11001596  # Resistance (11001596)
+11001590  # Flying Garden Staff (11001590)
+11001588  # General Merchant (11001588)
+11001637  # Passerby (11001637)
+11001589  # Resistance Reception (11001589)
+10001627  # Teleport Point (13000165)
+12001169  # WRP Ranking (12001169)
+12001170  # WRP Ranking (12001170)
+11001728  # War Tuner (11001728)
+11001641  # Weapon & Armor Merchant (11001641)
+11002035  # Armor Merchant (11002035)
+11002017  # Dianthus (11002017)
+11002021  # Garage (11002021)
+11002036  # General Goods Merchant (11002036)
+11002014  # Harnas (11002014)
+11002022  # Makina (11002022)
+11002239  # Mike Tarpa (11002239)
+11002015  # Nanashi (11002015)
+11002018  # Resistance Doctor (11002018)
+11002019  # Resistance Doctor (11002019)
+11002023  # Resistance Pilot (11002023)
+11002037  # Resistance Reception (11002037)
+11002027  # Resistance Researcher A (11002027)
+11002028  # Resistance Researcher B (11002028)
+11002020  # Resistance Wounded Soldier (11002020)
+11002026  # Vermelio (11002026)
+11002034  # Weapon Merchant (11002034)
+11002024  # Zacco (11002024)
+11002240  # Billy Tarpa (11002240)
+11001722  # Rajomon Gatekeeper (11001722)
+11001720  # Siege Reception Badeler (11001720)
+11001719  # Siege Reception Bauri (11001719)
+11001721  # Siege Reception Eckert (11001721)
+11001698  # Supplier Doga (11001698)
+11001718  # WF Defense Chief (11001718)
+11001642  # Inn (11001642)
+11001643  # Inn (11001643)
+11001640  # Resistance Reception (11001640)
+10001629  # Teleport Point (10001629)
+11001577  # Camp Inn (11001577)
+11001578  # Camp Inn (11001578)
+11001633  # Resistance Intelligence Agent (11001633)
+10001645  # Way Back (11001638)
+10001620  # Teleport
+10001638  # Teleport
+10001639  # Teleport
+10001646  # Teleport
+10001765  # Teleport
+10001766  # Teleport
+12001110  # Flying Garden Helm
+90000465  # Aquatic Life Encyclopedia
+90000074  # Beginner Box (90000074)
+90000159  # Black Grail (90000159)
+90002017  # Chip Boxes
+90002018  # Chip Boxes
+90002019  # Chip Boxes
+90002020  # Chip Boxes
+90002021  # Chip Boxes
+90002022  # Chip Boxes
+90000029  # Crystal Box
+90000607  # DEM Skill Box
+90000609  # DEM Skill Box
+90000610  # DEM Skill Box
+90000611  # DEM Skill Box
+90000288  # EP Boost
+90000289  # EP Boost
+90000778  # EP Double Up
+90000779  # EP Double Up
+90000413  # EX Points
+90000414  # EX Points
+90000415  # EX Points
+90000417  # EX Points
+90000206  # EXP Boost
+90000208  # EXP Boost
+90000374  # EXP Boost
+90000406  # EXP Boost
+90000446  # EXP Boost
+90000765  # EXP Boost
+90000327  # EXP Job Boost Light
+90000328  # EXP Job Boost Light
+1110  # Headgear Box
+90000715  # Helper Box (90000715)
+90000817  # Increase Trust
+90000818  # Increase Trust
+90000819  # Increase Trust
+90000820  # Increase Trust
+90000209  # Item Drop Boost
+90000211  # Item Drop Boost
+90000407  # Item Drop Boost
+90000823  # Item Drop Boost
+90000222  # Job EXP Boost
+90000224  # Job EXP Boost
+90000376  # Job EXP Boost
+90000408  # Job EXP Boost
+90000447  # Job EXP Boost
+90000802  # Job EXP Boost
+90000666  # Loyal Customer Warehouse Ticket (90000666)
+18000193  # Martha Hotline (18000193)
+90000045  # Missing Boost Items
+90000046  # Missing Boost Items
+90000047  # Missing Boost Items
+90000048  # Missing Boost Items
+90000134  # Missing Boost Items
+90000135  # Missing Boost Items
+90000136  # Missing Boost Items
+90000137  # Missing Boost Items
+90000138  # Missing Boost Items
+90000139  # Missing Boost Items
+90000149  # Missing Boost Items
+90000155  # Missing Boost Items
+90000162  # Missing Boost Items
+90000163  # Missing Boost Items
+90000164  # Missing Boost Items
+90000187  # Missing Boost Items
+90000188  # Missing Boost Items
+90000189  # Missing Boost Items
+90000190  # Missing Boost Items
+90000204  # Missing Boost Items
+90000205  # Missing Boost Items
+90000290  # Missing Boost Items
+90000297  # Missing Boost Items
+90000298  # Missing Boost Items
+90000299  # Missing Boost Items
+90000300  # Missing Boost Items
+90000375  # Missing Boost Items
+90000377  # Missing Boost Items
+90000378  # Missing Boost Items
+90000441  # Missing Boost Items
+90000635  # Missing Boost Items
+90000769  # Missing Boost Items
+90000483  # Monster Search (90000483)
+90000484  # Monster Search (90000483)
+10029387  # Monster Stamp Collection Book
+90000800  # NetCafe Treasure Box
+90000717  # Overflowing Box
+90002030  # Partner Exchange
+90002031  # Partner Exchange
+90000400  # Partner de Trail
+90000401  # Partner de Trail
+90000788  # Partner de Trail
+90000824  # Partner de Trail
+90000411  # Potent Stone Box
+90000714  # Potent Stone Box
+90000168  # Quest Point Addition Pack
+90000207  # Quest Points
+90000229  # Skill Card Box
+90000238  # Skill Card Box
+90002000  # Skill Chip Boxes
+90002001  # Skill Chip Boxes
+90002002  # Skill Chip Boxes
+90002003  # Skill Chip Boxes
+90002004  # Skill Chip Boxes
+90002005  # Skill Chip Boxes
+90002006  # Skill Chip Boxes
+90002007  # Skill Chip Boxes
+90002008  # Skill Chip Boxes
+90002009  # Skill Chip Boxes
+90002010  # Skill Chip Boxes
+90002011  # Skill Chip Boxes
+90002012  # Skill Chip Boxes
+90002013  # Skill Chip Boxes
+90002014  # Skill Chip Boxes
+90002015  # Skill Chip Boxes
+90002016  # Skill Chip Boxes
+90000157  # Storage Expansion (90000157)
+90000294  # Super Enhanced Crystal Box
+90002023  # Surprise Item Box
+90000718  # Surprise Recovery Box
+90000225  # Tiny Storage
+90000227  # Tiny Storage
+90000303  # Tiny Storage
+90000379  # Tiny Storage
+90000409  # Tiny Storage
+90000712  # Trust Booster
+90000772  # Trust Booster
+90000082  # Utility Items Recovered
+90000156  # Utility Items Recovered
+90000213  # Utility Items Recovered
+90000214  # Utility Items Recovered
+90000230  # Utility Items Recovered
+90000239  # Utility Items Recovered
+90000241  # Utility Items Recovered
+90000245  # Utility Items Recovered
+90000247  # Utility Items Recovered
+90000251  # Utility Items Recovered
+90000253  # Utility Items Recovered
+90000301  # Utility Items Recovered
+90000302  # Utility Items Recovered
+90000384  # Utility Items Recovered
+90000472  # Utility Items Recovered
+90000473  # Utility Items Recovered
+90000474  # Utility Items Recovered
+90000495  # Utility Items Recovered
+90000496  # Utility Items Recovered
+90000755  # Utility Items Recovered
+90000773  # Veggie Stick
+31000000  # Blank Furniture
+18001118  # DEM Researcher
+18001119  # DEM Researcher
+18001120  # DEM Researcher
+18001121  # DEM Researcher
+18001122  # DEM Researcher
+18001123  # DEM Researcher
+18001124  # DEM Researcher
+18001175  # DEM Researcher
+18001176  # DEM Researcher
+18001177  # DEM Researcher
+18001178  # DEM Researcher
+18001179  # DEM Researcher
+18001180  # DEM Researcher
+31080000  # Furniture
+11001575  # Eric (11001575)
+11001685  # Resistance Mercenary (11001685)
+12002090  # Sky Tower Keyhole (12002090)
+18000002  # ECO Operations Team (18000002)
+12001162  # Control Board (12001162)
+18000189  # Starting Home (18000189)
+18000190  # Tania Teleport Room (18000190)
+18000191  # Domini Teleport Room (18000191)
+11001972  # Dr. Genia (11001972)
+11001974  # Dreaming Hallelujah (11001974)
+11001976  # Wrecker Bakia (11001976)
+11001978  # Wrecker Bakia (11001978)
+12001254  # Al-Shar Message Board (12001254)
+12001255  # Al-Shar Message Board (12001255)
+11002417  # Al-Shar Soldier (11002417)
+11002418  # Al-Shar Soldier (11002418)
+11002419  # Al-Shar Soldier (11002419)
+11002420  # Al-Shar Soldier (11002420)
+11002282  # Collector Michelle (11002282)
+11002302  # Downward-Gazing Man (11002302)
+11002423  # Fei (11002423)
+11002428  # Fran (11002428)
+11002422  # Melo (11002422)
+11002421  # Nair (11002421)
+11002424  # Niana (11002424)
+11002387  # Old Man (11002387)
+11002426  # Promising Girl (11002426)
+11002425  # Serious Girl (11002425)
+11002303  # Tower-Loving Man (11002303)
+11002427  # Unserious Girl (11002427)
+12001246  # Al-Shar Message Board (12001246)
+12001247  # Al-Shar Message Board (12001247)
+12001248  # Al-Shar Message Board (12001248)
+12001249  # Al-Shar Message Board (12001249)
+11002284  # Appraiser (11002284)
+11002291  # Blacksmith Clerk (11002291)
+11002413  # Cathedral Envoy (11002413)
+11002414  # Cathedral Envoy (11002414)
+11002415  # Cathedral Envoy (11002415)
+11002286  # Fortune Telling Shop (11002286)
+11002293  # Fruit-Selling Taitania Merchant (11002293)
+11002285  # Handyman Taitania Merchant (11002285)
+11002294  # Helhain Hair Salon (11002294)
+11002298  # Impatient Misha (11002298)
+11002305  # Inattentive Brother (11002305)
+11002297  # Introverted Klaus (11002297)
+12001250  # Item Box (12001250)
+12001252  # Item Box (12001252)
+11002295  # Item Refiner (11002295)
+12001251  # Item Ticket Exchanger (12001251)
+12001253  # Item Ticket Exchanger (12001253)
+11002287  # Medicine-Selling Taitania Merchant (11002287)
+11002296  # Pop Wanting to Undress (11002296)
+11003345  # Recycle Device (11003345)
+11002412  # Revival Warrior (11002412)
+11002283  # Secondhand Shop Clerk (11002283)
+11002292  # Tailor Shop Clerk (11002292)
+11002416  # Taitania Merchant (11002416)
+11002288  # Tavern Owner (11002288)
+11002306  # Timid Boy (11002306)
+11002301  # Tower-Gazing Man (11002301)
+11002307  # Troubled-Future Boy (11002307)
+11002304  # Unnoticed Brother (11002304)
+11002290  # Weapon Shop Clerk (11002290)
+11002299  # Wind-Feeling Man (11002299)
+11001841  # Expectant Man (11001841)
+11001778  # Female Adventurer (11001778)
+11001755  # Gardener (11001755)
+11001756  # Gardener (11001756)
+11001751  # Gatekeeper (11001751)
+11001752  # Gatekeeper (11001752)
+11001843  # Guard (11001843)
+11001833  # Hashel (11001833)
+11003343  # Recycle Device (11003343)
+11001840  # Showering Girl (11001840)
+11001839  # Sunbathing Girl (11001839)
+11001842  # Troubled Girl (11001842)
+11001509  # Ancient Turtle 1 (11001509)
+11001510  # Ancient Turtle 2 (11001510)
+11001511  # Ancient Turtle 3 (11001511)
+11001512  # Ancient Turtle 4 (11001512)
+11001513  # Ancient Turtle 5 (11001513)
+11001514  # Ancient Turtle 6 (11001514)
+11001515  # Ancient Turtle 7 (11001515)
+11001486  # Mermaid Mother (11001486)
+11001475  # Mermaid Porter (11001475)
+11001471  # Navigator (11001471)
+11001516  # Sea Turtle (11001516)
+11001474  # Skelt (11001474)
+12000166  # Trash Bin (12000166)
+11001508  # Turtle Hermit (11001508)
+13001522  # Turtle Hermit (13001522)
+11001472  # Urz (11001472)
+11001473  # Verdandi (11001473)
+12002088  # Keyhole (12002088)
+11001484  # Mermaid Keeper (11001484)
+11001485  # Mermaid Keeper (11001485)
+11001470  # Navigator (11001470)
+11002279  # Taitania Soldier (11002279)
+11002280  # Taitania Soldier (11002280)
+11001867  # Bathing Boy (11001867)
+11001868  # Bathing Girl (11001868)
+11001942  # Bunny Girl (11001942)
+11001947  # Cat Spirit (Albino) (11001947)
+11001869  # Confused Girl (11001869)
+11001945  # Dominion Adventurer (11001945)
+11001943  # Emil Adventurer (11001943)
+11001946  # Funny Man (11001946)
+11001941  # Gambler Dain (11001941)
+11001726  # Hot Spring Grandpa (11001726)
+11001871  # Kilio's Fan (11001871)
+11001870  # Knowledgeable Debai (11001870)
+11001872  # Radiant Girl (11001872)
+11001944  # Taitania Adventurer (11001944)
+11001950  # Welcome Bunny- (11001950)
+11001825  # Abyss Entrance (11001825)
+11001801  # Apprentice Artist (11001801)
+11001802  # Artist (11001802)
+11001796  # Dango-Loving Man (11001796)
+11001797  # Dango-Loving Woman (11001797)
+11001800  # Distance-Gazing Man (11001800)
+11001794  # Dozing Man (11001794)
+11001795  # Dozing Woman (11001795)
+11001823  # Dreamy Girl (11001823)
+11001814  # Eating Man (11001814)
+11001789  # Emil Dragon (11001789)
+11001811  # Excited Woman (11001811)
+11001790  # Flower Viewer (11001790)
+11001791  # Flower Viewer (11001791)
+11001792  # Flower Viewer (11001792)
+11001793  # Flower Viewer (11001793)
+11001818  # Grand Teacher (11001821)
+11001788  # Hagan (11001788)
+11001806  # Happy-Looking Woman (11001806)
+11001786  # Luis (11001786)
+11001812  # Menu-Choosing Man (11001812)
+11001799  # Mysterious Girl (11001799)
+11001816  # Overly Relaxed Woman (11001816)
+11001815  # Post-Meal Man (11001815)
+11001813  # Pre-Meal Man (11001813)
+11001809  # Psychic Man (11001809)
+11001817  # Relaxing Woman (11001817)
+11001805  # Roasted Yam Girl (11001805)
+11001787  # Rowen (11001787)
+11001785  # Shiki (11001785)
+11001807  # Sleepy Man (11001807)
+11001808  # Troubled Girl (11001808)
+11001798  # Troubled Man (11001798)
+11001819  # Uninterested Audience (11001819)
+11001820  # Uninterested Audience (11001820)
+11001821  # Uninterested Audience (11001821)
+11001822  # Uninterested Audience (11001822)
+11001810  # Worried Man (11001810)
+11001803  # Youthful Man (11001803)
+11001804  # Youthful Woman (11001804)
+11001739  # Bunny-chan (11001739)
+11001740  # Bunny-chan (11001740)
+11001847  # Dominion Adventurer (11001847)
+11001845  # Emil Adventurer (11001845)
+11001741  # Fluffy Bunny (11001741)
+11001742  # Fluffy Bunny (11001742)
+11001753  # Fluffy Bunny (11001753)
+11001754  # Fluffy Bunny (11001754)
+11001730  # Gentle Tiny (11001730)
+11001724  # Information Desk (11001724)
+11001731  # Postino (11001731)
+11001846  # Titania Adventurer (11001846)
+11001758  # Travel Agency (11001758)
+11001844  # Wilhelm (11001844)
+11001886  # Curious Woman (11001886)
+11001743  # Dealer (11001743)
+11001744  # Dealer (11001744)
+11001745  # Dealer (11001745)
+11001746  # Dealer (11001746)
+11001747  # Dealer (11001747)
+11001748  # Dealer (11001748)
+11001749  # Dealer (11001749)
+11001750  # Dealer (11001750)
+11001826  # Fuka (11001826)
+11001885  # Gambler Dain (11001885)
+11001907  # Handsome Boy (11001907)
+11001884  # Losing Man (11001884)
+11001732  # Prize Exchange (11001732)
+11003356  # Recycle Device (31301)
+11003357  # Recycle Device (31301)
+11003358  # Recycle Device (31301)
+11001883  # Suspicious Man (11001883)
+11001764  # Top Model (11001764)
+11001765  # Top Model (11001765)
+11001766  # Top Model (11001766)
+11001767  # Top Model (11001767)
+11001768  # Top Model (11001768)
+11001769  # Top Model (11001769)
+11001733  # ecoin Counter (11001733)
+11001734  # ecoin Counter (11001734)
+11001735  # ecoin Counter (11001735)
+11001759  # Air Traffic Controller (11001759)
+11001903  # Bunny Shop (11001903)
+11001882  # Curious Man (11001882)
+11001878  # Dejiko-Gazing Man (11001878)
+11001762  # Di Gi Charat (11001762)
+11001881  # Eager Al (11001881)
+11001880  # Eager Eryu (11001880)
+11001875  # Fountain-Watching Man (11001875)
+11001910  # Furniture Shop Juggler (11001910)
+11001909  # General Store Rente (11001909)
+11001874  # Hungry Man (11001874)
+11001873  # Hungry Woman (11001873)
+11001877  # Man Who Lost Everything (11001877)
+11001879  # Menu-Pondering Woman (11001879)
+11001760  # Nekomata Clerk (11001760)
+11001876  # Sitting Man (11001876)
+11001852  # Beautiful-Skin Woman (11001852)
+11001864  # Depositing Man (11001864)
+11001863  # Depositing Woman (11001863)
+11001861  # Gossip-Loving El (11001861)
+11001866  # Interested Man (11001866)
+11001862  # Loose-Lipped Cle (11001862)
+11001857  # Observing Woman (11001857)
+11001858  # Post-Bath Woman (11001858)
+11001865  # Relaxing Woman (11001865)
+11001853  # Sharp Woman (11001853)
+11001851  # Troubled Woman (11001851)
+11001736  # Valuables Storage (11001736)
+11001737  # Valuables Storage (11001737)
+11001859  # Vigilant Woman (11001859)
+11001757  # Revival Warrior (11001757)
+11001506  # Dye Mermaid (11001506)
+11001489  # Mermaid (11001489)
+11001490  # Mermaid (11001490)
+11001491  # Mermaid (11001491)
+11001492  # Mermaid (11001492)
+11001493  # Mermaid (11001493)
+11001494  # Mermaid (11001494)
+11001495  # Mermaid (11001495)
+11001496  # Mermaid (11001496)
+11001497  # Mermaid (11001497)
+11001498  # Mermaid (11001498)
+11001499  # Mermaid (11001499)
+11001500  # Mermaid (11001500)
+11001504  # Mermaid (11001504)
+11001478  # Mermaid Grocery (11001478)
+11001477  # Mermaid Merchant (11001477)
+11001503  # Mermaid Pet Doctor (11001503)
+11001502  # Mermaid Pharmacy (11001502)
+11001501  # Mermaid Weapon Shop (11001501)
+11001507  # Rope (11001507)
+8500001  # TestMapName
+10001977  # DD Waypoint
+10001978  # DD Waypoint
+10001979  # DD Waypoint
+10001980  # DD Waypoint
+10001981  # DD Waypoint
+10001982  # DD Waypoint
+10001983  # DD Waypoint
+10001984  # DD Waypoint
+10001985  # DD Waypoint
+10001986  # DD Waypoint
+10001987  # DD Waypoint
+10001988  # DD Waypoint
+10001989  # DD Waypoint
+10001990  # DD Waypoint
+10001991  # DD Waypoint
+10001992  # DD Waypoint
+10001993  # DD Waypoint
+10001994  # DD Waypoint
+10001999  # DD Waypoint
+11004710  # DailyDungeonMaster
+11004711  # DailyDungeonMaster
+11004712  # DailyDungeonMaster
+20010020  # Distant Green Giant (20010020)
+90000386  # ECOACE_ITEMS
+90000388  # ECOACE_ITEMS
+82201017  # ECOACE_ITEMS
+90000065  # ECOACE_ITEMS
+82201011  # ECOACE_ITEMS
+90000264  # ECOACE_ITEMS
+90000543  # ECOACE_ITEMS
+90000544  # ECOACE_ITEMS
+90000215  # ECOACE_ITEMS
+90000216  # ECOACE_ITEMS
+90000243  # ECOACE_ITEMS
+90000249  # ECOACE_ITEMS
+90000255  # ECOACE_ITEMS
+90000383  # ECOACE_ITEMS
+90000385  # ECOACE_ITEMS
+90000387  # ECOACE_ITEMS
+90000228  # ECOACE_ITEMS
+90000380  # ECOACE_ITEMS
+90000259  # ECOACE_ITEMS
+90000261  # ECOACE_ITEMS
+90000263  # ECOACE_ITEMS
+90000268  # ECOACE_ITEMS
+90000217  # ECOACE_ITEMS
+90000218  # ECOACE_ITEMS
+90000219  # ECOACE_ITEMS
+90000271  # ECOACE_ITEMS
+90000548  # ECOACE_ITEMS
+90000549  # ECOACE_ITEMS
+90000710  # ECOACE_ITEMS
+90000660  # ECOACE_ITEMS
+90000825  # ECOACE_ITEMS
+82202000  # ECOACE_KUJI1
+82202001  # ECOACE_KUJI1
+82202002  # ECOACE_KUJI1
+82202003  # ECOACE_KUJI1
+82202004  # ECOACE_KUJI1
+82202005  # ECOACE_KUJI1
+82202006  # ECOACE_KUJI1
+82202007  # ECOACE_KUJI1
+82202008  # ECOACE_KUJI1
+82202009  # ECOACE_KUJI1
+82202010  # ECOACE_KUJI2
+82202011  # ECOACE_KUJI2
+82202012  # ECOACE_KUJI2
+82202013  # ECOACE_KUJI2
+82202014  # ECOACE_KUJI2
+82202015  # ECOACE_KUJI2
+82202016  # ECOACE_KUJI2
+82202017  # ECOACE_KUJI2
+82202018  # ECOACE_KUJI2
+82202019  # ECOACE_KUJI2
+82202020  # ECOACE_KUJI3
+82202021  # ECOACE_KUJI3
+82202022  # ECOACE_KUJI3
+82202023  # ECOACE_KUJI3
+82202024  # ECOACE_KUJI3
+82202025  # ECOACE_KUJI3
+82202026  # ECOACE_KUJI3
+82202027  # ECOACE_KUJI3
+82202028  # ECOACE_KUJI3
+82202029  # ECOACE_KUJI3
+85000001  # ECOR_KUJI
+85000002  # ECOR_KUJI
+85000003  # ECOR_KUJI
+85000004  # ECOR_KUJI
+85000005  # ECOR_KUJI
+85000006  # ECOR_KUJI
+85000007  # ECOR_KUJI
+85000008  # ECOR_KUJI
+85000009  # ECOR_KUJI
+85000010  # ECOR_KUJI
+85000045  # ECOR_KUJI
+85000011  # ECOR_KUJI
+85000012  # ECOR_KUJI
+85000046  # ECOR_KUJI
+85000013  # ECOR_KUJI
+85000047  # ECOR_KUJI
+85000014  # ECOR_KUJI
+85000015  # ECOR_KUJI
+85000016  # ECOR_KUJI
+85000048  # ECOR_KUJI
+85000017  # ECOR_KUJI
+85000049  # ECOR_KUJI
+85000018  # ECOR_KUJI
+85000050  # ECOR_KUJI
+85000019  # ECOR_KUJI
+85000051  # ECOR_KUJI
+85100050  # ECOR_KUJI
+85002045  # ECOR_KUJI
+90000210  # ECOR_KUJI
+12004117  # EX_LotteryExchanger(12004117)
+20010090  # Kate C (20010090)
+90000402  # LV30_FREE_ITEMS
+90000636  # LV30_FREE_ITEMS
+90000638  # LV30_FREE_ITEMS
+90000639  # LV30_FREE_ITEMS
+90000640  # LV30_FREE_ITEMS
+90000641  # LV30_FREE_ITEMS
+90000642  # LV30_FREE_ITEMS
+90000643  # LV30_FREE_ITEMS
+90000644  # LV30_FREE_ITEMS
+90000645  # LV30_FREE_ITEMS
+90000646  # LV30_FREE_ITEMS
+90000691  # LV30_FREE_ITEMS
+11001979  # MagicButterfly
+11002274  # Matrix (11002274)
+9000009  # Matrix (11002274)
+9600452  # OutPutFame
+11000532  # S11000532
+11001669  # S11001669
+11002168  # S11002168
+11002169  # S11002169
+11002170  # S11002170
+11002171  # S11002171
+11002172  # S11002172
+18001050  # S18001050
+18030001  # S18030001
+18030002  # S18030002
+18030003  # S18030003
+90000212  # S90000212
+90000832  # S90000212
+90000984  # S90000212
+90000986  # S90000212
+10001446  # maimai_entry
+10001447  # maimai_entry
+10001448  # maimai_entry
+10001449  # maimai_entry
+11001443  # maimai_entry
+11001444  # maimai_entry
+11001445  # maimai_entry
+11001446  # maimai_entry
+11001452  # maimai_entry
+8500000  # test
+11000934  # Adventurer Senior (11000934)
+11000931  # Beryl (11000931)
+11000935  # Earth Spirit (11000935)
+11000937  # Flying Garden Rope (11000937)
+11000936  # Martha (11000936)
+11000932  # Novice Adventurer (11000932)
+11000933  # Novice Adventurer (11000933)
+11001431  # Adventurer Senior (11001431)
+11001428  # Beryl (11001428)
+11001432  # Earth Spirit (11001432)
+11001434  # Flying Garden Rope (11001434)
+11001433  # Martha (11001433)
+11001429  # Novice Adventurer (11001429)
+11001430  # Novice Adventurer (11001430)
+11000930  # East Cape Food Vendor (11000930)
+11000920  # Emil (11000920)
+11000974  # Equipment Technician (11000974)
+11000926  # Fiery Dragu (11000926)
+12002070  # Item Box
+12002071  # Item Ticket Exchanger
+11000929  # Lucky (11000929)
+11000921  # Lurie (11000921)
+11000925  # Mandrake Carrot (11000925)
+11000928  # Mr. Liji (11000928)
+11000922  # Pastel Border Guard (11000922)
+11000923  # Pet Breeding Researcher (11000923)
+11000927  # Puppy-Loving Girl (11000927)
+11000924  # Wanwan (11000924)
+11001410  # East Cape Food Vendor (11001410)
+11001400  # Emil (11001400)
+11001411  # Equipment Technician (11001411)
+11001406  # Fiery Dragu (11001406)
+11001412  # Item Box
+11001413  # Item Ticket Exchanger
+11001409  # Lucky (11001409)
+11001401  # Lurie (11001401)
+11001405  # Mandrake Carrot (11001405)
+11001408  # Mr. Liji (11001408)
+11001402  # Pastel Border Guard (11001402)
+11001403  # Pet Breeding Researcher (11001403)
+12002069  # Portal (12002069)
+11001407  # Puppy-Loving Girl (11001407)
+11001404  # Wanwan (11001404)
+11001424  # East Cape Food Vendor (11001424)
+11001414  # Emil (11001414)
+11001425  # Equipment Technician (11001425)
+11001420  # Fiery Dragu (11001420)
+11001426  # Item Box
+11001427  # Item Ticket Exchanger
+11001423  # Lucky (11001423)
+11001415  # Lurie (11001415)
+11001419  # Mandrake Carrot (11001419)
+11001422  # Mr. Liji (11001422)
+11001416  # Pastel Border Guard (11001416)
+11001417  # Pet Breeding Researcher (11001417)
+11001421  # Puppy-Loving Girl (11001421)
+11001418  # Wanwan (11001418)
+18000179  # Emil (18000179)
+18000186  # Emil (18000179)
+18000180  # Flying Garden Rope (18000180)
+11000966  # Appraiser (11000966)
+11000949  # Archer Senior (11000949)
+12001065  # Beginner Bulletin Board (12001065)
+11000976  # Beginner Guide (11000976)
+11001118  # Bulletin Board Fairy (11001118)
+11000965  # Cafe Clerk (11000965)
+11000971  # Doctor Know-It-All (11000971)
+11000967  # East Army Knight Commander (11000967)
+11000963  # East Gate Guard (11000963)
+11000964  # East Gate Guard (11000964)
+11000951  # Elementalist Senior (11000951)
+11000955  # Farmer Senior (11000955)
+11000942  # Flying Garden Rope (11000942)
+11000961  # Food Shop Granny (11000961)
+11000944  # Girl to Possess (11000944)
+11000959  # Guild Merchant (11000959)
+11000962  # Item Refiner (11000962)
+11000947  # Knight Senior (11000947)
+11000953  # Magic Striker Senior (11000953)
+11000943  # Maos (11000943)
+11000941  # Martha (11000941)
+11000956  # Merchant Senior (11000956)
+11000954  # Miner Senior (11000954)
+11000960  # Mumu (11000960)
+11000970  # North Army Knight Commander (11000970)
+11000945  # Possession Target Girl (11000945)
+11000952  # Priest Senior (11000952)
+11000982  # Quest Report Girl (11000982)
+11000969  # South Army Knight Commander (11000969)
+11000946  # Swordsman Senior (11000946)
+11000972  # Teddy (11000972)
+11000957  # Tent (11000957)
+11000948  # Thief Senior (11000948)
+11000973  # Tido (11000973)
+11000968  # West Army Knight Commander (11000968)
+11000950  # Wizard Senior (11000950)
+11001013  # Beginner Guide (11001013)
+11001014  # Novice Adventurer (11001014)
+11001015  # Novice Adventurer (11001015)
+11001012  # Teacher (11001012)
+11000958  # Adventurer Senior (11000958)
+11000975  # Helm (11000975)
+11000938  # Martha (11000938)
+18002081  # Death Alma(18002081)
+18001619  # Mr. Amis (18001619)
+18001597  # Pepen Alma(18001597)
+11001436  # Helm (11001436)
+11001435  # Martha (11001435)
+18000181  # Martha (18000181)
+10001315  # Martha (18000181)
+11000940  # Control Panel (11000940)
+11000939  # Flying Mouse (11000939)
+11001438  # Control Panel (11001438)
+11001437  # Flying Mouse (11001437)
+18000182  # Flying Mouse (18000182)
+13000176  # Weiwei (13000176)
+13000179  # Weiwei (13000179)
+18000183  # Weiwei (13000179)
+13000180  # Weiwei (13000180)
+18001635  # Weiwei (13000177)
+13000181  # Weiwei (13000181)
+18000184  # Weiwei (13000181)
+13000182  # Weiwei (13000182)
+13000178  # Weiwei (13000178)
+13000183  # Weiwei (13000183)
+18000185  # Weiwei (13000183)
+13000184  # Weiwei (13000184)
+13000162  # Commander (13000162)
+18000192  # Commander (13000162)
+13000163  # Operator (13000163)
+13000164  # Operator (13000164)
+13000160  # DEM-00(13000160)
+13000161  # Mechanical Hound (13000161)
+13000166  # Mechanical Hound (13000166)
+13000167  # Weiwei (13000167)
+13000168  # Weiwei (13000168)
+13000169  # Weiwei (13000169)
+13000174  # DEM-00(13000174)
+13000175  # DEM-00(13000175)
+13000172  # Mechanical Hound (13000172)
+13000173  # Mechanical Hound (13000173)
+18000188  # Signpost (18000188)
+13000165  # Weiwei (13000165)
+18000242  # Girl Cosplaying as Luna (18000242)
+11002162  # Tita (11002162)
+11002163  # DEM-NS4410 (11002163)
+11002164  # DEM-NS4410 (11002164)
+11002199  # 11002199
+11002214  # 11002214
+11002165  # DEM-NS4410 (11002165)
+10001790  # 10001790
+11002201  # 11002201
+11002173  # Mysterious Woman (11002173)
+11002174  # Dr. Quark (11002174)
+11004412  # Fraise (11004412)
+11004402  # Fraise (11004402)
+11003466  # Junior Warrior (11003466)
+11003467  # Junior Warrior (11003466)
+11004411  # Orthos (11004411)
+11003464  # Senior Warrior (11003464)
+11003465  # Senior Warrior (11003464)
+11003463  # Warrior Chief (11003463)
+11004404  # Fraise (11004404)
+11003964  # Box Girl (11003964)
+11003977  # Clumsy Merchant (11003977)
+11004465  # Dustin (11004465)
+11003694  # Force Master Woman (11003694)
+11004442  # Gildarts (11004442)
+11000537  # Farm Manager (11000537)
+12000130  # Trash Can
+12000131  # Trash Can
+11000904  # East Army Knight Member (11000904)
+11000909  # North Army Knight Member (11000909)
+11000908  # South Army Knight Member (11000908)
+11001576  # West Army Knight Member (11001576)
+11001377  # Arc (11001377)
+11001378  # Dark Drago (11001378)
+11001379  # Dark Drago (11001379)
+11001375  # Flam (11001375)
+11001376  # Ion (11001376)
+11001382  # Arc (11001382)
+11001380  # Breeder Guild Master (11001380)
+11001383  # Dark Drago (11001383)
+11001384  # Dark Drago (11001384)
+11001381  # Ion (11001381)
+12002085  # Wall (12002085)
+11001392  # Breeder Guild Member (11001392)
+11001374  # Breeder Guild Reception (11001374)
+11001370  # Arc (11001370)
+11001391  # Breeder Guild Member (11001391)
+11001367  # Breeder Guild Reception (11001367)
+11001368  # Flam (11001368)
+11001369  # Ion (11001369)
+11001373  # Arc (11001373)
+11001371  # Breeder Guild Master
+11001372  # Ion (11001372)
+10001511  # Teleport
+10001512  # Teleport
+10001514  # Teleport
+10001515  # Teleport
+10001517  # Teleport
+11001352  # Arus's Lover (11001352)
+11001231  # Emil (11001231)
+11001232  # Flying Garden Rope (11001232)
+11001230  # Martha (11001230)
+11001225  # Commander Office Guard (11001225)
+11001223  # Emil (11001223)
+11001222  # Martha (11001222)
+11001224  # South Army Knight Commander (11001224)
+11001227  # Emil (11001227)
+11001085  # Helm (11001085)
+11001226  # Martha (11001226)
+11001221  # Rita's Hallelujah (11001221)
+11001219  # Rita (11001219)
+11001218  # Rita's Hallelujah (11001218)
+11001234  # Rita (11001234)
+11001220  # Rita's Hallelujah (11001220)
+11001235  # Helm (11001235)
+11001233  # Rita (11001233)
+11001229  # Rita's Hallelujah (11001229)
+11001340  # Bottle (11001340)
+11001342  # ...! (11001342)
+11001341  # Bottle (11001341)
+11001343  # Tido (11001343)
+11001344  # Weiwei (11001344)
+10001029  # Teleport Point
+11001347  # Martha (11001347)
+11001348  # Moomoo (11001348)
+11001706  # Sleeping Green (11001706)
+12002103  # Grave (12002103)
+12002101  # Cardboard Box (12002101)
+12002102  # Cardboard Box (12002102)
+10000294  # Teleport Point (10000294)
+11000597  # Tido (11000597)
+11000598  # Tita (11000598)
+11001086  # Guild Merchant (11001086)
+11001088  # Martha (11001088)
+11001087  # Mr. Liji (11001087)
+11001090  # Martha (11001090)
+11001092  # Onigiri Kado (11001092)
+11001082  # Riro (11001082)
+11001089  # Martha (11001089)
+11001095  # Mixed Castle Knight Member (11001095)
+11001096  # Mixed Castle Knight Member (11001096)
+11001091  # Momoko (11001091)
+11001106  # Bipedal Robot (11001106)
+11001107  # Bipedal Robot B (11001107)
+11001108  # Bipedal Robot R (11001108)
+11001104  # Gigant (11001104)
+11001105  # Gigant (11001105)
+11001100  # Mechanical Fox (11001100)
+11001101  # Mechanical Fox (11001101)
+11001102  # Mechanical Hound (11001102)
+11001103  # Mechanical Hound (11001103)
+11001083  # Riro (11001083)
+11001115  # Bipedal Robot (11001115)
+11001116  # Bipedal Robot B (11001116)
+11001117  # Bipedal Robot R (11001117)
+11001113  # Gigant (11001113)
+11001114  # Gigant (11001114)
+11001109  # Mechanical Fox (11001109)
+11001110  # Mechanical Fox (11001110)
+11001111  # Mechanical Hound (11001111)
+11001112  # Mechanical Hound (11001112)
+11001084  # Riro (11001084)
+11000882  # Guild Palace Guide (11000882)
+11000885  # Merchant Steward (11000885)
+11000878  # Mixed Castle Knight East Member (11000878)
+11000881  # Mixed Castle Knight North Member (11000881)
+11000880  # Mixed Castle Knight South Member (11000880)
+11000879  # Mixed Castle Knight West Member (11000879)
+11000877  # Rulan (11000877)
+11000883  # Suspicious Boy (11000883)
+11001653  # Belial (11001653)
+11001650  # Emil (11001650)
+11001651  # Marsha (11001651)
+11001652  # R'lyeh (11001652)
+12001166  # Mysterious Boy (12001166)
+12001167  # Mysterious Boy (12001167)
+11001657  # Belial (11001657)
+11001654  # Emil (11001654)
+11001655  # Marsha (11001655)
+11001656  # R'lyeh (11001656)
+13000218  # Cake Shop (13000218)
+13000294  # Cake-Loving Man (13000294)
+13000021  # Present Box Appraiser (13000021)
+13000022  # Present Box Appraiser (13000022)
+13000219  # Salamandra (13000219)
+13000220  # Santa Tiny (13000220)
+13000023  # Sleigh Shuttle Staff (13000023)
+13000293  # Apprentice Santa (13000293)
+13000290  # Christmas Trivia King (13000290)
+13000292  # Ordinary Trivia King (13000292)
+13000017  # Santa Tiny (13000017)
+13000014  # Sleigh Shuttle Staff (13000014)
+13000291  # Winter Trivia Champion (13000291)
+18000004  # Mystery Group Member Palull (18000004)
+18000054  # Voice (18000054)
+18000055  # Voice (18000055)
+18000056  # Voice (18000056)
+18000057  # Voice (18000057)
+18000006  # Mystery Group Member Crim (18000006)
+18000062  # Painting (18000062)
+18000063  # Painting (18000063)
+18000064  # Switch (18000064)
+18000065  # Puppet (18000065)
+18000052  # Girl (18000052)
+18000059  # (18000059) 
+18000061  # (18000061) 
+18000060  # 18000060) 
+18000053  # Old Clock (18000053)
+18000005  # Mystery Group Member Gridi (18000005)
+18000014  # Vice Officer Messia (18000014)
+18001580  # Minnie (18001580)
+18001581  # Minnie du Alma 1 (18001581)
+18001582  # Minnie du Alma 2 (18001582)
+18001583  # Minnie du Alma 3 (18001583)
+18001584  # Minnie du Alma 4 (18001584)
+18001579  # Troubled Dumpty (18001579)
+11000729  # Marionette Beryl (11000729)
+11000727  # Marionette Icy (11000727)
+11000728  # Marionette Innsmouth (11000728)
+11000730  # Marionette Salamandra (11000730)
+13000007  # Halloween Envoy (13000007)
+13000010  # Devoted Son (13000010)
+13000009  # Emily (13000009)
+13000008  # Emma (13000008)
+13000273  # Apprentice Boy (13000273)
+13000287  # Baldo (13000287)
+13000259  # Blocking Boy (13000259)
+13000281  # Citrouille (13000281)
+13000283  # First Year Boy (13000283)
+13000266  # Forgotten King (13000266)
+13000289  # Georges (13000289)
+13000256  # Henpiko (13000256)
+13000257  # Henpiko (13000257)
+13000265  # Jester (13000265)
+13000282  # Kyrbis (13000282)
+13000268  # My Beloved Lover (13000268)
+13000260  # Praying Witch (13000260)
+13000261  # Praying Witch (13000261)
+13000262  # Praying Witch (13000262)
+13000270  # Prefect (13000270)
+13000271  # Prefect (13000271)
+13000272  # Prefect (13000272)
+13000288  # Sakuya (13000288)
+13000284  # Second Year Boy (13000284)
+13000263  # Second Year Student (13000263)
+13000264  # Second Year Student (13000264)
+13000269  # Soulful Man (13000269)
+10001744  # Teleport
+10001745  # Teleport
+10001746  # Teleport
+10001747  # Teleport
+10001748  # Teleport
+10001749  # Teleport
+10001750  # Teleport
+13000285  # Third Year Girl (13000285)
+13000258  # Time-Knowing Fortune Teller Remia (13000258)
+13000286  # Troubled Prefect (13000286)
+13000267  # Unpopular Zombie (13000267)
+13000012  # Magic Guild Dropout Boy (13000012)
+13000000  # Magic Guild Dropout Boy (13000000)
+13000214  # Mysterious Man (13000214)
+10001713  # (10001713) 
+18000218  # (18000218) 
+18000213  # (18000213) 
+18000214  # (18000214) 
+18000215  # (18000215) 
+10001707  # Exit (10001707)
+18000201  # Crim (18000201)
+10001703  # Exit (10001703)
+18000212  # Ghost (18000212)
+10001704  # Stairway (10001704)
+18000216  # Aquarium (18000216)
+10001709  # Exit (10001709)
+10001705  # Exit (10001705)
+18000217  # Large Sculpture (18000217)
+18000220  # (18000220) 
+10001711  # Exit (10001711)
+18000202  # Messia (18000202)
+18000203  # (18000203) 
+18000204  # (18000204) 
+18000205  # (18000205) 
+18000206  # Gridi (18000206)
+13000305  # Yuno (13000305)
+18001855  # Asagi (18001855)
+18001854  # Loki Alma (18001854)
+13000056  # Belial (13000056)
+13000063  # Emil (13000063)
+13000059  # Emil Fan Girl (13000059)
+13000055  # Titus (13000055)
+13000065  # Cupid (13000065)
+13000066  # Potato (13000066)
+13000077  # Emil (13000077)
+13000072  # Marsha (13000072)
+13000067  # Mint (13000067)
+11001205  # Senhime (11001205)
+11001208  # Trembling Phoenix Baby (11001208)
+11001207  # Old Grandpa (11001207)
+11001210  # Phoenix (11001210)
+11001206  # Senhime (11001206)
+11001209  # Trembling Phoenix Baby (11001209)
+11000780  # Prosana (11000780)
+10000027  # Map Teleport Point
+10000104  # Map Teleport Point
+10000117  # Map Teleport Point
+10000118  # Map Teleport Point
+10000164  # Map Teleport Point
+10000165  # Map Teleport Point
+10000166  # Map Teleport Point
+10000167  # Map Teleport Point
+10000168  # Map Teleport Point
+10000182  # Map Teleport Point
+10000215  # Map Teleport Point
+10000219  # Map Teleport Point
+10000228  # Map Teleport Point
+10000229  # Map Teleport Point
+10000230  # Map Teleport Point
+10000231  # Map Teleport Point
+10000232  # Map Teleport Point
+10000235  # Map Teleport Point
+10000309  # Map Teleport Point
+10000315  # Map Teleport Point
+10000316  # Map Teleport Point
+10000366  # Map Teleport Point
+10000401  # Map Teleport Point
+10000425  # Map Teleport Point
+10000432  # Map Teleport Point
+10000434  # Map Teleport Point
+10000468  # Map Teleport Point
+10000483  # Map Teleport Point
+10000502  # Map Teleport Point
+10000504  # Map Teleport Point
+10000506  # Map Teleport Point
+10000508  # Map Teleport Point
+10000510  # Map Teleport Point
+10000512  # Map Teleport Point
+10000514  # Map Teleport Point
+10000516  # Map Teleport Point
+10000518  # Map Teleport Point
+10000520  # Map Teleport Point
+10000522  # Map Teleport Point
+10000524  # Map Teleport Point
+10000526  # Map Teleport Point
+10000528  # Map Teleport Point
+10000530  # Map Teleport Point
+10000532  # Map Teleport Point
+10000534  # Map Teleport Point
+10000536  # Map Teleport Point
+10000538  # Map Teleport Point
+10000540  # Map Teleport Point
+10000542  # Map Teleport Point
+10000544  # Map Teleport Point
+10000546  # Map Teleport Point
+10000548  # Map Teleport Point
+10000550  # Map Teleport Point
+10000552  # Map Teleport Point
+10000554  # Map Teleport Point
+10000556  # Map Teleport Point
+10000558  # Map Teleport Point
+10000560  # Map Teleport Point
+10000562  # Map Teleport Point
+10000564  # Map Teleport Point
+10000566  # Map Teleport Point
+10000568  # Map Teleport Point
+10000570  # Map Teleport Point
+10000572  # Map Teleport Point
+10000574  # Map Teleport Point
+10000576  # Map Teleport Point
+10000578  # Map Teleport Point
+10000580  # Map Teleport Point
+10000582  # Map Teleport Point
+10000584  # Map Teleport Point
+10000586  # Map Teleport Point
+10000588  # Map Teleport Point
+10000590  # Map Teleport Point
+10000592  # Map Teleport Point
+10000594  # Map Teleport Point
+10000596  # Map Teleport Point
+10000598  # Map Teleport Point
+10000600  # Map Teleport Point
+10000624  # Map Teleport Point
+10000896  # Map Teleport Point
+10000923  # Map Teleport Point
+10001034  # Map Teleport Point
+10001035  # Map Teleport Point
+10001036  # Map Teleport Point
+10001037  # Map Teleport Point
+10001050  # Map Teleport Point
+10001097  # Map Teleport Point
+10001201  # Map Teleport Point
+10001202  # Map Teleport Point
+10001215  # Map Teleport Point
+10001217  # Map Teleport Point
+10001219  # Map Teleport Point
+10001270  # Map Teleport Point
+10001284  # Map Teleport Point
+10001301  # Map Teleport Point
+10001305  # Map Teleport Point
+10001317  # Map Teleport Point
+10001318  # Map Teleport Point
+10001319  # Map Teleport Point
+10001320  # Map Teleport Point
+10001321  # Map Teleport Point
+10001322  # Map Teleport Point
+10001323  # Map Teleport Point
+10001324  # Map Teleport Point
+10001373  # Map Teleport Point
+10001374  # Map Teleport Point
+10001500  # Map Teleport Point
+10001501  # Map Teleport Point
+10001502  # Map Teleport Point
+10001503  # Map Teleport Point
+10001504  # Map Teleport Point
+10001505  # Map Teleport Point
+10001506  # Map Teleport Point
+10001544  # Map Teleport Point
+10001545  # Map Teleport Point
+10001546  # Map Teleport Point
+10001547  # Map Teleport Point
+10001548  # Map Teleport Point
+10001549  # Map Teleport Point
+10001568  # Map Teleport Point
+10001602  # Map Teleport Point
+10001608  # Map Teleport Point
+10001609  # Map Teleport Point
+10001610  # Map Teleport Point
+10001611  # Map Teleport Point
+10001612  # Map Teleport Point
+10001613  # Map Teleport Point
+10001615  # Map Teleport Point
+10001616  # Map Teleport Point
+10001617  # Map Teleport Point
+10001618  # Map Teleport Point
+10001619  # Map Teleport Point
+10001622  # Map Teleport Point
+10001623  # Map Teleport Point
+10001628  # Map Teleport Point
+10001632  # Map Teleport Point
+10001633  # Map Teleport Point
+10001635  # Map Teleport Point
+10001637  # Map Teleport Point
+10001656  # Map Teleport Point
+10001658  # Map Teleport Point
+10001723  # Map Teleport Point
+10001735  # Map Teleport Point
+10001759  # Map Teleport Point
+10001793  # Map Teleport Point
+10001814  # Map Teleport Point
+10001815  # Map Teleport Point
+10001822  # Map Teleport Point
+10001823  # Map Teleport Point
+10001824  # Map Teleport Point
+10001825  # Map Teleport Point
+10001909  # Map Teleport Point
+10001910  # Map Teleport Point
+10002019  # Map Teleport Point
+12001090  # Map Teleport Point
+12001118  # Map Teleport Point
+12001500  # Map Teleport Point
+
+# Left out, these map teleport points are commented out in the game's script data:
+# 10000632 10000634 10000638 10000665 10000691 10000693 10000700 10000769 10000810 10000817 10000832 10000838
+# 10000851 10000853 10000877 10000879
+
+# Ids registered in code (Init/Reg calls) that the inventory event_ids column does not list.
+11000667  # Revival Warrior (11000667)
+11000258  # Revival Warrior (11000258)
+90000339  # Cat Clothes
+90000343  # Cat Clothes
+90000357  # Cat Clothes
+90000362  # Cat Clothes
+90000367  # Cat Clothes
+90000390  # Cat Clothes
+90000391  # Cat Clothes
+90000403  # Cat Clothes
+90000404  # Cat Clothes
+90000410  # Cat Clothes
+90000418  # Cat Clothes
+90000424  # Cat Clothes
+90000425  # Cat Clothes
+90000432  # Cat Clothes
+90000436  # Cat Clothes
+90000443  # Cat Clothes
+90000448  # Cat Clothes
+90000475  # Cat Clothes
+90000482  # Cat Clothes
+90000499  # Cat Clothes
+90000511  # Cat Clothes
+90000512  # Cat Clothes
+90000513  # Cat Clothes
+90000524  # Cat Clothes
+90000528  # Cat Clothes
+90000542  # Cat Clothes
+90000584  # Cat Clothes
+90000586  # Cat Clothes
+90000591  # Cat Clothes
+10000805  # Consumable Item
+10000806  # Consumable Item
+10057000  # Consumable Item
+10057001  # Consumable Item
+11000117  # Consumable Item
+11000599  # Consumable Item
+12001189  # Consumable Item
+90000005  # Consumable Item
+90000006  # Consumable Item
+90000025  # Consumable Item
+90000027  # Consumable Item
+90000033  # Consumable Item
+90000034  # Consumable Item
+90000035  # Consumable Item
+90000040  # Consumable Item
+90000041  # Consumable Item
+90000042  # Consumable Item
+90000043  # Consumable Item
+90000056  # Consumable Item
+90000124  # Consumable Item
+90000382  # Consumable Item
+90000240  # Emergency Summon
+90000242  # Emergency Summon
+90000244  # Emergency Summon
+90000246  # Emergency Summon
+90000553  # Hair Color Recovered
+90000554  # Hair Color Recovered
+90000555  # Hair Color Recovered
+90000556  # Hair Color Recovered
+90000557  # Hair Color Recovered
+90000558  # Hair Color Recovered
+90000559  # Hair Color Recovered
+90000560  # Hair Color Recovered
+90000561  # Hair Color Recovered
+90000562  # Hair Color Recovered
+90000563  # Hair Color Recovered
+90000564  # Hair Color Recovered
+90000565  # Hair Color Recovered
+90000566  # Hair Color Recovered
+90000567  # Hair Color Recovered
+90000568  # Hair Color Recovered
+90000569  # Hair Color Recovered
+90000570  # Hair Color Recovered
+90000571  # Hair Color Recovered
+90000572  # Hair Color Recovered
+90000573  # Hair Color Recovered
+90000574  # Hair Color Recovered
+90000575  # Hair Color Recovered
+90000576  # Hair Color Recovered
+90000577  # Hair Color Recovered
+90000578  # Hair Color Recovered
+90000579  # Hair Color Recovered
+90000580  # Hair Color Recovered
+90000581  # Hair Color Recovered
+90000582  # Hair Color Recovered
+11000416  # Hair Color
+11000417  # Hair Color
+11000418  # Hair Color
+11000419  # Hair Color
+11000420  # Hair Color
+11000421  # Hair Color
+11000422  # Hair Color
+11000423  # Hair Color
+11000424  # Hair Color
+11000425  # Hair Color
+11000426  # Hair Color
+11000427  # Hair Color
+11000439  # Hair Color
+11000440  # Hair Color
+11000441  # Hair Color
+11000442  # Hair Color
+11000443  # Hair Color
+11000444  # Hair Color
+11000445  # Hair Color
+11000446  # Hair Color
+11000447  # Hair Color
+90000052  # Hair Color
+90000053  # Hair Color
+90000054  # Hair Color
+90000055  # Hair Color
+90000330  # Hair Dye
+90000331  # Hair Dye
+90000332  # Hair Dye
+90000333  # Hair Dye
+90000342  # Hair Dye
+90000392  # Hair Dye
+90000393  # Hair Dye
+90000420  # Hair Dye
+90000421  # Hair Dye
+90000422  # Hair Dye
+1050  # Mall Box
+1051  # Mall Box
+1054  # Mall Box
+1055  # Mall Box
+1056  # Mall Box
+90000166  # Mall Box
+90000167  # Mall Box
+90000175  # Mall Box
+90000176  # Mall Box
+90000178  # Mall Box
+90000179  # Mall Box
+90000180  # Mall Box
+90000181  # Mall Box
+90000182  # Mall Box
+90000197  # Mall Box
+90000198  # Mall Box
+90000199  # Mall Box
+90000200  # Mall Box
+90000389  # Monster Surprise Box (90000389)
+90000023  # Name Plate (90000023)
+90000529  # Partner Act Cube Learn (90000529)
+10051012  # Stamp Book2
+10051013  # Stamp Book2
+10051014  # Stamp Book2
+10051015  # Stamp Book2
+10051016  # Stamp Book2
+10051017  # Stamp Book2
+10051018  # Stamp Book2
+10051019  # Stamp Book2
+10051020  # Stamp Book2
+10051021  # Stamp Book2
+10051022  # Stamp Book2
+10051023  # Stamp Book2
+10051024  # Stamp Book2
+10051025  # Stamp Book2
+10051026  # Stamp Book2
+10051027  # Stamp Book2
+10051028  # Stamp Book2
+10051029  # Stamp Book2
+10051030  # Stamp Book2
+10051031  # Stamp Book2
+10051032  # Stamp Book2
+10051033  # Stamp Book2
+10051034  # Stamp Book2
+10051035  # Stamp Book2
+10051036  # Stamp Book2
+10051037  # Stamp Book2
+10051038  # Stamp Book2
+10051039  # Stamp Book2
+10051040  # Stamp Book2
+10051041  # Stamp Book2
+10051042  # Stamp Book2
+10051043  # Stamp Book2
+10051044  # Stamp Book2
+10051045  # Stamp Book2
+10051046  # Stamp Book2
+10051047  # Stamp Book2
+10051048  # Stamp Book2
+10051049  # Stamp Book2
+10051050  # Stamp Book2
+10051051  # Stamp Book2
+10051052  # Stamp Book2
+10051053  # Stamp Book2
+10051054  # Stamp Book2
+10051055  # Stamp Book2
+10051056  # Stamp Book2
+10051057  # Stamp Book2
+10051058  # Stamp Book2
+10051059  # Stamp Book2
+10051060  # Stamp Book2
+10051061  # Stamp Book2
+10051062  # Stamp Book2
+10051063  # Stamp Book2
+10051064  # Stamp Book2
+10051065  # Stamp Book2
+10051066  # Stamp Book2
+10051067  # Stamp Book2
+10051068  # Stamp Book2
+10051069  # Stamp Book2
+10051070  # Stamp Book2
+10051071  # Stamp Book2
+10051072  # Stamp Book2
+10051073  # Stamp Book2
+10051074  # Stamp Book2
+10051075  # Stamp Book2
+10051076  # Stamp Book2
+10051077  # Stamp Book2
+10051078  # Stamp Book2
+10051079  # Stamp Book2
+10051080  # Stamp Book2
+10051081  # Stamp Book2
+10051082  # Stamp Book2
+10051083  # Stamp Book2
+10051084  # Stamp Book2
+10051085  # Stamp Book2
+10051086  # Stamp Book2
+10051087  # Stamp Book2
+10051088  # Stamp Book2
+10051089  # Stamp Book2
+10051090  # Stamp Book2
+10051091  # Stamp Book2
+10051092  # Stamp Book2
+10051093  # Stamp Book2
+10051094  # Stamp Book2
+10051095  # Stamp Book2
+10051096  # Stamp Book2
+10051097  # Stamp Book2
+10051098  # Stamp Book2
+10051099  # Stamp Book2
+10159400  # Stamp Book2
+10159401  # Stamp Book2
+10159402  # Stamp Book2
+10159403  # Stamp Book2
+10159404  # Stamp Book2
+10159405  # Stamp Book2
+10159406  # Stamp Book2
+10159407  # Stamp Book2
+10159408  # Stamp Book2
+10159409  # Stamp Book2
+10159410  # Stamp Book2
+10159411  # Stamp Book2
+10159412  # Stamp Book2
+10159413  # Stamp Book2
+10159414  # Stamp Book2
+10159415  # Stamp Book2
+10159416  # Stamp Book2
+10159417  # Stamp Book2
+10159418  # Stamp Book2
+10159419  # Stamp Book2
+10159420  # Stamp Book2
+10159421  # Stamp Book2
+10050900  # Stamp
+10050901  # Stamp
+10050902  # Stamp
+10050903  # Stamp
+10050904  # Stamp
+10050905  # Stamp
+10050906  # Stamp
+10050907  # Stamp
+10050908  # Stamp
+10050909  # Stamp
+10050910  # Stamp
+10050911  # Stamp
+10050912  # Stamp
+10050913  # Stamp
+10050914  # Stamp
+10050915  # Stamp
+10050916  # Stamp
+10050917  # Stamp
+10050918  # Stamp
+10050919  # Stamp
+10050920  # Stamp
+10050921  # Stamp
+10050922  # Stamp
+10050923  # Stamp
+10050924  # Stamp
+10050925  # Stamp
+10050926  # Stamp
+10050927  # Stamp
+10050928  # Stamp
+10050929  # Stamp
+10050930  # Stamp
+10050931  # Stamp
+10050932  # Stamp
+10050933  # Stamp
+10050934  # Stamp
+10050935  # Stamp
+10050936  # Stamp
+10050937  # Stamp
+10050938  # Stamp
+10050939  # Stamp
+10050940  # Stamp
+10050941  # Stamp
+10050942  # Stamp
+10050943  # Stamp
+10050944  # Stamp
+10050945  # Stamp
+10050946  # Stamp
+10050947  # Stamp
+10050948  # Stamp
+10050949  # Stamp
+10050950  # Stamp
+10050951  # Stamp
+10050952  # Stamp
+10050953  # Stamp
+10050954  # Stamp
+10050955  # Stamp
+10050956  # Stamp
+10050957  # Stamp
+10050958  # Stamp
+10050959  # Stamp
+10050960  # Stamp
+10050961  # Stamp
+10050962  # Stamp
+10050963  # Stamp
+10050964  # Stamp
+10050965  # Stamp
+10050966  # Stamp
+10050967  # Stamp
+10050968  # Stamp
+10050969  # Stamp
+10050970  # Stamp
+10050971  # Stamp
+10050972  # Stamp
+10050973  # Stamp
+10050974  # Stamp
+10050975  # Stamp
+10050976  # Stamp
+10050977  # Stamp
+10050978  # Stamp
+10050979  # Stamp
+10050980  # Stamp
+10050981  # Stamp
+10050982  # Stamp
+10050983  # Stamp
+10050984  # Stamp
+10050985  # Stamp
+10050986  # Stamp
+10050987  # Stamp
+10050988  # Stamp
+10050989  # Stamp
+10050990  # Stamp
+10050991  # Stamp
+10050992  # Stamp
+10050993  # Stamp
+10050994  # Stamp
+10050995  # Stamp
+10050996  # Stamp
+10050997  # Stamp
+10050998  # Stamp
+10050999  # Stamp
+10051000  # Stamp
+10051001  # Stamp
+10051002  # Stamp
+10051003  # Stamp
+10051004  # Stamp
+10051005  # Stamp
+10051006  # Stamp
+10051007  # Stamp
+10051008  # Stamp
+10051009  # Stamp
+10051010  # Stamp
+10051011  # Stamp
+90000140  # Summon Monster
+90000141  # Summon Monster
+90000142  # Summon Monster
+90000112  # Vacuum Bag
+90000113  # Vacuum Bag
+90000509  # MotionLearner
+90000510  # MotionLearner
+90000514  # MotionLearner
+90000515  # MotionLearner
+90000516  # MotionLearner
+90000517  # MotionLearner
+90000518  # MotionLearner
+90000527  # MotionLearner
+10000105  # Map Teleport Point P10000105
+10000106  # Map Teleport Point P10000106
+10000107  # Map Teleport Point P10000107
+10000501  # Map Teleport Point P10000501
+10000503  # Map Teleport Point P10000503
+10000505  # Map Teleport Point P10000505
+10000507  # Map Teleport Point P10000507
+10000509  # Map Teleport Point P10000509
+10000511  # Map Teleport Point P10000511
+10000513  # Map Teleport Point P10000513
+10000515  # Map Teleport Point P10000515
+10000517  # Map Teleport Point P10000517
+10000519  # Map Teleport Point P10000519
+10000521  # Map Teleport Point P10000521
+10000523  # Map Teleport Point P10000523
+10000525  # Map Teleport Point P10000525
+10000527  # Map Teleport Point P10000527
+10000529  # Map Teleport Point P10000529
+10000531  # Map Teleport Point P10000531
+10000533  # Map Teleport Point P10000533
+10000535  # Map Teleport Point P10000535
+10000537  # Map Teleport Point P10000537
+10000539  # Map Teleport Point P10000539
+10000541  # Map Teleport Point P10000541
+10000543  # Map Teleport Point P10000543
+10000545  # Map Teleport Point P10000545
+10000547  # Map Teleport Point P10000547
+10000549  # Map Teleport Point P10000549
+10000551  # Map Teleport Point P10000551
+10000553  # Map Teleport Point P10000553
+10000555  # Map Teleport Point P10000555
+10000557  # Map Teleport Point P10000557
+10000559  # Map Teleport Point P10000559
+10000561  # Map Teleport Point P10000561
+10000563  # Map Teleport Point P10000563
+10000565  # Map Teleport Point P10000565
+10000567  # Map Teleport Point P10000567
+10000569  # Map Teleport Point P10000569
+10000571  # Map Teleport Point P10000571
+10000573  # Map Teleport Point P10000573
+10000575  # Map Teleport Point P10000575
+10000577  # Map Teleport Point P10000577
+4026536499  # Tent (0xF0001233)
+4043309056  # Death Revival Script (0xF1000000)
+4294967091  # Statue (0xFFFFFF33)
+4026532096  # Flying Garden Rope (0xF0000100)
+
+# NPC module subclasses (appraiser, guild merchant, item refiner, recycle device, revival warrior, Rokuhime,
+# trash can, welcome bunny).
+11000455  # appraiser
+11000452  # appraiser
+11000453  # appraiser
+11000458  # appraiser
+11000457  # appraiser
+11000693  # appraiser
+11000048  # guild merchant
+11000050  # guild merchant
+11000051  # guild merchant
+11000052  # guild merchant
+11000053  # guild merchant
+11000061  # guild merchant
+11000062  # guild merchant
+11000688  # guild merchant
+11000689  # guild merchant
+11000118  # item refiner
+11000119  # item refiner
+11000120  # item refiner
+11000121  # item refiner
+11000449  # item refiner
+11000450  # item refiner
+11000692  # item refiner
+11003348  # recycle device
+11003353  # recycle device
+11003354  # recycle device
+11003355  # recycle device
+11000351  # revival warrior
+11000353  # revival warrior
+11000354  # revival warrior
+11000356  # revival warrior
+11000550  # revival warrior
+11000670  # revival warrior
+11000265  # rokuhime
+11000266  # rokuhime
+11000267  # rokuhime
+11000268  # rokuhime
+11000380  # rokuhime
+11000671  # rokuhime
+12000000  # trash can
+12000001  # trash can
+12000002  # trash can
+12000003  # trash can
+12000004  # trash can
+12000020  # trash can
+12000053  # trash can
+12000054  # trash can
+12000055  # trash can
+12000056  # trash can
+12000057  # trash can
+12000058  # trash can
+12000059  # trash can
+12000060  # trash can
+12000064  # trash can
+12000061  # trash can
+12000062  # trash can
+12000063  # trash can
+12000067  # trash can
+12000068  # trash can
+12000077  # trash can
+12000078  # trash can
+12000091  # trash can
+12000092  # trash can
+12000093  # trash can
+12000094  # trash can
+12000095  # trash can
+12000115  # trash can
+12000118  # trash can
+12000119  # trash can
+12000120  # trash can
+12000121  # trash can
+12000122  # trash can
+12000123  # trash can
+12000124  # trash can
+12000125  # trash can
+12000126  # trash can
+12000127  # trash can
+12000128  # trash can
+12000129  # trash can
+12000138  # trash can
+12000139  # trash can
+12000140  # trash can
+12000141  # trash can
+12000142  # trash can
+12000143  # trash can
+12000144  # trash can
+12000145  # trash can
+12000146  # trash can
+12000147  # trash can
+12000148  # trash can
+12000149  # trash can
+11001894  # welcome bunny
+11001895  # welcome bunny
+11001896  # welcome bunny
+11001897  # welcome bunny
+11001898  # welcome bunny
+11001901  # welcome bunny

@@ -1107,3 +1107,177 @@ fn golem_owner_instance_destroy_save_skips_account_parts() {
     assert!(last.items.as_ref().is_some_and(|i| i.1.is_none()));
     assert!(last.avar.is_none());
 }
+
+// ---- script saves and the capture unit ----
+
+const E_SAVE: u32 = 20501;
+const E_UNIT: u32 = 20502;
+
+fn s_save(ctx: &mut lumeris_map_core::script::ScriptCtx) -> futures::future::BoxFuture<'_, lumeris_map_core::script::ScriptResult> {
+    Box::pin(async move { ctx.save_partner() })
+}
+
+fn s_unit(ctx: &mut lumeris_map_core::script::ScriptCtx) -> futures::future::BoxFuture<'_, lumeris_map_core::script::ScriptResult> {
+    Box::pin(async move {
+        let ok = ctx.send_partner_as_unit()?;
+        ctx.pc_mut(|pc| pc.c_int["UnitOk"] = i32::from(ok))
+    })
+}
+
+static SCRIPT_EVENTS: [lumeris_map_core::script::EventDef; 2] = [
+    lumeris_map_core::script::registry::event_def(E_SAVE, "Script.SavePartner", lumeris_map_core::script::registry::EventKind::Npc, s_save),
+    lumeris_map_core::script::registry::event_def(E_UNIT, "Script.Unit", lumeris_map_core::script::registry::EventKind::Npc, s_unit),
+];
+
+fn run(t: &mut TestWorld, sid: lumeris_map_core::SessionId, id: u32) {
+    t.w.script.registry = lumeris_map_core::script::registry::Registry::build(&[&SCRIPT_EVENTS]);
+    t.step(|w| lumeris_map_core::script::event_activate(w, sid, id));
+}
+
+/// The script partner save queues one `save_partner` and writes the renamed row to the store.
+#[test]
+fn script_save_partner_writes_the_row() {
+    let mut t = world();
+    let (sid, _, k) = summoned(&mut t);
+    let (db, mut jobs) = lumeris_map_core::db_writer::DbQueue::channel();
+    t.w.db = db;
+    t.w.resolve_mut(k).and_then(|a| a.actor.as_partner_mut()).unwrap().name = "Rex".into();
+    run(&mut t, sid, E_SAVE);
+    assert_eq!(t.w.partner.store[&APID].row.name, "Rex");
+    let n = std::iter::from_fn(|| jobs.try_recv().ok())
+        .filter(|j| matches!(j, lumeris_map_core::db_writer::DbJob::Write { name: "save_partner", .. }))
+        .count();
+    assert_eq!(n, 1);
+}
+
+/// Deploy: the partner is dismissed, a unit actor stands at the PC with HP, the PC is in capture mode and gets the
+/// deploy message; a second deploy is refused.
+#[test]
+fn script_unit_deploys_once() {
+    let mut t = world();
+    let (sid, pc, k) = summoned(&mut t);
+    let name = partner_of(&t.w, k).name.clone();
+    run(&mut t, sid, E_UNIT);
+    let p = t.w.pc(pc).unwrap();
+    assert_eq!((p.c_int["UnitOk"], p.partner, p.is_in_capture_mode), (1, None, true));
+    let u = p.partner_unit.expect("unit");
+    let a = t.w.resolve(u).expect("unit actor");
+    assert!(matches!(a.actor, Actor::PartnerUnit(_)));
+    assert_eq!((a.actor.map_id, a.actor.x, a.actor.y), (FIXTURE_MAP, 100, 100));
+    assert!(a.actor.hp > 0 && a.actor.hp == a.actor.max_hp);
+    assert!(t.w.resolve(k).is_none());
+    let lv = a.actor.as_partner().unwrap().unit_level;
+    let msg = lumeris_map_core::packets::world::actor::chat_public(0xFFFF_FFFF, &format!("Partner {name} deployed as Unit (Lv{lv})!"));
+    assert!(t.sent(sid).contains(&msg));
+    run(&mut t, sid, E_UNIT);
+    assert_eq!(t.w.pc(pc).unwrap().c_int["UnitOk"], 0);
+}
+
+/// security: logging out removes the unit and ends capture mode.
+#[test]
+fn unit_leaves_with_its_owner() {
+    let mut t = world();
+    let (sid, pc, _) = summoned(&mut t);
+    run(&mut t, sid, E_UNIT);
+    let u = t.w.pc(pc).unwrap().partner_unit.expect("unit");
+    t.step(|w| partner::on_logout(w, sid)).unwrap();
+    assert!(t.w.resolve(u).is_none());
+    let p = t.w.pc(pc).unwrap();
+    assert_eq!((p.partner_unit, p.is_in_capture_mode), (None, false));
+}
+
+/// The unit bonus of a human unit (system id 3): HP/MP/SP from the unit level, the shares from the partner's
+/// computed status times reliability/10 × (1 + rank/10) × unit level/10, crit 30 × reliability/10 × rank factor.
+#[test]
+fn unit_bonus_by_type() {
+    install();
+    let mut p = lumeris_db::actor::ActorPartner::default();
+    p.base_data = lumeris_db::data::gd().partners.get_partner_data(7).cloned();
+    (p.reliability, p.rank) = (5, 10);
+    (p.status.max_atk1, p.status.max_matk, p.status.def_add, p.status.hit_melee) = (100, 50, 20, 40);
+    let b = pt::unit_bonus(&p, 20);
+    // mult = 0.5 × 2 × 2 = 2
+    assert_eq!((b.hp, b.mp, b.sp), (600, 150, 150));
+    assert_eq!((b.atk, b.matk, b.def, b.mdef, b.s_hit), (20, 10, 4, 0, 6));
+    assert_eq!((b.crit_rate, b.crit_avoid), (30, 30));
+}
+
+fn deploy(t: &mut TestWorld) -> (lumeris_map_core::SessionId, ActorKey, ActorKey) {
+    let (sid, pc, k) = summoned(t);
+    t.w.resolve_mut(k).and_then(|a| a.actor.as_partner_mut()).unwrap().reliability = 4;
+    run(t, sid, E_UNIT);
+    let u = t.w.pc(pc).unwrap().partner_unit.expect("unit");
+    (sid, pc, u)
+}
+
+/// The deploy adds the unit bonus to the PC as the "PartnerUnit" addition; ending capture mode takes it back, so a
+/// status recalculation in between keeps it and the PC ends where it started.
+#[test]
+fn unit_bonus_follows_capture_mode() {
+    use lumeris_map_core::combat::additions;
+    let mut t2 = world();
+    let (sid, pc2, k) = summoned(&mut t2);
+    let before = (*t2.w.pc(pc2).unwrap().status).clone();
+    t2.w.resolve_mut(k).and_then(|a| a.actor.as_partner_mut()).unwrap().reliability = 4;
+    run(&mut t2, sid, E_UNIT);
+    let u = t2.w.pc(pc2).unwrap().partner_unit.expect("unit");
+    let b = {
+        let a = t2.w.resolve(u).unwrap().actor.as_partner().unwrap();
+        pt::unit_bonus(a, a.unit_level)
+    };
+    assert!(b.hp > 0);
+    assert!(additions::has(&t2.w, pc2, pt::UNIT_BONUS));
+    let p = t2.w.pc(pc2).unwrap();
+    assert_eq!((i32::from(p.status.hp_skill), i32::from(p.status.max_atk1_skill)), (b.hp, b.atk));
+    assert_eq!(i32::from(p.status.cri_skill), i32::from(b.crit_rate));
+    t2.step(|w| lumeris_map_core::status_calc::calc_status(w, pc2));
+    assert_eq!(i32::from(t2.w.pc(pc2).unwrap().status.hp_skill), b.hp, "a recalculation keeps the bonus");
+    let max_hp = t2.w.pc(pc2).unwrap().max_hp;
+    t2.step(|w| pt::deactivate_unit_mode(w, pc2, false));
+    assert!(!additions::has(&t2.w, pc2, pt::UNIT_BONUS));
+    let p = t2.w.pc(pc2).unwrap();
+    assert_eq!((p.status.hp_skill, p.status.max_atk1_skill, p.status.cri_skill), (before.hp_skill, before.max_atk1_skill, before.cri_skill));
+    assert!(p.max_hp < max_hp, "the end recalculates without the bonus");
+    assert!(t2.w.resolve(u).is_none());
+}
+
+/// A cleared capture grants the deployed partner its reward once: the partner is not summoned, so the stored record
+/// gets the level exp (after the base cut) and the trust exp; a second end does nothing.
+#[test]
+fn unit_capture_reward_once() {
+    let mut t = world();
+    let (sid, pc, u) = deploy(&mut t);
+    let lv = {
+        let a = t.w.resolve_mut(u).unwrap();
+        let Actor::PartnerUnit(unit) = &mut a.actor else { panic!("unit") };
+        unit.capture_start_time -= chrono::Duration::minutes(20);
+        unit.unit_level
+    };
+    let (exp0, texp0) = (t.w.partner.store[&APID].row.exp, t.w.partner.store[&APID].row.texp);
+    t.step(|w| pt::deactivate_unit_mode(w, pc, true));
+    let exp = 200 * u64::from(lv);
+    let rel = 50 * u64::from(lv);
+    let row = &t.w.partner.store[&APID].row;
+    assert_eq!((row.exp - exp0, row.texp - texp0), (exp / 10, rel));
+    let msg = lumeris_map_core::packets::world::actor::chat_public(
+        0xFFFF_FFFF,
+        &format!("Capture cleared! Unit gained {exp} EXP and {rel} reliability EXP."),
+    );
+    assert!(t.sent(sid).contains(&msg));
+    t.step(|w| pt::deactivate_unit_mode(w, pc, true));
+    assert_eq!(t.w.partner.store[&APID].row.exp - exp0, exp / 10, "no second reward");
+    let p = t.w.pc(pc).unwrap();
+    assert_eq!((p.partner_unit, p.is_in_capture_mode), (None, false));
+    assert!(t.w.resolve(u).is_none());
+}
+
+/// A failed capture removes the unit without a reward.
+#[test]
+fn unit_failed_capture_gives_nothing() {
+    let mut t = world();
+    let (_, pc, u) = deploy(&mut t);
+    let row0 = t.w.partner.store[&APID].row.clone();
+    t.step(|w| pt::deactivate_unit_mode(w, pc, false));
+    assert_eq!(t.w.partner.store[&APID].row, row0);
+    assert!(t.w.resolve(u).is_none());
+}

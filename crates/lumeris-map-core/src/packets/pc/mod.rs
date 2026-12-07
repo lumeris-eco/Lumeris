@@ -428,6 +428,15 @@ pub fn stamp_info(page: i32, stamp: &Stamp) -> Vec<u8> {
     p.data
 }
 
+/// Stamp use (0x1BC1): page u32, genre u8, slot byte. intentional: the slot byte is always 0, whatever slot was
+/// stamped.
+pub fn stamp_use(genre: StampGenre) -> Vec<u8> {
+    let mut p = pk(0x1BC1, 8);
+    p.put_u32_at(u32::from(genre.page()), 2);
+    p.put_u8_at(genre as u8, 6);
+    p.data
+}
+
 /// Show daily stamp (0x1F72).
 pub fn show_daily_stamp(kind: u8) -> Vec<u8> {
     let mut p = pk(0x1F72, 3);

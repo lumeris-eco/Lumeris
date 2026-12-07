@@ -79,6 +79,7 @@ fn logout_pc(w: &mut World, sid: SessionId, pc: ActorKey) {
         w.sessions.get(&sid).is_some_and(|s| s.golem_logout),
         w.pc(pc).is_ok_and(|p| p.possession_target != 0),
     );
+    crate::script::timers::on_logout(w, pc);
     let tasks: Vec<_> = w.actor_rt_mut(pc).map(|rt| rt.tasks.drain().map(|(_, id)| id).collect()).unwrap_or_default();
     for id in tasks {
         w.deactivate_task(id);

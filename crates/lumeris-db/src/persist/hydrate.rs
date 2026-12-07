@@ -90,6 +90,21 @@ pub fn skills_to_save(pc: &ActorPc) -> Vec<(u32, u8)> {
     maps.into_iter().flat_map(|m| m.values()).filter(|s| !s.no_save).map(|s| (s.id(), s.level)).collect()
 }
 
+/// The `skill` row of the PC's current basic job.
+pub fn skill_row(pc: &ActorPc) -> SkillRow {
+    SkillRow {
+        jobbasic: u32::from(pc.job_basic().0),
+        // `joblv` is the third job level, not the current job's level
+        joblv: pc.job_level3(),
+        jobexp: pc.jexp,
+        skillpoint: pc.skill_point(),
+        skillpoint2x: pc.skill_point2x(),
+        skillpoint2t: pc.skill_point2t(),
+        skillpoint3: pc.skill_point3(),
+        skills: skills_to_save(pc),
+    }
+}
+
 fn vars_into(v: VarBlob, ints: &mut BTreeMap<String, i32>, masks: &mut BTreeMap<String, BitMask>, strs: &mut BTreeMap<String, String>) {
     // insert-or-replace over what the char row already set (such as the remaining quest count)
     ints.extend(v.ints);
@@ -472,17 +487,7 @@ impl CharSave {
             fgardens,
             navi,
             items: scope.item_info.then(|| (pc.inventory.encode(pc.char_id), Some(pc.inventory.encode_ware()))),
-            skills: full.then(|| SkillRow {
-                jobbasic: u32::from(pc.job_basic().0),
-                // `joblv` is the third job level, not the current job's level
-                joblv: pc.job_level3(),
-                jobexp: pc.jexp,
-                skillpoint: pc.skill_point(),
-                skillpoint2x: pc.skill_point2x(),
-                skillpoint2t: pc.skill_point2t(),
-                skillpoint3: pc.skill_point3(),
-                skills: skills_to_save(pc),
-            }),
+            skills: full.then(|| skill_row(pc)),
             dualjob: full.then(|| DualJobSave {
                 rows: pc
                     .player_dual_job_list

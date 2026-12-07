@@ -280,14 +280,14 @@ pub fn change_map_packet(w: &World, sid: SessionId) -> Option<Vec<u8>> {
     let (_, pc) = self_pc(w, sid)?;
     let (width, height) = map_size(pc.map_id);
     let fg = w.session(sid).ok()?.player.fg_take_off;
-    // The return map id and the dungeon dir/x/y belong to the map instance, which does not expose them yet, so the
-    // plain map id and the 4/FF/FF presets are sent.
+    // The return map id belongs to the map instance, which does not expose it yet, so the plain map id is sent. A
+    // dungeon piece sends its turn and grid cell; any other map the 4/FF/FF presets.
     Some(pk::change_map(
         pc.map_id,
         lumeris_db::global::pos_x16to8(pc.x, width),
         lumeris_db::global::pos_y16to8(pc.y, height),
         (pc.dir / 45) as u8,
-        None,
+        crate::content::dungeon::change_map_fields(w, pc.map_id),
         fg,
     ))
 }
@@ -302,6 +302,13 @@ pub fn send_change_map(w: &mut World, sid: SessionId) {
     };
     if let Ok(s) = w.session_mut(sid) {
         s.player.fg_take_off = false;
+    }
+    // entering a dungeon piece resets the walk speed to the configured one
+    if let Ok(k) = w.session_pc(sid)
+        && w.pc(k).is_ok_and(|p| crate::content::dungeon::is_dungeon(w, p.map_id))
+        && let Ok(a) = w.actor_mut(k)
+    {
+        a.set_speed(crate::config::cfg().speed);
     }
     w.send(sid, b);
 }

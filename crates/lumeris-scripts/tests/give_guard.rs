@@ -1,6 +1,6 @@
-//! Lint: every `give_*` call in a script follows a `take_item` or `exchange` in
-//! the same fn, or carries a `// gift:` comment on the line above saying why it is free. Line-based on purpose: a
-//! false alarm is fixed with the comment.
+//! Lint over the sources of this crate and the region script crates: every `give_*` call in a script follows a
+//! `take_item` or `exchange` in the same fn, or carries a `// gift:` comment on the line above saying why it is free.
+//! Line-based on purpose: a false alarm is fixed with the comment.
 
 use std::fs;
 use std::path::Path;
@@ -36,7 +36,11 @@ fn unguarded(src: &str) -> Vec<usize> {
 #[test]
 fn every_give_is_paid_for() {
     let mut files = Vec::new();
-    sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let region = ["acropolis", "quests", "fields", "misc"].map(|r| format!("lumeris-scripts-{r}"));
+    for c in std::iter::once("lumeris-scripts").chain(region.iter().map(String::as_str)) {
+        sources(&crates.join(c).join("src"), &mut files);
+    }
     let bad: Vec<String> = files
         .iter()
         .flat_map(|(f, s)| unguarded(s).into_iter().map(move |n| format!("{f}:{n}")))

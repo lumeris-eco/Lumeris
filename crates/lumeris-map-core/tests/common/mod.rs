@@ -7,17 +7,17 @@ mod login;
 mod server;
 
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::OnceLock;
 
 use lumeris_db::data::{DataConfig, DataRoot, GameData};
 use lumeris_db::pg::Db;
 use sqlx::PgPool;
 
-pub use client::{TestClient, match_golden};
-pub use login::{FAKE_PASSWORD, FakeLogin, fake_login};
-pub use lumeris_map_core::testkit::{FIXTURE_MAP, TestWorld, hex, op};
-pub use server::{SECOND_MAP, TestServer};
+pub use client::{match_golden, TestClient};
+pub use login::{fake_login, FakeLogin, FAKE_PASSWORD};
+pub use lumeris_map_core::testkit::{hex, op, TestWorld, FIXTURE_MAP};
+pub use server::{TestServer, SECOND_MAP};
 
 /// Dev Postgres URL (`LUMERIS_TEST_PG`).
 pub fn pg_url() -> String {
@@ -35,10 +35,22 @@ impl PgFixture {
     pub async fn new(tag: &str) -> Self {
         static N: AtomicU32 = AtomicU32::new(0);
         let base = pg_url();
-        let name = format!("lumeris_map_{tag}_{}_{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed));
-        let admin = PgPool::connect(&base).await.expect("PostgreSQL reachable (LUMERIS_TEST_PG)");
-        for sql in [format!("DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)"), format!("CREATE DATABASE \"{name}\"")] {
-            sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&admin).await.unwrap();
+        let name = format!(
+            "lumeris_map_{tag}_{}_{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        );
+        let admin = PgPool::connect(&base)
+            .await
+            .expect("PostgreSQL reachable (LUMERIS_TEST_PG)");
+        for sql in [
+            format!("DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)"),
+            format!("CREATE DATABASE \"{name}\""),
+        ] {
+            sqlx::query(sqlx::AssertSqlSafe(sql))
+                .execute(&admin)
+                .await
+                .unwrap();
         }
         let db = Db::connect(&format!("{base}/{name}")).await.unwrap();
         db.migrate().await.unwrap();
@@ -48,7 +60,10 @@ impl PgFixture {
     pub async fn drop_db(self) {
         self.db.pool().close().await;
         let sql = format!("DROP DATABASE \"{}\" WITH (FORCE)", self.name);
-        sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&self.admin).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&self.admin)
+            .await
+            .unwrap();
     }
 }
 

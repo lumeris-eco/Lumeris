@@ -65,7 +65,7 @@ impl Tw {
     fn new() -> Self {
         data();
         let mut w = World::new();
-        w.script.registry = Registry::build(&EVENTS);
+        w.script.registry = Registry::build(&[&EVENTS]);
         Self { w, rx: HashMap::new() }
     }
 
@@ -405,7 +405,7 @@ fn abort_mid_dialog_drops_in_same_step() {
 fn atomic_segment() {
     data();
     let mut w = World::new();
-    w.script.registry = Registry::build(&EVENTS);
+    w.script.registry = Registry::build(&[&EVENTS]);
     let mut tw = Tw { w, rx: HashMap::new() };
     let (sid, _) = tw.add_pc(0);
     let srv = Server::new(tw.w, None);
@@ -504,13 +504,13 @@ fn script_error_path() {
 #[test]
 fn registry_load_rules() {
     data();
-    let r = Registry::build(&EVENTS);
+    let r = Registry::build(&[&EVENTS]);
     assert!(!r.contains(0));
     assert_eq!(r.get(E_DUP).map(|d| d.name), Some("Script.First"));
     assert!(matches!(r.get(0xF100_0000).map(|d| d.kind), Some(EventKind::Portal { map: 32003001, x: 20, y: 81 })));
     assert!(r.contains(0xF100_0001));
     static OVERRIDE: [EventDef; 1] = [event_def(0xF100_0000, "Script.Mine", EventKind::Npc, s_dup2)];
-    assert_eq!(Registry::build(&OVERRIDE).get(0xF100_0000).map(|d| d.name), Some("Script.Mine"));
+    assert_eq!(Registry::build(&[&OVERRIDE]).get(0xF100_0000).map(|d| d.name), Some("Script.Mine"));
     assert_eq!(r.free_id_since(E_A, 3), E_B + 1);
     assert_eq!(r.free_id_since(E_SELECT, 3), u32::MAX);
     assert_eq!(r.free_id_since(0xF000_0100, 1000), 0xF000_0100);

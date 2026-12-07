@@ -431,7 +431,10 @@ pub fn on_mirror_open_require(w: &mut World, sid: SessionId, _p: &mut Packet) ->
 /// Handles return home (0x0FA3).
 pub fn on_player_return_home(w: &mut World, sid: SessionId, _p: &mut Packet) -> HResult {
     let k = w.session_pc(sid)?;
-    // the daily-dungeon collapse on return home is not handled yet
+    let daily = {
+        let pc = w.pc(k)?;
+        Some(pc.dungeon_id).filter(|_| crate::content::dungeon::is_daily_map(w, pc.map_id))
+    };
     let pc = w.pc_mut(k)?;
     // security: the client offers this only in the death dialog, so a living PC is never recalled
     if pc.hp != 0 && !pc.buff.test(BuffFlag::Dead) {
@@ -480,6 +483,9 @@ pub fn on_player_return_home(w: &mut World, sid: SessionId, _p: &mut Packet) -> 
         let (width, height) = map_size(save_map);
         let (x, y) = (lumeris_db::global::pos_x8to16(sx, width), lumeris_db::global::pos_y8to16(sy, height));
         crate::world::map_change::send_actor_to_map(w, k, save_map, x, y, false);
+    }
+    if let Some(d) = daily {
+        crate::content::dungeon::collapse_on_return_home(w, d, sid);
     }
     Ok(())
 }

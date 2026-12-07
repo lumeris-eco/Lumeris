@@ -7,6 +7,7 @@ use lumeris_db::ids::ActorKey;
 use lumeris_db::quest::Quest;
 
 use crate::script::ctx::{ScriptCtx, ScriptFn, ScriptResult};
+use crate::content::dungeon as dg;
 
 pub type QuestHookFn = for<'a> fn(&'a mut ScriptCtx, &'a Quest) -> BoxFuture<'a, ScriptResult>;
 pub type CanTakeFn = fn(&ScriptCtx, &Quest) -> bool;
@@ -114,10 +115,11 @@ pub struct Registry {
 
 impl Registry {
     /// Load rules: id 0 is dropped silently, the first of two events with one id wins (the other is logged as
-    /// dropped), built-ins are added only where their id is free.
-    pub fn build(events: &'static [EventDef]) -> Self {
+    /// dropped), built-ins are added only where their id is free. `sets` are the event tables of the script crates, in
+    /// load order.
+    pub fn build(sets: &[&'static [EventDef]]) -> Self {
         let mut r = Self::default();
-        for ev in events {
+        for ev in sets.iter().flat_map(|s| s.iter()) {
             if ev.id == 0 {
                 continue;
             }
@@ -127,7 +129,6 @@ impl Registry {
             }
             r.statics.insert(ev.id, ev);
         }
-        // the dungeon built-ins 12001501..12001505 are not registered here
         for ev in &BUILTINS {
             r.statics.entry(ev.id).or_insert(ev);
         }
@@ -174,8 +175,13 @@ pub const fn event_def(id: u32, name: &'static str, kind: EventKind, on_event: S
     }
 }
 
-/// The West Fort gate and field portals, added only if their id is free.
-static BUILTINS: [EventDef; 2] = [
+/// The West Fort gate and field portals and the dungeon gate events, added only if their id is free.
+static BUILTINS: [EventDef; 7] = [
     event_def(0xF100_0000, "Script.WestFortGate", EventKind::Portal { map: 32003001, x: 20, y: 81 }, crate::script::runner::portal_event),
     event_def(0xF100_0001, "Script.WestFortField", EventKind::Portal { map: 12019000, x: 5, y: 80 }, crate::script::runner::portal_event),
+    event_def(dg::EVENT_NORTH, "Script.DungeonNorth", EventKind::Builtin, dg::gate_event),
+    event_def(dg::EVENT_EAST, "Script.DungeonEast", EventKind::Builtin, dg::gate_event),
+    event_def(dg::EVENT_SOUTH, "Script.DungeonSouth", EventKind::Builtin, dg::gate_event),
+    event_def(dg::EVENT_WEST, "Script.DungeonWest", EventKind::Builtin, dg::gate_event),
+    event_def(dg::EVENT_EXIT, "Script.DungeonExit", EventKind::Builtin, dg::gate_event),
 ];

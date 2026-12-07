@@ -321,8 +321,18 @@ impl crate::script::ctx::ScriptCtx {
         })
     }
 
-    /// Script command: deletes instance `id`.
+    /// Script command: deletes instance `id`. Returns false and deletes nothing for a map that is not an instance
+    /// or an instance another character created.
     pub fn delete_map_instance(&mut self, id: i32) -> Result<bool, crate::script::ScriptError> {
-        self.with(|w, _| delete_map_instance(w, id as u32))
+        self.with(|w, h| {
+            // security: a stale or forged id never removes a permanent map or another player's instance
+            let me = w.pc(h.pc).ok().map(|p| p.char_id);
+            let allowed = u32::try_from(id)
+                .ok()
+                .and_then(|id| w.maps.get(&id))
+                .and_then(|m| m.inst.as_ref())
+                .is_some_and(|i| i.creator.is_none() || me.is_none() || i.creator == me);
+            allowed && delete_map_instance(w, id as u32)
+        })
     }
 }

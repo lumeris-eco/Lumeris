@@ -1307,6 +1307,255 @@ pub fn delete_partner(w: &mut World, pc: ActorKey) {
     }
 }
 
+/// Deploys the summoned partner as a capture unit: the partner is dismissed (and saved), a unit copy of it is spawned
+/// at the PC with AI mode 1, the unit bonus is added to the PC (the "PartnerUnit" addition) and the PC is in capture
+/// mode until [`deactivate_unit_mode`]. False without a summoned partner or in capture mode.
+pub fn send_partner_as_unit(w: &mut World, pc: ActorKey) -> bool {
+    let Some(k) = super::summoned(w, pc) else { return false };
+    let Ok(p) = w.pc(pc) else { return false };
+    if p.is_in_capture_mode {
+        return false;
+    }
+    let (map, x, y) = (p.map_id, p.x, p.y);
+    let Some(mut unit) = partner_ref(w, k).map(lumeris_db::actor::ActorPartnerUnit::from_partner) else {
+        return false;
+    };
+    delete_partner(w, pc);
+    (unit.map_id, unit.x, unit.y, unit.range) = (map, x, y, 500);
+    unit.owner = Some(pc);
+    unit.base.base.invisible = false;
+    // the unit gets the partner's computed stats; without them it would spawn with 0 max HP
+    let owner = super::owner_info(w, Some(pc));
+    if unit.base_data.as_ref().is_some_and(|d| d.has_wiki_stats) {
+        super::status::calc_partner_status(&mut unit.base, owner, items());
+    } else {
+        super::status::fallback_stats(&mut unit.base, owner);
+    }
+    unit.base.base.hp = unit.max_hp;
+    // the bonus reads the computed stats of the unit, so a partner's attack and defence carry over to its owner
+    let bonus = unit_bonus(&unit.base, unit.unit_level);
+    let (name, lv) = (unit.name.clone(), unit.unit_level);
+    let k = crate::world::actors::insert_actor(w, Actor::PartnerUnit(Box::new(unit)), HandlerKind::Partner);
+    let ai = (crate::hooks::hooks().partner_ai.new_partner_ai)(k, pc, crate::hooks::PartnerAiMode::default());
+    if !crate::world::actors::register_actor(w, k, map) {
+        crate::world::actors::drop_actor(w, k);
+        return false;
+    }
+    let Some(k) = crate::world::actors::current_key(w, k) else { return false };
+    if let Ok(rt) = w.actor_rt_mut(k) {
+        rt.partner_ai = ai;
+    }
+    with_partner_ai(w, k, |ai, w| ai.start(w));
+    if let Ok(p) = w.pc_mut(pc) {
+        (p.partner_unit, p.is_in_capture_mode) = (Some(k), true);
+    }
+    crate::world::visibility::on_actor_visibility_change(w, k);
+    crate::world::visibility::send_visible_actors_to_actor(w, k);
+    crate::combat::additions::apply(w, pc, unit_bonus_addition(bonus));
+    sys_pc(w, pc, &format!("Partner {name} deployed as Unit (Lv{lv})!"));
+    true
+}
+
+/// The name of the unit bonus addition on the PC.
+pub const UNIT_BONUS: &str = "PartnerUnit";
+
+/// The bonus a capture unit gives its owner while it is deployed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UnitBonus {
+    pub hp: i32,
+    pub mp: i32,
+    pub sp: i32,
+    pub atk: i32,
+    pub matk: i32,
+    pub def: i32,
+    pub mdef: i32,
+    pub s_hit: i32,
+    pub l_hit: i32,
+    pub s_avoid: i32,
+    pub l_avoid: i32,
+    pub crit_rate: u8,
+    pub crit_avoid: u8,
+}
+
+/// Per unit type (by partner system id 1-13): HP, MP, SP as (base, per unit level / 10), then the ATK, MATK, DEF and
+/// MDEF shares of the partner's max_atk1, max_matk, def_add and mdef_add. Any other id is a beginner unit.
+type UnitType = ((f32, f32), (f32, f32), (f32, f32), [f64; 4]);
+
+#[rustfmt::skip]
+const UNIT_TYPES: [UnitType; 13] = [
+    ((20.0, 50.0), (3.0, 15.0), (1.0, 2.0), [0.05, 0.03, 0.05, 0.03]),      // 1 dog
+    ((20.0, 80.0), (4.0, 16.0), (2.0, 8.0), [0.06, 0.04, 0.06, 0.04]),      // 2 bird
+    ((100.0, 250.0), (50.0, 50.0), (50.0, 50.0), [0.10, 0.10, 0.10, 0.10]), // 3 human
+    ((100.0, 200.0), (70.0, 100.0), (90.0, 60.0), [0.08, 0.08, 0.08, 0.08]), // 4 bug
+    ((350.0, 350.0), (70.0, 100.0), (120.0, 80.0), [0.10, 0.08, 0.10, 0.08]), // 5 machine
+    ((100.0, 250.0), (40.0, 100.0), (50.0, 50.0), [0.08, 0.10, 0.08, 0.10]), // 6 plant
+    ((100.0, 250.0), (20.0, 70.0), (50.0, 70.0), [0.08, 0.08, 0.08, 0.08]), // 7 tiny
+    ((100.0, 250.0), (40.0, 100.0), (20.0, 50.0), [0.10, 0.10, 0.10, 0.10]), // 8 nekomata
+    ((100.0, 250.0), (20.0, 50.0), (20.0, 50.0), [0.08, 0.08, 0.08, 0.08]), // 9 automata
+    ((100.0, 250.0), (20.0, 50.0), (6.0, 15.0), [0.08, 0.05, 0.08, 0.05]),  // 10 animal
+    ((40.0, 60.0), (40.0, 100.0), (70.0, 50.0), [0.06, 0.10, 0.06, 0.10]),  // 11 magic beast
+    ((40.0, 100.0), (40.0, 100.0), (20.0, 50.0), [0.06, 0.12, 0.06, 0.12]), // 12 magic user
+    ((100.0, 250.0), (70.0, 30.0), (70.0, 30.0), [0.08, 0.10, 0.08, 0.10]), // 13 mandrake
+];
+
+/// The unit bonus of partner `p` at unit level `unit_lv`, from its unit type, reliability, rank and computed status.
+pub fn unit_bonus(p: &ActorPartner, unit_lv: u8) -> UnitBonus {
+    let rel = f32::from(p.reliability) / 10.0;
+    let rank = 1.0 + f32::from(p.rank) * 0.1;
+    let lv = f32::from(unit_lv) / 10.0;
+    let mult = rel * rank * lv;
+    let s = &p.status;
+    let sys = p.base_data.as_ref().map_or(0, |d| d.partner_system_id);
+    let share = |v: f64, r: f64| (v * r * f64::from(mult)) as i32;
+    let (hp, mp, sp, [atk, matk, def, mdef]) = match UNIT_TYPES.get(usize::from(sys).wrapping_sub(1)) {
+        Some(&(hp, mp, sp, r)) => (
+            hp,
+            mp,
+            sp,
+            [
+                share(f64::from(s.max_atk1), r[0]),
+                share(f64::from(s.max_matk), r[1]),
+                share(f64::from(s.def_add), r[2]),
+                share(f64::from(s.mdef_add), r[3]),
+            ],
+        ),
+        // a beginner unit adds a flat 2 per point of the multiplier
+        None => ((100.0, 250.0), (40.0, 100.0), (40.0, 100.0), [(2.0 * mult) as i32; 4]),
+    };
+    let pool = |(base, per): (f32, f32)| (base + per * lv) as i32;
+    let crit = (30.0 * rel * rank) as u8; // saturates at 255
+    UnitBonus {
+        hp: pool(hp),
+        mp: pool(mp),
+        sp: pool(sp),
+        atk,
+        matk,
+        def,
+        mdef,
+        s_hit: share(f64::from(s.hit_melee), 0.08),
+        l_hit: share(f64::from(s.hit_ranged), 0.08),
+        s_avoid: share(f64::from(s.avoid_melee), 0.08),
+        l_avoid: share(f64::from(s.avoid_ranged), 0.08),
+        crit_rate: crit,
+        crit_avoid: crit,
+    }
+}
+
+/// Adds (`sign` 1) or takes back (`sign` -1) the unit bonus through the status `*_skill` fields, so every status
+/// recalculation keeps it.
+fn add_unit_bonus(s: &mut lumeris_db::status::Status, b: &UnitBonus, sign: i32) {
+    let f = |v: &mut i16, x: i32| *v = v.wrapping_add(x.wrapping_mul(sign).clamp(i16::MIN.into(), i16::MAX.into()) as i16);
+    f(&mut s.hp_skill, b.hp);
+    f(&mut s.mp_skill, b.mp);
+    f(&mut s.sp_skill, b.sp);
+    for v in [
+        &mut s.min_atk1_skill,
+        &mut s.max_atk1_skill,
+        &mut s.min_atk2_skill,
+        &mut s.max_atk2_skill,
+        &mut s.min_atk3_skill,
+        &mut s.max_atk3_skill,
+    ] {
+        f(v, b.atk);
+    }
+    f(&mut s.min_matk_skill, b.matk);
+    f(&mut s.max_matk_skill, b.matk);
+    f(&mut s.def_add_skill, b.def);
+    f(&mut s.mdef_add_skill, b.mdef);
+    f(&mut s.hit_melee_skill, b.s_hit);
+    f(&mut s.hit_ranged_skill, b.l_hit);
+    f(&mut s.avoid_melee_skill, b.s_avoid);
+    f(&mut s.avoid_ranged_skill, b.l_avoid);
+    f(&mut s.cri_skill, b.crit_rate.into());
+    f(&mut s.criavd_skill, b.crit_avoid.into());
+}
+
+struct UnitBonusBeh(UnitBonus);
+
+impl crate::combat::additions::Behavior for UnitBonusBeh {
+    fn start(&mut self, w: &mut World, a: ActorKey, _c: &mut crate::combat::additions::AdditionCore) {
+        if let Ok(x) = w.actor_mut(a) {
+            add_unit_bonus(&mut x.status, &self.0, 1);
+        }
+    }
+    fn end(&mut self, w: &mut World, a: ActorKey, _c: &mut crate::combat::additions::AdditionCore) {
+        if let Ok(x) = w.actor_mut(a) {
+            add_unit_bonus(&mut x.status, &self.0, -1);
+        }
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+}
+
+/// The untimed "PartnerUnit" addition carrying `b`: its start adds the bonus, its end takes back exactly that much.
+fn unit_bonus_addition(b: UnitBonus) -> crate::combat::additions::Buff {
+    use crate::combat::additions::{AdditionCore, BaseKind, Buff, Class};
+    let mut buff = Buff::new(AdditionCore::new(UNIT_BONUS, BaseKind::Buff, None, i32::MAX, i32::MAX), Class::Custom(UNIT_BONUS));
+    buff.beh.push(Box::new(UnitBonusBeh(b)));
+    buff
+}
+
+/// Ends capture mode: the unit leaves the map and its bonus leaves the PC. With `completed` (a cleared capture) the
+/// deployed partner gets `100 × unit level × minutes deployed / 10` level exp and `50 × unit level` trust exp, once.
+/// Nothing outside capture mode.
+pub fn deactivate_unit_mode(w: &mut World, pc: ActorKey, completed: bool) {
+    let Ok(p) = w.pc_mut(pc) else { return };
+    if !p.is_in_capture_mode {
+        return;
+    }
+    let k = p.partner_unit.take();
+    p.is_in_capture_mode = false;
+    crate::combat::additions::remove(w, pc, UNIT_BONUS);
+    let Some(k) = k.and_then(|k| crate::world::actors::current_key(w, k)) else { return };
+    let unit = match w.resolve(k).map(|a| &a.actor) {
+        Some(Actor::PartnerUnit(u)) => Some((u.actor_partner_id, u.unit_level, u.capture_start_time)),
+        _ => None,
+    };
+    if let Ok(rt) = w.actor_rt_mut(k)
+        && let Some(mut ai) = rt.partner_ai.take()
+    {
+        ai.pause(w);
+        ai.set_activated(false);
+    }
+    crate::world::actors::drop_actor(w, k);
+    if let (true, Some((apid, lv, start))) = (completed, unit) {
+        let minutes = (now() - start).num_milliseconds() as f64 / 60_000.0;
+        let exp = (100.0 * f64::from(lv) * (minutes / 10.0)) as u64;
+        let rel = 50 * u32::from(lv);
+        grant_capture_reward(w, pc, apid, exp, rel);
+    }
+}
+
+/// The capture reward goes to the deployed partner: through the partner exp rules when it is summoned again, else
+/// straight onto its stored record.
+fn grant_capture_reward(w: &mut World, pc: ActorKey, apid: u32, exp: u64, rel: u32) {
+    let summoned = super::summoned(w, pc).and_then(|k| partner_ref(w, k)).is_some_and(|p| p.actor_partner_id == apid);
+    if summoned {
+        crate::combat::partner_exp::apply_partner_lv_exp(w, pc, exp, true);
+        crate::combat::partner_exp::apply_partner_reliability_exp(w, pc, rel, true, lumeris_db::global::Race::NONE);
+    } else if let Some(mut rec) = w.partner.store.get(&apid).cloned() {
+        // limit: the stored record gets the base amounts without the exp boosts, and its level and trust rise at the
+        // partner's next exp gain; apply the full rules here once records can level up unsummoned.
+        rec.row.exp = rec.row.exp.saturating_add(exp / 10);
+        rec.row.texp = rec.row.texp.saturating_add(u64::from(rel));
+        super::save_record(w, rec);
+    } else {
+        // the deployed partner's record is saved into the store at deploy, so a miss means the item is gone
+        return;
+    }
+    sys_pc(w, pc, &format!("Capture cleared! Unit gained {exp} EXP and {rel} reliability EXP."));
+}
+
+/// Removes the PC's capture unit and its bonus and ends capture mode, without a reward. Called on logout and map
+/// change, so a unit never outlives its owner's stay on the map.
+pub fn delete_unit(w: &mut World, pc: ActorKey) {
+    deactivate_unit_mode(w, pc, false);
+}
+
 /// Resets a partner record for transfer; returns (level, rebirth) of the record. A record not in the store is reset
 /// in the DB job itself (load, reset, save) and `None` is returned.
 pub fn reset_for_transfer(w: &mut World, partner_id: u32) -> Option<(u8, bool)> {

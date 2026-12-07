@@ -135,7 +135,7 @@ pub fn on_map_loaded(w: &mut World, sid: SessionId) -> HResult {
     party::send_party_info(w, sid);
     ring::send_ring_info(w, sid, ring::RingInfoReason::None);
     party::update_member_position(w, c);
-    if w.pc(k)?.dungeon_id != 0 {
+    if crate::content::dungeon::is_dungeon(w, w.pc(k)?.map_id) {
         party::update_member_dungeon_position(w, c);
     }
     Ok(())

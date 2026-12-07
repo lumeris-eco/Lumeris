@@ -5,14 +5,20 @@
 //! `take_item(..)?` (fails and takes nothing when short) before any `give_*`, or `exchange(take, give)` for both in
 //! one step.
 
+pub mod actor;
 pub mod boost;
 pub mod combat;
 pub mod content;
 pub mod dialog;
 pub mod garden;
+pub mod hair;
 pub mod host;
 pub mod item;
+pub mod job;
 pub mod partner;
+pub mod pc_props;
 pub mod quest;
 pub mod shop;
 pub mod social;
+pub mod stamp;
+pub mod system;

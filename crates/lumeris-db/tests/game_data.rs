@@ -96,6 +96,8 @@ const EXPECTED: &[(&str, u32, u32, u32, u32)] = &[
     ("DB/soul_status_param.csv", 550, 550, 0, 0),
     ("DB/Announce.csv", 0, 0, 0, 0),
     ("DB/EXP.csv", 111, 111, 0, 0),
+    ("DB/Dungeon/DungeonMaps.xml", 34, 34, 0, 0),
+    ("DB/Dungeon/Dungeons.xml", 77, 77, 0, 0),
 ];
 
 fn root() -> Option<DataRoot> {

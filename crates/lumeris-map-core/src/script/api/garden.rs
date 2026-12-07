@@ -1,5 +1,8 @@
 //! Script API for the flying garden and its room.
 
+use lumeris_db::actor::{Actor, PlayerUsingShopType};
+use lumeris_db::data::gd;
+use lumeris_db::econ::garden::FGarden;
 use lumeris_db::global::{pos_x8to16, pos_x16to8, pos_y8to16, pos_y16to8};
 use lumeris_db::ids::ActorKey;
 
@@ -10,6 +13,7 @@ use crate::script::ctx::{ScriptCtx, ScriptError, ScriptResult};
 use crate::social::chat::send_system_text;
 use crate::world::World;
 use crate::world::instance::{InstanceCreator, create_map_instance};
+use crate::world::map_change::send_actor_to_map;
 
 const GARDEN_TEMPLATE: u32 = 70_000_000;
 const ROOM_TEMPLATE: u32 = 75_000_000;
@@ -154,5 +158,112 @@ impl ScriptCtx {
             send_system_text(w, sid, &format!("Furniture Set motion: {m}"));
             crate::script::event_activate(w, sid, 31_000_000);
         })
+    }
+
+    /// The rope `owner` placed, if any.
+    pub fn rope_actor(&mut self, owner: ActorKey) -> Result<Option<ActorKey>, ScriptError> {
+        self.with(|w, _| {
+            let pc = w.pc(owner).ok().filter(|p| p.fgarden.is_some())?;
+            housing::rope_of(w, pc.char_id).map(|(k, _)| k)
+        })
+    }
+
+    /// Sets the sign on `owner`'s rope; without a rope nothing happens.
+    pub fn set_rope_title(&mut self, owner: ActorKey, title: &str) -> ScriptResult {
+        let Some(rope) = self.rope_actor(owner)? else { return Ok(()) };
+        self.with(|w, _| {
+            if let Ok(Actor::Event(e)) = w.actor_mut(rope) {
+                e.set_title(title.to_owned());
+            }
+        })
+    }
+
+    /// Stows the PC's rope and disposes its garden and room instances.
+    pub fn return_rope(&mut self) -> ScriptResult {
+        self.with(|w, h| housing::return_rope(w, h.pc))
+    }
+
+    /// Makes garden `no` (1 or 2) the active one; the rope and the instances of the current garden go first. Needs
+    /// two gardens.
+    pub fn switch_active_garden(&mut self, no: u8) -> ScriptResult {
+        self.with(|w, h| {
+            let Ok(pc) = w.pc(h.pc) else { return };
+            if pc.garden_count() < 2 || no == pc.active_garden_no {
+                return;
+            }
+            housing::return_rope(w, h.pc);
+            if let Ok(pc) = w.pc_mut(h.pc) {
+                pc.switch_garden(no);
+            }
+        })
+    }
+
+    /// Gives the PC an empty second garden; false without a first garden or with a second one already.
+    pub fn create_second_garden(&mut self) -> Result<bool, ScriptError> {
+        self.pc_mut(|pc| {
+            if pc.fgarden.is_none() || pc.fgarden2.is_some() {
+                return false;
+            }
+            pc.fgarden2 = Some(FGarden { garden_no: 2, ..FGarden::default() });
+            true
+        })
+    }
+
+    /// Flies the garden to tile `(x, y)` of `map`: only the owner standing on their own garden or room can. Every
+    /// online PC on the garden, then on the room, gets the configured speed and the take-off flag and is warped
+    /// (hosted maps only); then the rope is stowed and both instances are disposed.
+    pub fn fg_take_off(&mut self, map: u32, x: u8, y: u8) -> ScriptResult {
+        self.with(|w, h| {
+            if fgarden_owner(w, h.pc) != Some(h.pc) {
+                return Ok(());
+            }
+            let Some((garden, room)) = w.pc(h.pc).ok().and_then(|p| p.fgarden.as_ref()).map(|g| (g.map_id, g.room_map_id)) else {
+                return Ok(());
+            };
+            let dest = if w.hosted_maps.contains(&map) {
+                let info = gd().maps.get(map).ok_or_else(|| ScriptError::Msg("a required object is missing.".into()))?;
+                Some((pos_x8to16(x, info.width), pos_y8to16(y, info.height)))
+            } else {
+                None
+            };
+            for inst in [garden, room].into_iter().filter(|&m| m != 0) {
+                let Some(m) = w.maps.get(&inst) else { continue };
+                let mut on_map: Vec<ActorKey> = m.actors_by_id.values().copied().collect();
+                on_map.sort_by_key(|k| k.id.0);
+                for k in on_map {
+                    let Ok(pc) = w.pc_mut(k) else { continue };
+                    if !pc.online {
+                        continue;
+                    }
+                    pc.set_speed(cfg().speed);
+                    if let Some(s) = w.session_of(k).and_then(|sid| w.sessions.get_mut(&sid)) {
+                        s.player.fg_take_off = true;
+                    }
+                    let Some((x, y)) = dest else { continue };
+                    if w.pc(k).is_ok_and(|p| p.marionette.is_some()) {
+                        crate::partner::marionette::marionette_deactivate(w, k);
+                    }
+                    send_actor_to_map(w, k, map, x, y, false);
+                }
+            }
+            housing::return_rope(w, h.pc);
+            Ok(())
+        })?
+    }
+
+    /// Opens the G shop; nothing when a shop is already in use.
+    pub fn g_shop_open(&mut self) -> ScriptResult {
+        self.nc_shop_open(PlayerUsingShopType::GShop)
+    }
+
+    /// Opens the G-action shop; nothing when a shop is already in use.
+    pub fn g_shop_action_open(&mut self) -> ScriptResult {
+        self.nc_shop_open(PlayerUsingShopType::GShopAction)
+    }
+
+    /// Saves the flying castle of `ring` now (live furniture copied back, one queued save); nothing when the castle
+    /// is not loaded.
+    pub fn save_ff(&mut self, ring: lumeris_db::ids::RingId) -> ScriptResult {
+        self.with(|w, _| housing::save_ff(w, ring))
     }
 }

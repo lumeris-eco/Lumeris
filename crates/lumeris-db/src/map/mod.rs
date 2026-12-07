@@ -1,5 +1,6 @@
 //! Map data: `MapInfo.zip` plus its overlays, then the map objects.
 
+pub mod dungeon;
 pub mod extras;
 pub mod info;
 pub mod objects;
