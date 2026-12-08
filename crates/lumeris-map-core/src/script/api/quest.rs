@@ -677,58 +677,17 @@ impl ScriptCtx {
     /// Opens the VShop category list (no shop-in-use check).
     pub fn v_shop_open(&mut self) -> ScriptResult {
         self.with(|w, h| {
-            let Some(sid) = h.sid else { return };
-            let Ok(points) = w.pc(h.pc).map(|p| p.vshop_points) else {
-                return;
-            };
-            let names: Vec<&str> = gd()
-                .econ
-                .eco_shop
-                .categories
-                .iter()
-                .map(|c| c.name.as_str())
-                .collect();
-            w.send(sid, P::vshop_category(points, &names));
-            if let Ok(s) = w.session_mut(sid) {
-                s.quest.vshop_closed = Some(false);
+            if let Some(sid) = h.sid {
+                crate::quest::npc::v_shop_open(w, sid, h.pc);
             }
         })
     }
 
-    /// Opens the NC, G or G-action shop; returns when a shop is already in use. intentional: when the category names
-    /// give fewer than 2 bytes the packet fails with a script error; the NC shop then sets no state, the G and
-    /// G-action shops set theirs before the error.
+    /// Opens the NC, G or G-action shop; see [`crate::quest::npc::nc_shop_open`].
     pub fn nc_shop_open(&mut self, kind: PlayerUsingShopType) -> ScriptResult {
-        let e = &gd().econ;
-        let (shop, wire_type) = match kind {
-            PlayerUsingShopType::NcShop => (&e.nc_shop, 1),
-            PlayerUsingShopType::GShop => (&e.g_shop, 0),
-            PlayerUsingShopType::GShopAction => (&e.g_shop_action, 0),
-            PlayerUsingShopType::None => return Ok(()),
-        };
-        self.with(|w, h| {
-            let Some(sid) = h.sid else { return Ok(()) };
-            let Ok(pc) = w.pc(h.pc) else { return Ok(()) };
-            if pc.using_shop_type != PlayerUsingShopType::None {
-                return Ok(());
-            }
-            let point = if kind == PlayerUsingShopType::NcShop {
-                pc.ncpoint()
-            } else {
-                pc.gold() as u32
-            };
-            let names: Vec<&str> = shop.categories.iter().map(|c| c.name.as_str()).collect();
-            let p = P::ncshop_category(point, wire_type, &names);
-            if p.is_ok() || kind != PlayerUsingShopType::NcShop {
-                if let Ok(pc) = w.pc_mut(h.pc) {
-                    pc.using_shop_type = kind;
-                }
-                if let Ok(s) = w.session_mut(sid) {
-                    s.quest.vshop_closed = Some(false);
-                }
-            }
-            w.send(sid, p.map_err(ScriptError::Msg)?);
-            Ok(())
+        self.with(|w, h| match h.sid {
+            Some(sid) => crate::quest::npc::nc_shop_open(w, sid, h.pc, kind).map_err(ScriptError::Msg),
+            None => Ok(()),
         })?
     }
 

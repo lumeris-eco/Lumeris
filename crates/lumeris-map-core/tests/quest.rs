@@ -1096,6 +1096,39 @@ fn nc_shop_close_and_category_request() {
     );
 }
 
+/// The client's own shop and mall buttons type `/ncshop` and `/vcashshop` as public chat (0x03E8).
+#[test]
+fn shop_buttons_open_the_shops_from_chat() {
+    use lumeris_map_core::extras::gm::process_command;
+    let mut tw = tw();
+    let (sid, pc) = add_pc(&mut tw, 0, 0);
+    tw.w.pc_mut(pc).unwrap().vshop_points = 70;
+    tw.w.session_mut(sid).unwrap().quest.vshop_closed = Some(true);
+    // the NC shop never opens the mall gate
+    assert!(tw.step(|w| process_command(w, sid, "/ncshop")));
+    assert!(tw.w.session(sid).unwrap().quest.vshop_closed());
+    tw.sent(sid);
+    tw.w.pc_mut(pc).unwrap().using_shop_type = PlayerUsingShopType::None;
+    assert!(tw.step(|w| process_command(w, sid, "/VCashShop")));
+    let names = |db: &VShopDb| db.categories.iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+    let eco = names(&gd().econ.eco_shop);
+    let eco: Vec<&str> = eco.iter().map(String::as_str).collect();
+    assert_eq!(tw.sent(sid), [P::vshop_category(70, &eco)]);
+    assert!(!tw.w.session(sid).unwrap().quest.vshop_closed());
+
+    let nc = names(&gd().econ.nc_shop);
+    let nc: Vec<&str> = nc.iter().map(String::as_str).collect();
+    let want = P::ncshop_category(0, 1, &nc);
+    assert!(tw.step(|w| process_command(w, sid, "/ncshop")));
+    assert_eq!(tw.sent(sid), want.iter().cloned().collect::<Vec<_>>());
+    let open = if want.is_ok() { PlayerUsingShopType::NcShop } else { PlayerUsingShopType::None };
+    assert_eq!(tw.w.pc(pc).unwrap().using_shop_type, open);
+
+    // anything else is still chat
+    assert!(!tw.step(|w| process_command(w, sid, "/ncshopx")));
+    assert!(!tw.step(|w| process_command(w, sid, "hello /ncshop")));
+}
+
 // ---- NPC states, seasonal removal --------------------------------------------------------------------------------
 
 #[test]

@@ -91,6 +91,45 @@ pub fn on_npc_event_start(w: &mut World, sid: SessionId, p: &mut Packet) -> HRes
     Ok(())
 }
 
+/// Opens the VShop category list (no shop-in-use check).
+pub fn v_shop_open(w: &mut World, sid: SessionId, k: ActorKey) {
+    // the balance shown is the copy loaded at login; the buy itself charges the stored total
+    let Ok(points) = w.pc(k).map(|p| p.vshop_points) else { return };
+    let names: Vec<&str> = gd().econ.eco_shop.categories.iter().map(|c| c.name.as_str()).collect();
+    w.send(sid, P::vshop_category(points, &names));
+    if let Ok(s) = w.session_mut(sid) {
+        s.quest.vshop_closed = Some(false);
+    }
+}
+
+/// Opens the NC, G or G-action shop; returns when a shop is already in use. intentional: when the category names
+/// give fewer than 2 bytes the packet fails with an error; the NC shop then sets no state, the G and G-action shops
+/// set theirs before the error. security: the mall gate (`vshop_closed`) is left alone, these shops go by
+/// `using_shop_type`, so opening one never opens mall buys.
+pub fn nc_shop_open(w: &mut World, sid: SessionId, k: ActorKey, kind: PlayerUsingShopType) -> Result<(), String> {
+    let e = &gd().econ;
+    let (shop, wire_type) = match kind {
+        PlayerUsingShopType::NcShop => (&e.nc_shop, 1),
+        PlayerUsingShopType::GShop => (&e.g_shop, 0),
+        PlayerUsingShopType::GShopAction => (&e.g_shop_action, 0),
+        PlayerUsingShopType::None => return Ok(()),
+    };
+    let Ok(pc) = w.pc(k) else { return Ok(()) };
+    if pc.using_shop_type != PlayerUsingShopType::None {
+        return Ok(());
+    }
+    let point = if kind == PlayerUsingShopType::NcShop { pc.ncpoint() } else { pc.gold() as u32 };
+    let names: Vec<&str> = shop.categories.iter().map(|c| c.name.as_str()).collect();
+    let p = P::ncshop_category(point, wire_type, &names);
+    if (p.is_ok() || kind != PlayerUsingShopType::NcShop)
+        && let Ok(pc) = w.pc_mut(k)
+    {
+        pc.using_shop_type = kind;
+    }
+    w.send(sid, p?);
+    Ok(())
+}
+
 /// Handles c-ncshop-close (0x062D).
 pub fn on_nc_shop_close(w: &mut World, sid: SessionId, _p: &mut Packet) -> HResult {
     let k = w.session_pc(sid)?;
