@@ -108,6 +108,7 @@ fn minnie_du_alma_1(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         }
         ctx.say_t(131, "La la la~$R;Want my Easter egg?$R;$PYou'll have to play my game first!$R;", MINNIE_DU_ALMA)?;
         ctx.say_t(131, "I'm thinking of a number$R;between 1 and 3!$R;$PGuess it right and the$R;egg is yours!$R;", MINNIE_DU_ALMA)?;
+        // the draw stays within the three offered choices, so every round can be won
         let answer = ctx.random(1, 3)?;
         let guess = ctx.select("Pick a number!", "", &["1!", "2!", "3!"]).await?;
         if i32::from(guess) == answer {

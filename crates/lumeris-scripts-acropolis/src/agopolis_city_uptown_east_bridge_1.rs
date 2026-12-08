@@ -17,7 +17,7 @@ use lumeris_scripts::flags::{FGarden, Knights, Neko_01, Neko_06, World_01};
 
 const TT: &str = "TT";
 
-/// Floors and wallpapers of the cottage draw. intentional: the roll is 1..=30, so the last entry is never drawn.
+/// Floors and wallpapers of the cottage draw, rolled 1..=31.
 const FLOORS: [(u32, &str); 31] = [
     (30050100, "Got the $CLClassic Style Floor$CD$R;"),
     (30050101, "Got the $CLCountry Style Floor$CD$R;"),
@@ -52,7 +52,7 @@ const FLOORS: [(u32, &str); 31] = [
     (30040016, "Got the $CLKitty Convenience Store Wallpaper$CD$R;"),
 ];
 
-/// Cottages of the common draw. intentional: the roll is 1..=13, so the last entry is never drawn.
+/// Cottages of the common draw, rolled 1..=14.
 const COTTAGES: [(u32, &str); 14] = [
     (30000000, "Got the $CLAcropolis Cottage$CD$R;"),
     (30000100, "Got the $CLCountry Cottage$CD$R;"),
@@ -70,8 +70,7 @@ const COTTAGES: [(u32, &str); 14] = [
     (30001600, "Got the $CLOcean Cottage$CD$R;"),
 ];
 
-/// Houses of the rare draw. intentional: the first roll is 1..=9, so this draw is never reached, and its own roll
-/// of 1..=7 never reaches the last entry.
+/// Houses of the rare draw (a first roll of 10), rolled 1..=8.
 const RARE_HOUSES: [(u32, &str); 8] = [
     (30001300, "Got the $CLSleepy Sheep Cottage$CD$R;"),
     (30001400, "Got the $CLPastry Cottage$CD$R;"),
@@ -103,18 +102,18 @@ fn gift_porter(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             ctx.pc_mut(|pc| pc.a_mask.set_flag(FGarden::GotGardenKey, true))?;
             ctx.say_t(131, "Got the $CLFlying Garden Key$CD$R;", TT)?;
             if level > 69 {
-                let b = ctx.random(1, 9)?;
+                let b = ctx.random(1, 10)?;
                 if b <= 6 {
                     // gift: once per account, guarded by `FKT`
                     ctx.give_item(30001200, 1, 0, 0)?;
                     ctx.say_t(131, "Got a $CLCottage$CD$R;", TT)?;
-                    let c = ctx.random(1, 30)?;
+                    let c = ctx.random(1, 31)?;
                     give_drawn(ctx, &FLOORS, c)?;
                 } else if b <= 9 {
-                    let c = ctx.random(1, 13)?;
+                    let c = ctx.random(1, 14)?;
                     give_drawn(ctx, &COTTAGES, c)?;
                 } else {
-                    let c = ctx.random(1, 7)?;
+                    let c = ctx.random(1, 8)?;
                     give_drawn(ctx, &RARE_HOUSES, c)?;
                 }
             }
@@ -277,7 +276,7 @@ fn open_storage_merchant(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 const WARRIOR_TITLE: &str = "Resurrection Warrior";
 const WARRIOR_MAP: u32 = 10023100;
-/// Where the save point lands: drawn once per server run in 245..=252 x 122..=132.
+/// Where the save point lands: drawn once per server run in 245..=253 x 122..=133.
 static WARRIOR_POS: OnceLock<(u8, u8)> = OnceLock::new();
 /// The Warp Key E destinations: ';'-separated "map:x:y" entries in this character string var.
 const WARP_KEY_POINTS: &str = "WarpKeyPoints";
@@ -291,7 +290,7 @@ fn revival_warrior(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         let (x, y) = match WARRIOR_POS.get() {
             Some(&p) => p,
             None => {
-                let p = (ctx.random(245, 252)? as u8, ctx.random(122, 132)? as u8);
+                let p = (ctx.random(245, 253)? as u8, ctx.random(122, 133)? as u8);
                 *WARRIOR_POS.get_or_init(|| p)
             }
         };
@@ -447,7 +446,7 @@ fn momo_heart_recovered(ctx: &mut ScriptCtx) -> ScriptResult {
 /// A 9% chance per visit to find the whiskers of the unknown object, once per account.
 fn unknown_whiskers(ctx: &mut ScriptCtx) -> ScriptResult {
     const WHISKERS: u32 = 10035610;
-    if ctx.random(1, 99)? >= 10 || !ctx.check_inventory(WHISKERS, 1)? {
+    if ctx.random(1, 100)? >= 10 || !ctx.check_inventory(WHISKERS, 1)? {
         return Ok(());
     }
     ctx.pc_mut(|pc| pc.a_mask.set_flag(Neko_01::GotUnknownWhiskers, true))?;

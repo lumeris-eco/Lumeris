@@ -157,8 +157,7 @@ fn hagen(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         ];
         match ctx.select("Exchange ancient weapons?", "", &opts).await? {
             1 => {
-                // intentional: the draw is 1..=17, so the last weapon of the table (card) never comes up
-                let r = ctx.random(1, 17)? as usize - 1;
+                let r = ctx.random(1, 18)? as usize - 1;
                 hagen_trade(ctx, &[], GROUPS[r / 3].1[r % 3])?;
             }
             2 if has_base_materials(ctx)? => {
@@ -211,8 +210,7 @@ async fn hagen_group(ctx: &mut ScriptCtx, g: usize) -> ScriptResult {
             .await?
             == 1
     {
-        // intentional: the draw is 1..=2, so the third weapon of a group never comes up
-        let r = ctx.random(1, 2)? as usize - 1;
+        let r = ctx.random(1, 3)? as usize - 1;
         return hagen_trade(ctx, extra, weapons[r]);
     }
     ctx.say_t(0, NO_MATERIALS, "Hagen")

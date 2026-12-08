@@ -936,3 +936,11 @@ flags! {
     /// Deputy dialog records.
     ace_kujierdiag { TalkedWithDeputy = 0x1, JokedWithDeputy = 0x2 }
 }
+
+flags! {
+    /// Main Story (navigator category 5) records: chapter ends and the World in Motion mission branch.
+    MainStory {
+        PathWeWalkDone = 0x1, WorldInMotionDone = 0x2, BeyondTheTruthDone = 0x4, FinalBattleDone = 0x8,
+        BranchStein = 0x10, BranchScout = 0x20, BranchEnvoy = 0x40,
+    }
+}

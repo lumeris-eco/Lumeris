@@ -237,11 +237,9 @@ pub const GARU: EventDef = event_def(11000105, "Script.M10020000.S11000105", Eve
 
 fn garu(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the roll is always 1, so the directions never show
-        match ctx.random(1, 1)? {
+        match ctx.random(1, 2)? {
             1 => ctx.say(131, "There seem to be many killer bee nests around here$R;Probably why there are killer bees everywhere outside$R;It's really hard to walk through$R;"),
-            2 => ctx.say(131, "Heading east leads to Acropolis$R;Heading west leads to the Isle of the Undying$R;"),
-            _ => Ok(()),
+            _ => ctx.say(131, "Heading east leads to Acropolis$R;Heading west leads to the Isle of the Undying$R;"),
         }
     })
 }

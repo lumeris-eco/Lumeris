@@ -83,7 +83,7 @@ fn sapane_request(ctx: &mut ScriptCtx) -> ScriptResult {
     let (req, level) = ctx.pc_mut(|pc| (pc.c_int[SAPANE_VAR], pc.level()))?;
     if req == 0 {
         ctx.say_npc_t(SAPANE_ID, 131, SAPANE_INTRO, SAPANE)?;
-        let pick = if level < 20 { ctx.random(1, 5)? } else { ctx.random(7, 7)? };
+        let pick = if level < 20 { ctx.random(1, 6)? } else { ctx.random(7, 8)? };
         ctx.pc_mut(|pc| pc.c_int[SAPANE_VAR] = pick)?;
         return ctx.say_npc_t(SAPANE_ID, 131, SAPANE_ASKS[pick as usize - 1], SAPANE);
     }
@@ -323,7 +323,7 @@ fn solo_request(ctx: &mut ScriptCtx) -> ScriptResult {
     let (req, level) = ctx.pc_mut(|pc| (pc.c_int[SOLO_VAR], pc.level()))?;
     if req == 0 {
         ctx.say_npc_t(SOLO_ID, 131, SOLO_INTRO, SOLO)?;
-        let pick = if level < 20 { ctx.random(1, 3)? } else { ctx.random(5, 5)? };
+        let pick = if level < 20 { ctx.random(1, 4)? } else { ctx.random(5, 6)? };
         ctx.pc_mut(|pc| pc.c_int[SOLO_VAR] = pick)?;
         return ctx.say_npc_t(SOLO_ID, 131, SOLO_ASKS[pick as usize - 1], SOLO);
     }
@@ -359,8 +359,8 @@ fn teddy(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                     ctx.say_npc_t(TEDDY_ID, 131, "$RThen close your eyes.$R;$PI'll count to three!$R;$POne, two, three!!$R;", TEDDY)?;
                     ctx.say_npc_t(0, 0, "......??$R;Whoa, why am I so sleepy?$R;$P......$R;", " ")?;
                     ctx.wait(990)?;
-                    let x = ctx.random(243, 249)? as u8;
-                    let y = ctx.random(80, 85)? as u8;
+                    let x = ctx.random(243, 250)? as u8;
+                    let y = ctx.random(80, 86)? as u8;
                     ctx.warp(10071000, x, y)?;
                 }
                 2 => ctx.say_npc_t(TEDDY_ID, 131, "Hm? Not going?$R;What a nosy guy!$R;", TEDDY)?,

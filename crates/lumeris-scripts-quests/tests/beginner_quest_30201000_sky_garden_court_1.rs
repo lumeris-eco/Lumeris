@@ -11,8 +11,25 @@ use support::*;
 const AMIS: u32 = 18001619;
 const PEPEN: u32 = 18001597;
 
+const COUNTER: u32 = 18001783;
+const MINNIE: u32 = 18001694;
+const SHUMID: u32 = 18001691;
+const THEATER: u32 = 18001791;
+const AIRSHIP: u32 = 20081002;
+const DREAM: u32 = 50229000;
+/// One Lv35 job armor (Warrior Armor).
+const LV35_ARMOR: u32 = 60001600;
+
 async fn start() -> Option<TestServer> {
-    support::start(&[EVENTS], &[]).await
+    support::start(&[EVENTS], &[AIRSHIP, DREAM]).await
+}
+
+fn set_step(s: &TestServer, k: ActorKey, f: TutorialStep) {
+    s.step(|w| w.pc_mut(k).unwrap().c_mask.set_flag(f, true));
+}
+
+fn map_of(s: &TestServer, k: ActorKey) -> u32 {
+    s.step(|w| w.pc(k).unwrap().map_id)
 }
 
 fn gold(s: &TestServer, k: ActorKey) -> i64 {
@@ -38,6 +55,10 @@ fn registry_holds_every_event() {
         (11001438, "Script.M30202001.S11001438"),
         (11001437, "Script.M30202001.S11001437"),
         (18000182, "Script.M30202002.S18000182"),
+        (COUNTER, "Script.M20081002.S18001783"),
+        (MINNIE, "Script.M20081002.S18001694"),
+        (SHUMID, "Script.M20081002.S18001691"),
+        (THEATER, "Script.M50229000.S18001791"),
     ] {
         assert_eq!(r.get(id).unwrap().name, name);
     }
@@ -166,5 +187,118 @@ async fn flying_mouse_finds_the_item_once() {
     has(&a.activate(&s, 11000939).await, 0x05DD);
     assert_eq!(s.step(|w| count(w, k, 10001250)), 1);
     assert!(flag(&s, k, Beginner01::FoundItemsUnderBed));
+    s.stop().await;
+}
+
+/// The tutorial chain from a fresh graduate to step twelve: Amis opens every lesson in order; the lessons run by NPCs
+/// on other maps (crates) are marked done directly, the airship and dream lessons are walked.
+#[tokio::test]
+async fn tutorial_chain_walks_every_lesson() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "skyg_chain").await;
+    let k = a.key(&s);
+    s.step(|w| w.pc_mut(k).unwrap().c_mask.set_flag(Beginner01::GotEmilBadge, true));
+
+    // the dream warp lands on a walkable cell
+    assert_eq!(s.step(|w| w.maps.get(&DREAM).and_then(|m| m.info.walkable_at(15, 22))), Some(2));
+
+    a.activate(&s, AMIS).await;
+    a.select(1).await;
+    assert_eq!(sub_step(&s, k), 1);
+    set_step(&s, k, TutorialStep::Step1Done);
+    set_step(&s, k, TutorialStep::Step2Done);
+    s.step(|w| w.pc_mut(k).unwrap().c_int["Tutorial_SubStep"] = 0);
+
+    // step three: Amis, then Shabotan's job talk (sub step #2), then the Quest Counter twice
+    a.activate(&s, AMIS).await;
+    assert_eq!(sub_step(&s, k), 1);
+    a.activate(&s, COUNTER).await;
+    assert_eq!(sub_step(&s, k), 1, "the counter waits for Shabotan's talk");
+    s.step(|w| w.pc_mut(k).unwrap().c_int["Tutorial_SubStep"] = 2);
+    a.activate(&s, COUNTER).await;
+    assert_eq!(sub_step(&s, k), 3);
+    assert!(!flag(&s, k, TutorialStep::Step3Done));
+    a.activate(&s, COUNTER).await;
+    assert!(flag(&s, k, TutorialStep::Step3Done));
+    assert_eq!(sub_step(&s, k), 0);
+
+    for f in [
+        TutorialStep::Step4Done,
+        TutorialStep::Step5Done,
+        TutorialStep::Step6Done,
+        TutorialStep::Step7Done,
+        TutorialStep::Step8Done,
+    ] {
+        a.activate(&s, AMIS).await;
+        assert_eq!(sub_step(&s, k), 1);
+        set_step(&s, k, f);
+        s.step(|w| w.pc_mut(k).unwrap().c_int["Tutorial_SubStep"] = 0);
+    }
+
+    // step nine: Minnie Du wants to see a Lv35 job armor
+    a.activate(&s, AMIS).await;
+    a.activate(&s, MINNIE).await;
+    assert!(!flag(&s, k, TutorialStep::Step9Done));
+    give(&s, k, LV35_ARMOR, 1);
+    a.activate(&s, MINNIE).await;
+    assert!(flag(&s, k, TutorialStep::Step9Done));
+    assert_eq!(s.step(|w| count(w, k, LV35_ARMOR)), 1, "the armor is only shown");
+
+    // step ten: Shumid explains, then finishes on the next talk
+    a.activate(&s, AMIS).await;
+    a.activate(&s, SHUMID).await;
+    assert_eq!(sub_step(&s, k), 2);
+    assert!(!flag(&s, k, TutorialStep::Step10Done));
+    a.activate(&s, SHUMID).await;
+    assert!(flag(&s, k, TutorialStep::Step10Done));
+
+    // step eleven: Amis sends the PC into the dream, the Paper Theater wakes it on the airship
+    a.activate(&s, AMIS).await;
+    wait_until(&s, 2000, |w| w.pc(k).unwrap().map_id == DREAM).await;
+    a.activate(&s, THEATER).await;
+    wait_until(&s, 2000, |w| w.pc(k).unwrap().map_id == AIRSHIP).await;
+    assert!(!flag(&s, k, TutorialStep::Step11Done), "Auto-Medic finishes step eleven");
+    set_step(&s, k, TutorialStep::Step11Done);
+
+    // step twelve is pointed to, nothing else is left
+    a.activate(&s, AMIS).await;
+    assert_eq!(map_of(&s, k), AIRSHIP);
+    assert_eq!(sub_step(&s, k), 1);
+    s.stop().await;
+}
+
+/// security: a step NPC advances its lesson only once the previous lesson is done, so skipped lessons stay unmarked.
+#[tokio::test]
+async fn skipped_lessons_are_not_marked_done() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "skyg_skip").await;
+    let k = a.key(&s);
+    s.step(|w| {
+        let pc = w.pc_mut(k).unwrap();
+        pc.c_mask.set_flag(Beginner01::GotEmilBadge, true);
+        pc.c_int["Tutorial_SubStep"] = 3;
+    });
+    give(&s, k, LV35_ARMOR, 1);
+
+    for _ in 0..2 {
+        a.activate(&s, COUNTER).await;
+        a.activate(&s, MINNIE).await;
+        a.activate(&s, SHUMID).await;
+    }
+    assert!(!flag(&s, k, TutorialStep::Step3Done));
+    assert!(!flag(&s, k, TutorialStep::Step9Done));
+    assert!(!flag(&s, k, TutorialStep::Step10Done));
+    assert_eq!(sub_step(&s, k), 3);
+
+    // a later step done but step eight skipped: step nine is still not marked
+    set_step(&s, k, TutorialStep::Step10Done);
+    a.activate(&s, MINNIE).await;
+    assert!(!flag(&s, k, TutorialStep::Step9Done));
     s.stop().await;
 }

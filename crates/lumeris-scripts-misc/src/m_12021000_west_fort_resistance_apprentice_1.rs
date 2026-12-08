@@ -68,6 +68,9 @@ pub const RESISTANCE_GUARD: EventDef =
 
 fn resistance_guard(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         ctx.say_t(131, "This is the Resistance Headquarters.$R;", GUARD)?;
         match ctx.select("Need something from me?", "", &["I want to see reward items", "What is WRP?", "Quit"]).await? {
             1 => {

@@ -437,8 +437,8 @@ fn farm_manager(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 /// Offers the warp to a random tile of the secret field.
 async fn guide_to_secret_place(ctx: &mut ScriptCtx) -> ScriptResult {
     if ctx.select(CLUB_TITLE, "", &["Take me to the secret place!", "Not now"]).await? == 1 {
-        let x = ctx.random(133, 135)? as u8;
-        let y = ctx.random(67, 69)? as u8;
+        let x = ctx.random(133, 136)? as u8;
+        let y = ctx.random(67, 70)? as u8;
         ctx.warp(SECRET_PLACE, x, y)?;
     }
     Ok(())

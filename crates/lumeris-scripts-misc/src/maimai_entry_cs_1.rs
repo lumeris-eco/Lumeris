@@ -163,7 +163,7 @@ fn drop_test(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         let rolls = if md.drop_items.is_empty() {
             Vec::new()
         } else {
-            ctx.with(|w, _| (0..kills).map(|_| w.rnd(1, total - 1)).collect::<Vec<_>>())?
+            ctx.with(|w, _| (0..kills).map(|_| w.rnd(1, total)).collect::<Vec<_>>())?
         };
         // drop key (treasure group or item id) and count, in first-seen order
         let mut drops: Vec<(String, i32)> = Vec::new();

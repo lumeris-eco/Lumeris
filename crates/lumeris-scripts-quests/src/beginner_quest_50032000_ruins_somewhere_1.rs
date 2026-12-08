@@ -136,14 +136,14 @@ async fn taiwan_beginner(ctx: &mut ScriptCtx) -> ScriptResult {
                 "The gift I'm giving you now$R;is a small present specially prepared$R;to help you stand against the invaders of the world ahead.$R;$PWhatever you do, don't drop it on the ground!$R;$RIf you feel you no longer need it,$R;please toss it into a nearby trash can.$R;",
                 TEETA,
             )?;
-            let x = ctx.random(199, 203)? as u8;
-            let y = ctx.random(64, 67)? as u8;
+            let x = ctx.random(199, 204)? as u8;
+            let y = ctx.random(64, 68)? as u8;
             ctx.warp(10018102, x, y)
         }
         2 => {
             finish_prologue(ctx)?;
-            let x = ctx.random(245, 249)? as u8;
-            let y = ctx.random(126, 130)? as u8;
+            let x = ctx.random(245, 250)? as u8;
+            let y = ctx.random(126, 131)? as u8;
             ctx.warp(10023100, x, y)
         }
         _ => Ok(()),

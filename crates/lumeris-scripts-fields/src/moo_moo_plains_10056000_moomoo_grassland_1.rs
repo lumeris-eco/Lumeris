@@ -282,6 +282,9 @@ pub const AIJIA: EventDef = event_def(AIJIA_ID, "Script.M30090001.S11000767", Ev
 
 fn aijia(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         if gm_level(ctx)? >= 100 {
             let opts = [
                 "Weapon Fusion",

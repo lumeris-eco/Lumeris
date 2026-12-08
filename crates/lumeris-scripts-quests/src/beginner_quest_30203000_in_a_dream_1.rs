@@ -27,8 +27,8 @@ fn dream_chimes(ctx: &mut ScriptCtx) -> ScriptResult {
 /// Opens a private Command Room instance (exit: map 10023100 at 250,132) and warps the PC to a random tile in it.
 fn warp_to_command_room(ctx: &mut ScriptCtx) -> ScriptResult {
     let map = lumeris_scripts::bases::renew_instance(ctx, "Beginner_Map", 50030000, 10023100, 250, 132)?;
-    let x = ctx.random(2, 8)? as u8;
-    let y = ctx.random(2, 3)? as u8;
+    let x = ctx.random(2, 9)? as u8;
+    let y = ctx.random(2, 4)? as u8;
     ctx.warp(map as u32, x, y)
 }
 

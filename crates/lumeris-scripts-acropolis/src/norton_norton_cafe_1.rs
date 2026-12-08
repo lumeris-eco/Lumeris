@@ -105,8 +105,7 @@ fn kumataro_request(ctx: &mut ScriptCtx) -> ScriptResult {
     let (req, level) = ctx.pc_mut(|pc| (pc.c_int[KUMATARO_VAR], pc.level()))?;
     if req == 0 {
         ctx.say_npc_t(KUMATARO_ID, 131, KUMATARO_INTRO, KUMATARO)?;
-        // intentional: below level 20 the draw is 1..=9 (never the boiled eggs); from level 20 it is always 11
-        let pick = if level < 20 { ctx.random(1, 9)? } else { ctx.random(11, 11)? };
+        let pick = if level < 20 { ctx.random(1, 10)? } else { ctx.random(11, 12)? };
         ctx.pc_mut(|pc| pc.c_int[KUMATARO_VAR] = pick)?;
         return ctx.say_npc_t(KUMATARO_ID, 131, KUMATARO_ASKS[pick as usize - 1], KUMATARO);
     }
@@ -331,8 +330,7 @@ fn monk_sentry(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             ctx.say(131, "Ladies, please leave$R;")?;
             return ctx.warp(NORTON_PROMENADE, 32, 6);
         }
-        // intentional: the draw is always 1, so only the first line shows
-        match ctx.random(1, 1)? {
+        match ctx.random(1, 2)? {
             1 => ctx.say(131, ARMY_HQ),
             2 => ctx.say(131, "The men and women of the Norton Kingdom Army$R;don't seem to get along...$R;$RI wonder why$R;"),
             _ => Ok(()),
@@ -432,8 +430,7 @@ fn female_monk_sentry(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             ctx.say(131, "Gentlemen, please leave$R;")?;
             return ctx.warp(NORTON_PROMENADE, 70, 6);
         }
-        // intentional: the draw is always 1, so only the first line shows
-        match ctx.random(1, 1)? {
+        match ctx.random(1, 2)? {
             1 => ctx.say(131, ARMY_HQ),
             2 => ctx.say(131, "The men and women of the Norton Kingdom Army$R;don't get along, do they...$R;$RIt'd be great if they could$R;"),
             _ => Ok(()),

@@ -877,17 +877,15 @@ pub const JASMINE: EventDef = event_def(11000103, "Script.M20003000.S11000103", 
 
 fn jasmine(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // the draw range holds only 1, so the second line never shows
-        match ctx.random(1, 1)? {
+        match ctx.random(1, 2)? {
             1 => ctx.say(
                 131,
                 "Below the 'Continental Cave'$R;I hear there's a hidden underground space$R;I'd like to go see it too$R;",
             ),
-            2 => ctx.say(
+            _ => ctx.say(
                 131,
                 "I'm already tired of$R;the monsters here$R;Aren't there any stronger$R;monsters?$R;",
             ),
-            _ => Ok(()),
         }
     })
 }

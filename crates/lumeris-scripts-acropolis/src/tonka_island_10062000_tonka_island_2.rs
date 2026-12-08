@@ -532,8 +532,7 @@ pub const MORGAN_BORN_TEREGIA: EventDef =
 
 fn morgan_born_teregia(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the draw is always 1, so only the first line is ever said
-        if ctx.random(1, 1)? == 1 {
+        if ctx.random(1, 2)? == 1 {
             return ctx.say(131, "Because of my husband's work, we moved$R;from Morgan to here.$R;$RIt's a country in western Morgan,$R rich in mineral resources,$R;where you can easily find$R 'Morgan Coal' for flying garden fuel!$R;");
         }
         ctx.say(131, "The best thing about coming to Tonka is$R;the weather is good and clothes dry quickly,$R;$RIn Morgan it was always cloudy, clothes had to dry indoors$R;and they would smell.$R;")
@@ -627,8 +626,7 @@ pub const PINO_LOVING_CHILD: EventDef =
 
 fn pino_loving_child(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the draw is always 1, so only the first talk is ever held
-        if ctx.random(1, 1)? == 1 {
+        if ctx.random(1, 2)? == 1 {
             ctx.say(131, "Granny~!!!$R;")?;
             ctx.say_npc(GRANNY, 131, "Hey, what is it?$R;")?;
             ctx.say(131, "Tiara wants to be a Pino too$R;")?;
@@ -659,7 +657,7 @@ pub const RECYCLE_DEVICE: EventDef =
 pub const REVIVAL_WARRIOR: EventDef =
     event_def(11001039, "Script.M10062000.S11001039", EventKind::Npc, revival_warrior_tonka);
 
-/// The warrior's save spot, drawn once per server run from x 84..=86, y 203..=205.
+/// The warrior's save spot, drawn once per server run from x 84..=87, y 203..=206.
 static WARRIOR_SPOT: OnceLock<(u8, u8)> = OnceLock::new();
 
 fn revival_warrior_tonka(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
@@ -667,7 +665,7 @@ fn revival_warrior_tonka(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         let (x, y) = match WARRIOR_SPOT.get() {
             Some(&spot) => spot,
             None => {
-                let spot = (ctx.random(84, 86)? as u8, ctx.random(203, 205)? as u8);
+                let spot = (ctx.random(84, 87)? as u8, ctx.random(203, 206)? as u8);
                 *WARRIOR_SPOT.get_or_init(|| spot)
             }
         };

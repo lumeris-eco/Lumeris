@@ -775,7 +775,7 @@ fn momo_heart_recovered(ctx: &mut ScriptCtx) -> ScriptResult {
 /// A 9% chance per visit to find the whiskers of the unknown object, once per account.
 fn unknown_whiskers(ctx: &mut ScriptCtx) -> ScriptResult {
     const WHISKERS: u32 = 10035610;
-    if ctx.random(1, 99)? >= 10 || !ctx.check_inventory(WHISKERS, 1)? {
+    if ctx.random(1, 100)? >= 10 || !ctx.check_inventory(WHISKERS, 1)? {
         return Ok(());
     }
     ctx.pc_mut(|pc| pc.a_mask.set_flag(Neko_01::GotUnknownWhiskers, true))?;

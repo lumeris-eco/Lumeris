@@ -132,9 +132,9 @@ fn momoko_crying(ctx: &mut ScriptCtx) -> ScriptResult {
     ctx.say_npc_t(0, 65535, "Where is that crying coming from...?$R;", " ")
 }
 
-/// Momoko quest: a 9 in 99 chance to find the Whiskers of Unknown Object, once per account.
+/// Momoko quest: a 9 in 100 chance to find the Whiskers of Unknown Object, once per account.
 fn whiskers_flash(ctx: &mut ScriptCtx) -> ScriptResult {
-    let roll = ctx.random(1, 99)?;
+    let roll = ctx.random(1, 100)?;
     if roll >= 10 || !ctx.check_inventory(WHISKERS, 1)? {
         return Ok(());
     }
@@ -247,7 +247,7 @@ static NORTH_SPOT: OnceLock<(u8, u8)> = OnceLock::new();
 
 fn north_resurrection_warrior(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        let spot = warrior_spot(ctx, &NORTH_SPOT, (128, 131), (7, 7))?;
+        let spot = warrior_spot(ctx, &NORTH_SPOT, (128, 132), (7, 8))?;
         resurrection_warrior(ctx, 10023400, spot).await
     })
 }
@@ -622,7 +622,7 @@ static SOUTH_SPOT: OnceLock<(u8, u8)> = OnceLock::new();
 
 fn south_resurrection_warrior(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        let spot = warrior_spot(ctx, &SOUTH_SPOT, (123, 128), (245, 252))?;
+        let spot = warrior_spot(ctx, &SOUTH_SPOT, (123, 129), (245, 253))?;
         resurrection_warrior(ctx, 10023300, spot).await
     })
 }

@@ -157,7 +157,7 @@ fn momo_heart_recovered(ctx: &mut ScriptCtx) -> ScriptResult {
 /// A 9% chance per visit to find the whiskers of the unknown object, once per account.
 fn unknown_whiskers(ctx: &mut ScriptCtx) -> ScriptResult {
     const WHISKERS: u32 = 10035610;
-    if ctx.random(1, 99)? >= 10 || !ctx.check_inventory(WHISKERS, 1)? {
+    if ctx.random(1, 100)? >= 10 || !ctx.check_inventory(WHISKERS, 1)? {
         return Ok(());
     }
     ctx.pc_mut(|pc| pc.a_mask.set_flag(Neko_01::GotUnknownWhiskers, true))?;
@@ -256,8 +256,7 @@ pub const CITIZEN_66: EventDef = event_def(11003366, "Script.M80061062.S11003366
 
 fn citizen_66(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the roll is always 1, so the second greeting never shows
-        match ctx.random(1, 1)? {
+        match ctx.random(1, 2)? {
             1 => {
                 ctx.say_npc_t(11003366, 131, "Huh.. huh huh!?$R;You don't look like a Norton resident$R;Why are you here?$R;", CITIZEN)?;
                 ctx.say_npc_t(11003366, 131, "But... well...$R;Since you've made it all the way here$R;go take a look at the civilian street$R;$R;Though it's a bit cold$R;", CITIZEN)
@@ -359,8 +358,7 @@ fn secret_passage_exit(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 const VERDIGARDE: &str = "Echo of Verdigarde";
 const LEAVE_AT_ONCE: &str = "(For your safety, please leave at once)$R;";
 
-/// The parting gifts of the queen, by roll (1-based): item and count. intentional: the roll is 1..=18, so the last
-/// entry is never drawn.
+/// The parting gifts of the queen, by roll 1..=19 (1-based): item and count.
 const QUEEN_GIFTS: [(u32, u16); 19] = [
     (10014300, 1),
     (10025300, 1),
@@ -415,7 +413,7 @@ fn norton_queen(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 ctx.say_npc_t(0, 0, "(This divine punishment)$R;(when you get down to it, was self-inflicted)$R;(I committed so many sins, after all)$R;(Compared to that, this punishment is)$R;(unbelievably lenient)$R;", VERDIGARDE)
             }
             3 => {
-                let a = ctx.random(1, 18)?;
+                let a = ctx.random(1, 19)?;
                 if let Some(&(item, n)) = usize::try_from(a - 1).ok().and_then(|i| QUEEN_GIFTS.get(i)) {
                     // gift: one per trip to the World Tree; the warp below sends the PC back to the surface
                     ctx.give_item(item, n, 0, 0)?;

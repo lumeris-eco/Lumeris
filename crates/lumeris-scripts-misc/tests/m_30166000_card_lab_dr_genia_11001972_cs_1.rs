@@ -158,7 +158,7 @@ async fn card_trade_takes_card() {
     assert_eq!(items.len(), 1);
 }
 
-/// Michel takes the medal and pays 1500..973999 gold.
+/// Michel takes the medal and pays 1500..=974000 gold.
 #[tokio::test]
 async fn medal_sold_for_gold() {
     if no_pg() {
@@ -168,8 +168,11 @@ async fn medal_sold_for_gold() {
     let mut a = enter(&s, "michel").await;
     let k = a.key(&s);
     give(&s, k, MEDAL, 1);
+    // the top of the draw is reachable: 974000 itself is a valid payment
+    s.step(|w| w.rng_test.script = [974000].into());
     a.activate(&s, MICHEL).await;
     has(&a.select(1).await, 0x05DD);
     assert_eq!(s.step(|w| count(w, k, MEDAL)), 0);
-    assert!((1500..=973999).contains(&gold(&s, k)));
+    assert_eq!(gold(&s, k), 974000);
+    assert!(s.step(|w| w.rng_test.args().contains(&(1500, 974000))));
 }

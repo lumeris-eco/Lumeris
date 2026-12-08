@@ -487,7 +487,7 @@ async fn stamp_draw(ctx: &mut ScriptCtx) -> ScriptResult {
             "Dealer",
         );
     }
-    if ctx.random(0, 98)? < 20 {
+    if ctx.random(0, 99)? < 20 {
         // gift: the draw is paid for with the 5000 ecoin taken above
         return ctx.give_random_treasure("100ky");
     }
@@ -516,7 +516,7 @@ fn lottery(ctx: &mut ScriptCtx) -> ScriptResult {
     if !pay_gold(ctx, 100_000)? {
         return ctx.say(131, "Not enough gold!$R;");
     }
-    if ctx.random(0, 98)? < 20 {
+    if ctx.random(0, 99)? < 20 {
         // gift: the draw is paid for with the 100000 gold taken by pay_gold above
         return ctx.give_random_treasure("kuji14");
     }
@@ -549,7 +549,7 @@ async fn dice(ctx: &mut ScriptCtx) -> ScriptResult {
             if !pay_gold(ctx, 100_000)? {
                 return ctx.say(131, "Not enough gold!$R;");
             }
-            match ctx.random(1, 5)? {
+            match ctx.random(1, 6)? {
                 1 => {
                     roll(ctx, 4523, CONGRATULATIONS)?;
                     // gift: the prize is paid for with the 100000 gold taken by pay_gold above
@@ -562,19 +562,22 @@ async fn dice(ctx: &mut ScriptCtx) -> ScriptResult {
             if !pay_gold(ctx, 500_000)? {
                 return ctx.say(131, "Not enough gold!$R;");
             }
-            if ctx.random(1, 2)? == 1 {
-                if ctx.random(0, 98)? < 20 {
-                    ctx.show_effect(4524)?;
-                    ctx.wait(660)?;
-                    // gift: the draw is paid for with the 500000 gold taken by pay_gold above
-                    ctx.give_random_treasure("RPG")?;
-                    return ctx.say_npc_t(0, 131, CONGRATULATIONS, "");
+            match ctx.random(1, 3)? {
+                1 => {
+                    if ctx.random(0, 99)? < 20 {
+                        ctx.show_effect(4524)?;
+                        ctx.wait(660)?;
+                        // gift: the draw is paid for with the 500000 gold taken by pay_gold above
+                        ctx.give_random_treasure("RPG")?;
+                        return ctx.say_npc_t(0, 131, CONGRATULATIONS, "");
+                    }
+                    roll(ctx, 4523, TOO_BAD)?;
                 }
-                roll(ctx, 4523, TOO_BAD)?;
-            } else if ctx.random(0, 98)? < 50 {
-                roll(ctx, 4525, TOO_BAD)?;
-            } else {
-                roll(ctx, 4526, TOO_BAD)?;
+                // faces 3/4 on a 2, faces 5/6 on a 3, each half the time
+                pair => {
+                    let face = if ctx.random(0, 99)? < 50 { 2 * pair - 1 } else { 2 * pair };
+                    roll(ctx, 4522 + face as u32, TOO_BAD)?;
+                }
             }
         }
         _ => {}

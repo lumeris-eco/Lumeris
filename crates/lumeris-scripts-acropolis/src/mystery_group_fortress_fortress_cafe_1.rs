@@ -56,8 +56,7 @@ fn cafe_owner(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 ctx.handle_quest(6).await
             }
             4 => {
-                // intentional: the draw is always 1, so only the first rumour is told
-                if ctx.random(1, 1)? == 1 {
+                if ctx.random(1, 2)? == 1 {
                     return ctx.say(131, "South of this island is the City of Darkness.$R;$RIt seems to have once been a beautiful city$R;but it suddenly fell to ruin......$R;$PThey say some kind of ritual failed$R;and so it became like this...$R;Just rumors though, so who knows if it's true$R;$RThey say the ghost of a dead woman still appears there$R;$RSo don't go in carelessly$R;");
                 }
                 ctx.say(131, "Heard that in the poison thicket east of the city$R;there's a secret cave entrance$R;$RThey say that cave$R;leads to the jungle sanctuary$R;Want to go check it out yourself?$R;")
@@ -309,7 +308,7 @@ fn member_659(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 const WARRIOR_TITLE: &str = "Resurrection Warrior";
 const WARRIOR_MAP: u32 = 10054000;
-/// Where the save point lands: drawn once per server run, x 186 and y in 135..=138.
+/// Where the save point lands: drawn once per server run, x in 186..=187 and y in 135..=139.
 static WARRIOR_POS: OnceLock<(u8, u8)> = OnceLock::new();
 /// The Warp Key E destinations: ';'-separated "map:x:y" entries in this character string var.
 const WARP_KEY_POINTS: &str = "WarpKeyPoints";
@@ -323,7 +322,7 @@ fn revival_warrior(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         let (x, y) = match WARRIOR_POS.get() {
             Some(&p) => p,
             None => {
-                let p = (ctx.random(186, 186)? as u8, ctx.random(135, 138)? as u8);
+                let p = (ctx.random(186, 187)? as u8, ctx.random(135, 139)? as u8);
                 *WARRIOR_POS.get_or_init(|| p)
             }
         };
@@ -451,7 +450,7 @@ fn trash_can(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             ctx.say_npc_t(0, 65535, "...?!$R;", " ")?;
             return ctx.say_npc_t(0, 65535, "Where is that crying coming from...?$R;", " ");
         }
-        if quest2 && ctx.random(1, 99)? < 10 && ctx.check_inventory(WHISKERS, 1)? {
+        if quest2 && ctx.random(1, 100)? < 10 && ctx.check_inventory(WHISKERS, 1)? {
             ctx.say_npc_t(0, 65535, "...?$R;", " ")?;
             ctx.say_npc_t(0, 65535, "What was that flash...?$R;", " ")?;
             ctx.play_sound(2040, false, 100, 50)?;
@@ -553,8 +552,7 @@ fn officer_bru(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
         let head = ctx.pc_mut(|pc| pc.inventory.equipment(EquipSlot::Head).map(|i| i.id))?;
         if head.is_some_and(|id| GANG_MASKS.contains(&id)) {
-            // intentional: the draw is always 1, so only the first line is said
-            if ctx.random(1, 1)? == 1 {
+            if ctx.random(1, 2)? == 1 {
                 return ctx.say(131, "Are you here to see the leader?$R;$RThe leader isn't here right now$R;He went out on patrol with the other officers$R;");
             }
             return ctx.say(131, "Comrade!$R;You came at the right time, come on in and rest!$R;");

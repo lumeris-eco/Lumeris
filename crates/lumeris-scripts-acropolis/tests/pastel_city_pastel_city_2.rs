@@ -197,7 +197,7 @@ async fn old_man_gives_the_calf_once() {
     s.stop().await;
 }
 
-/// After the sweet grass the old man only talks: the birth never comes, so the calf is never offered.
+/// After the sweet grass the old man rolls 1..=5: up to 4 he only talks, a 5 brings the birth and offers the calf.
 #[tokio::test]
 async fn old_man_waits_after_the_sweet_grass() {
     if no_pg() {
@@ -207,10 +207,14 @@ async fn old_man_waits_after_the_sweet_grass() {
     let mut a = enter(&s, "grasswait").await;
     let k = a.key(&s);
     set(&s, k, PSTFlags::SweetGrassGiven);
-    for _ in 0..8 {
-        has(&a.activate(&s, OLD_MAN).await, 0x05DD);
-    }
+    s.step(|w| w.rng_test.script = [4].into());
+    has(&a.activate(&s, OLD_MAN).await, 0x05DD);
     assert!(!flag(&s, k, PSTFlags::CowOffered));
     assert!(flag(&s, k, PSTFlags::SweetGrassGiven));
+    s.step(|w| w.rng_test.script = [5].into());
+    has(&a.activate(&s, OLD_MAN).await, 0x05DD);
+    assert!(s.step(|w| w.rng_test.args().contains(&(1, 5))));
+    assert!(flag(&s, k, PSTFlags::CowOffered));
+    assert!(!flag(&s, k, PSTFlags::SweetGrassGiven));
     s.stop().await;
 }

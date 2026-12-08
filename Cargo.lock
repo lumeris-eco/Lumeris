@@ -929,6 +929,7 @@ dependencies = [
  "lumeris-lib",
  "lumeris-map-core",
  "lumeris-scripts",
+ "lumeris-scripts-quests",
  "sqlx",
  "tokio",
 ]
@@ -942,6 +943,7 @@ dependencies = [
  "lumeris-lib",
  "lumeris-map-core",
  "lumeris-scripts",
+ "lumeris-scripts-quests",
  "sqlx",
  "tokio",
 ]
@@ -955,6 +957,7 @@ dependencies = [
  "lumeris-lib",
  "lumeris-map-core",
  "lumeris-scripts",
+ "lumeris-scripts-quests",
  "sqlx",
  "tokio",
 ]

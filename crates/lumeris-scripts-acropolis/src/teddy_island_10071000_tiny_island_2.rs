@@ -202,6 +202,9 @@ pub const LAKESIDE_WEIWEI: EventDef = event_def(
 
 fn lakeside_weiwei(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         let talked = ctx.pc_mut(|pc| pc.c_mask.test_flag(Tinyis_Land_01::TalkedToLakesideWeiwei))?;
         if !talked {
             return lakeside_first_talk(ctx);

@@ -390,6 +390,9 @@ pub const WF_DEFENSE_CHIEF: EventDef = event_def(
 
 fn wf_defense_chief(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         ctx.say_t(131, "What was that, that explosion just now......$R;$RHmm? It's dangerous here!$R;Get out of here right now......$R;$RWhat's that? You're looking for the young master?$R;$PThe young master is deeper inside,$R;but something seems off......$R;$RI'd like to go check on him,$R;but right now I can't leave this post.$R;$R......I'm sorry, but$R;could you go check on the young master?$R;", "WF Defense Chief")?;
         if ctx
             .select("What to do?", "", &["Decline", "Accept the request"])
@@ -617,6 +620,9 @@ pub const CAMP_INTEL_AGENT: EventDef = event_def(
 
 fn camp_spy(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         ctx.say_npc_t(
             CAMP_DAY,
             135,

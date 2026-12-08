@@ -457,6 +457,9 @@ pub const ADA: EventDef = event_def(11001628, "Script.M12021000.S11001628", Even
 
 fn ada(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         ctx.say_t(332, "......What do you want with me?$R;Even though I'm currently busy with training?$R;$RIf you have something to say, please be brief.$R;", "Ada")
     })
 }

@@ -23,7 +23,14 @@ pub mod katy_quest_series_fresh_green_2;
 pub mod katy_quest_series_sumireko_1;
 pub mod katy_quest_series_sumireko_2;
 pub mod katy_quest_series_sumireko_3;
+pub mod main_story;
+pub mod main_story_beyond_the_truth;
+pub mod main_story_land_of_war_songs;
+pub mod main_story_path_we_walk;
 pub mod main_story_quests_50061000_elevator_room_1;
+pub mod main_story_shared_feelings;
+pub mod main_story_twilight_of_ruin;
+pub mod main_story_world_in_motion;
 pub mod seasonal_events_courage_contest_1;
 pub mod seasonal_events_courage_contest_2;
 pub mod seasonal_events_halloween_1;
@@ -57,7 +64,14 @@ pub static SETS: &[&[EventDef]] = &[
     katy_quest_series_sumireko_1::EVENTS,
     katy_quest_series_sumireko_2::EVENTS,
     katy_quest_series_sumireko_3::EVENTS,
+    main_story::EVENTS,
+    main_story_beyond_the_truth::EVENTS,
+    main_story_land_of_war_songs::EVENTS,
+    main_story_path_we_walk::EVENTS,
     main_story_quests_50061000_elevator_room_1::EVENTS,
+    main_story_shared_feelings::EVENTS,
+    main_story_twilight_of_ruin::EVENTS,
+    main_story_world_in_motion::EVENTS,
     seasonal_events_courage_contest_1::EVENTS,
     seasonal_events_courage_contest_2::EVENTS,
     seasonal_events_halloween_1::EVENTS,

@@ -396,8 +396,7 @@ pub const EDUCATION_MANAGER: EventDef =
 
 fn education_manager(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the draw is always 1, so the training lecture never shows
-        if ctx.random(1, 1)? == 1 {
+        if ctx.random(1, 2)? == 1 {
             ctx.say(131, "It's training time now,$R;please don't disturb us.$R;")
         } else {
             ctx.say(131, "If enemy soldiers possess you,$R;you must concentrate hard,$R;$Potherwise you won't even know they're there$R;Even if possessed, don't give up,$R;$Rkeep resisting to the end,$R;and the enemy won't be able to control you$R;Got it?$R;$PNow on to the next training,$R;the next is...$R;")

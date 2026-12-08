@@ -311,7 +311,7 @@ async fn ex_card_exchange(ctx: &mut ScriptCtx, card: u32, draws: u32) -> ScriptR
 }
 
 const MINI_SKIRT: u32 = 50012300;
-/// The dyed Mini Skirts, in menu order; the random dye draws only the first ten.
+/// The dyed Mini Skirts, in menu order.
 const DYED_SKIRTS: [u32; 11] = [
     50012350, 50012351, 50012352, 50012353, 50012354, 50012355, 50012356, 50012357, 50012358,
     50012359, 50012361,
@@ -355,7 +355,7 @@ fn dye_shop_auntie(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     })
 }
 
-/// Takes 500 gold, then swaps the skirt for one of the first ten dyed skirts.
+/// Takes 500 gold, then swaps the skirt for one of the eleven dyed skirts.
 async fn random_dye(ctx: &mut ScriptCtx) -> ScriptResult {
     if ctx.pc_mut(|pc| pc.gold())? < RANDOM_DYE_COST {
         return ctx.say(131, "Not enough gold~$R;");
@@ -366,7 +366,7 @@ async fn random_dye(ctx: &mut ScriptCtx) -> ScriptResult {
     }
     ctx.pc_mut(|pc| pc.set_gold(pc.gold() - RANDOM_DYE_COST))?;
     ctx.say(131, "Looking forward to seeing what color it'll be!$R;")?;
-    let a = ctx.random(1, 10)?;
+    let a = ctx.random(1, 11)?;
     if !ctx.exchange(&[(MINI_SKIRT, 1)], &[(DYED_SKIRTS[a as usize - 1], 1)])? {
         // security: a swap that does not fit gives the gold back.
         return ctx.pc_mut(|pc| pc.set_gold(pc.gold() + RANDOM_DYE_COST));
@@ -613,8 +613,8 @@ fn give_medicine(ctx: &mut ScriptCtx, way_back: &str) -> ScriptResult {
             "As I just said, please be very careful$R;It's sensitive to shock, so try not to$R;use construction keys, please!$R;$PConsidering unexpected things may happen$R;{way_back}Let's change the return point to Pasut City$R;$RAlright then... please!$R;"
         ),
     )?;
-    let x = ctx.random(7, 16)? as u8;
-    let y = ctx.random(120, 125)? as u8;
+    let x = ctx.random(7, 17)? as u8;
+    let y = ctx.random(120, 126)? as u8;
     ctx.set_home_point(PASUT, x, y)?;
     ctx.say(131, "Save point changed to 'Pasut'!$R;")
 }

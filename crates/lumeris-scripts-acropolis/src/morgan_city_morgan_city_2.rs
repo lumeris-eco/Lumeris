@@ -53,7 +53,7 @@ const MORGO_MAP: u32 = 10060000;
 pub const REVIVAL_WARRIOR: EventDef =
     event_def(11000845, "Script.M10060000.S11000845", EventKind::Npc, revival_warrior_morgo);
 
-/// The warrior's save spot, drawn once per server run from x 161..=164, y 145..=148.
+/// The warrior's save spot, drawn once per server run from x 161..=165, y 145..=149.
 static WARRIOR_SPOT: OnceLock<(u8, u8)> = OnceLock::new();
 
 fn revival_warrior_morgo(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
@@ -61,7 +61,7 @@ fn revival_warrior_morgo(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         let (x, y) = match WARRIOR_SPOT.get() {
             Some(&spot) => spot,
             None => {
-                let spot = (ctx.random(161, 164)? as u8, ctx.random(145, 148)? as u8);
+                let spot = (ctx.random(161, 165)? as u8, ctx.random(145, 149)? as u8);
                 *WARRIOR_SPOT.get_or_init(|| spot)
             }
         };

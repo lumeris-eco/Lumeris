@@ -34,6 +34,9 @@ pub const DR_STEIN: EventDef = event_def(11001609, "Script.M12021000.S11001609",
 
 fn dr_stein(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         const STEIN: &str = "Doctor Stein";
         ctx.say_t(112, "......muttering......$R;", STEIN)?;
         if ctx.select("Th, that......", "", &["Ignore", "Try talking", "  "]).await? != 2 {
@@ -113,6 +116,9 @@ pub const INSTRUCTOR_GUNBAR: EventDef =
 
 fn instructor_gunbar(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         ctx.say_t(131, "When you've broken something$R;important to a friend.$R;$RWhen you've broken the prized$R;bonsai of the old man next door.$R;$R......And, when your wife is roaring with anger.$R;$PThe special technique you can use in such situations is$R;seiza (formal sitting).$R;$PSeiza can also be used$R;on the battlefield.$R;$RIt makes enemies hesitate, gaining a momentary opening.$R;It seems heartless, but for survival$R;it's a very effective technique.$R;", GUNBAL)?;
         ctx.say_t(131, "In order to help you Pelulus$R;grow even a little through this training,$R;we will now begin seiza training!$R;$PThis time, as an exception, let me$R;show you the true essence of seiza!$R;$PWatch carefully, very carefully!$R;", GUNBAL)?;
         ctx.show_effect_on(GUNBAR, 5211)?;

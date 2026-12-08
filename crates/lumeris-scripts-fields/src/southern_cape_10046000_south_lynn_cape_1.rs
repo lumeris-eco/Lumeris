@@ -40,8 +40,7 @@ fn dye_shop_auntie(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         ctx.say(131, "Looking forward to seeing what color comes out.$R;")?;
         ctx.play_sound(2215, false, 100, 50)?;
         ctx.wait(2000)?;
-        // intentional: the draw is 1..=6, so the seventh hat is never drawn
-        let n = ctx.random(1, 6)?;
+        let n = ctx.random(1, 7)?;
         ctx.give_item(DYED_HATS[n as usize - 1], 1, 0, 0)?;
         ctx.say(131, "It's so easy and fun to make!$R;")
     })
@@ -256,8 +255,8 @@ pub const HUMURA_576: EventDef = event_def(11000576, "Script.M10063000.S11000576
 
 fn humura(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        let x = ctx.random(121, 134)? as u8;
-        let y = ctx.random(49, 58)? as u8;
+        let x = ctx.random(121, 135)? as u8;
+        let y = ctx.random(49, 59)? as u8;
         if ctx.pc_mut(|pc| pc.c_mask.test_flag(NBDLFlags::SearchingForMedicine))? {
             if ctx.count_item(FLAME_MEDICINE)? >= 1 {
                 ctx.say_npc(HUMURA, 131, "Ah! Isn't that the 'Flame Special Medicine'!!$R;$RReally! I don't know what to say.$R;$PThank you so much.$R;I'll never forget your kindness.$R;$RThis time I'll grant you power as a token of gratitude.$R;")?;

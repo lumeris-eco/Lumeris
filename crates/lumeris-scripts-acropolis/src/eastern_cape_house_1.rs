@@ -447,7 +447,7 @@ fn mr_liji(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                         return Ok(());
                     }
                     set_dfhj(ctx, DFHJFlags::GaveVegetables, false)?;
-                    match ctx.random(1, 3)? {
+                    match ctx.random(1, 4)? {
                         1 => ctx.say(131, "Lika is the name of my$R;'Cargo Crawler' that I raise$R;$RI've raised it since it was little!$R;")?,
                         2 => {
                             ctx.say(131, "Thanks for giving the 'Greens' to Lika$R;Really, thank you$R;$RThis is my snack for today$R;Take it... go ahead$R;")?;

@@ -71,8 +71,8 @@ fn bright_moon(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 const CLOWN_HAT: u32 = 50021100;
 const DYE_PRICE: i64 = 10000;
-/// The dyed hats, drawn 1..=6.
-const DYED_HATS: [u32; 6] = [50021101, 50021103, 50021104, 50021105, 50021107, 50021109];
+/// The dyed hats, drawn 1..=7.
+const DYED_HATS: [u32; 7] = [50021101, 50021103, 50021104, 50021105, 50021107, 50021109, 50021110];
 
 /// Dye Shop Auntie (11000402), Istoh Cape (map 10018100): dyes a Clown Hat a random color for 10000 gold.
 pub const DYE_SHOP_AUNTIE: EventDef = event_def(
@@ -105,7 +105,7 @@ fn dye_shop_auntie(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         ctx.say(131, "I wonder what color it will turn out$R;")?;
         ctx.play_sound(2215, false, 100, 50)?;
         ctx.wait(2000)?;
-        let pick = ctx.random(1, 6)?;
+        let pick = ctx.random(1, 7)?;
         ctx.give_item(DYED_HATS[(pick - 1) as usize], 1, 0, 0)?;
         ctx.say(131, "It's simple to do, so it's really fun$R;")
     })
@@ -315,7 +315,7 @@ pub const TRASH_CAN: EventDef = event_def(
 
 const WARRIOR_TITLE: &str = "Resurrection Warrior";
 const WARRIOR_MAP: u32 = 10018100;
-/// Where the save point lands: drawn once per server run in 227..=229 x 88..=91.
+/// Where the save point lands: drawn once per server run in 227..=230 x 88..=92.
 static WARRIOR_POS: OnceLock<(u8, u8)> = OnceLock::new();
 /// The Warp Key E destinations: ';'-separated "map:x:y" entries in this character string var.
 const WARP_KEY_POINTS: &str = "WarpKeyPoints";
@@ -334,7 +334,7 @@ fn revival_warrior(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         let (x, y) = match WARRIOR_POS.get() {
             Some(&p) => p,
             None => {
-                let p = (ctx.random(227, 229)? as u8, ctx.random(88, 91)? as u8);
+                let p = (ctx.random(227, 230)? as u8, ctx.random(88, 92)? as u8);
                 *WARRIOR_POS.get_or_init(|| p)
             }
         };

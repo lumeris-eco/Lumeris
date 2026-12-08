@@ -53,8 +53,8 @@ fn trash_can(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             ctx.say_npc_t(0, 65535, "...?!$R;", " ")?;
             return ctx.say_npc_t(0, 65535, "Where is that crying coming from...?$R;", " ");
         }
-        // the whiskers turn up with a 9 in 99 chance and only when they fit in the bag
-        if momo_open && ctx.random(1, 99)? < 10 && ctx.check_inventory(WHISKERS, 1)? {
+        // the whiskers turn up with a 9 in 100 chance and only when they fit in the bag
+        if momo_open && ctx.random(1, 100)? < 10 && ctx.check_inventory(WHISKERS, 1)? {
             ctx.say_npc_t(0, 65535, "...?$R;", " ")?;
             ctx.say_npc_t(0, 65535, "What was that flash...?$R;", " ")?;
             ctx.play_sound(2040, false, 100, 50)?;

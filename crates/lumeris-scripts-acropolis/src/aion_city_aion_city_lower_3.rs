@@ -144,6 +144,9 @@ pub const LARGE_FACTORY_OWNER: EventDef =
 
 fn large_factory_owner(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         let (fame, talked, name) =
             ctx.pc_mut(|pc| (pc.fame(), pc.c_mask.test_flag(AYEFlags::TalkedToShopOwner), pc.name.clone()))?;
         if fame < 100 && !talked {

@@ -195,10 +195,10 @@ async fn lost_earrings_are_not_handed_out_again() {
     a.select(2).await;
     assert!(flag(&s, k, BSHCFlags::FoundRightEarring) && flag(&s, k, BSHCFlags::FoundLeftEarring));
     assert!(flag(&s, k, BSHCFlags::EarringSearchStarted));
-    // talk again (a fresh search would hide the pair at spot 1 or 2), then search every spot that can be chosen
+    // talk again (a fresh search would hide the pair at spot 1, 2 or 3), then search every spot that can be chosen
     a.activate(&s, PRINCESS).await;
     a.select(2).await;
-    for spot in [RIGHT_SPOT_1, RIGHT_SPOT_1 + 1, LEFT_SPOT_1, LEFT_SPOT_1 + 1] {
+    for spot in [RIGHT_SPOT_1, RIGHT_SPOT_1 + 1, RIGHT_SPOT_1 + 2, LEFT_SPOT_1, LEFT_SPOT_1 + 1, LEFT_SPOT_1 + 2] {
         a.activate(&s, spot).await;
     }
     assert_eq!(s.step(|w| (count(w, k, RIGHT_EARRING), count(w, k, LEFT_EARRING))), (0, 0));
@@ -239,5 +239,47 @@ async fn princess_takes_both_earrings_and_ends_the_search() {
     a.select(1).await;
     assert_eq!(s.step(|w| (count(w, k, RIGHT_EARRING), count(w, k, LEFT_EARRING))), (0, 0));
     assert!(!flag(&s, k, BSHCFlags::EarringSearchStarted) && !flag(&s, k, BSHCFlags::FoundRightEarring));
+    s.stop().await;
+}
+
+/// A fresh search hides each earring at spot 1, 2 or 3; spot 3 is drawn too.
+#[tokio::test]
+async fn princess_can_hide_an_earring_at_spot_three() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "ivan").await;
+    let k = a.key(&s);
+    let spots = [
+        BSHCFlags::RightEarringSpot1,
+        BSHCFlags::RightEarringSpot2,
+        BSHCFlags::RightEarringSpot3,
+        BSHCFlags::LeftEarringSpot1,
+        BSHCFlags::LeftEarringSpot2,
+        BSHCFlags::LeftEarringSpot3,
+    ];
+    let mut third = false;
+    // each talk misses spot 3 on both sides with chance 4/9, so 60 talks all missing it is about 1e-21
+    for _ in 0..60 {
+        s.step(|w| {
+            let m = &mut w.pc_mut(k).unwrap().c_mask;
+            m.set_flag(BSHCFlags::EarringSearchStarted, false);
+            for f in spots {
+                m.set_flag(f, false);
+            }
+        });
+        a.activate(&s, PRINCESS).await;
+        wait_until(&s, 4000, |w| {
+            let m = &w.pc(k).unwrap().c_mask;
+            spots.iter().filter(|f| m.test_flag(**f)).count() == 2
+        })
+        .await;
+        if flag(&s, k, BSHCFlags::RightEarringSpot3) || flag(&s, k, BSHCFlags::LeftEarringSpot3) {
+            third = true;
+            break;
+        }
+    }
+    assert!(third);
     s.stop().await;
 }

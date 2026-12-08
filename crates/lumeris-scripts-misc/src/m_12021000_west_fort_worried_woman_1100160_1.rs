@@ -187,6 +187,9 @@ fn refugee_woman(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 /// Offers the way down to Battleship Island Underground and warps to `(x, y)` there.
 async fn underground_gate(ctx: &mut ScriptCtx, x: u8, y: u8) -> ScriptResult {
+    if lumeris_scripts_quests::main_story::hook(ctx).await? {
+        return Ok(());
+    }
     ctx.say_t(
         131,
         "Beyond this point$R;leads to \"Battleship Island Underground\".$R;$R......You seem to have$R;the leader's permission to pass.$R;",

@@ -13,14 +13,12 @@ pub const KANO: EventDef = event_def(11000092, "Script.M10015000.S11000092", Eve
 
 fn kano(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // the draw range holds only 1, so the second line never shows
-        match ctx.random(1, 1)? {
+        match ctx.random(1, 2)? {
             1 => ctx.say(131, "If you keep going east from here$R;you'll reach Faist, the food there is delicious$R;"),
-            2 => ctx.say(
+            _ => ctx.say(
                 131,
                 "Not long ago this road$R;was still called the safest road in the world$R;$PBut recently, with more monsters around$R;it's no longer safe, and no one calls it that anymore$R;",
             ),
-            _ => Ok(()),
         }
     })
 }

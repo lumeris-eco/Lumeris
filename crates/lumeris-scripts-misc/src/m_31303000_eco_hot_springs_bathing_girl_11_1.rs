@@ -392,6 +392,9 @@ fn holds_any(ctx: &mut ScriptCtx, items: &[u32]) -> Result<bool, lumeris_map_cor
 
 fn emil_dragon(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         use ECOchen::*;
         let quest = ctx.pc_mut(|pc| pc.quest.as_ref().map(|q| (q.id, q.status)))?;
         if quest == Some((SERIOUS_DRAGON_QUEST, QUEST_STATUS_COMPLETED)) {

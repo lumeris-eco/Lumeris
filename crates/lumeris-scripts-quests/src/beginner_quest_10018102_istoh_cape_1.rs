@@ -255,9 +255,9 @@ async fn emir_first_talk(ctx: &mut ScriptCtx) -> ScriptResult {
                     }
                     ctx.say_npc_t(EMIR_ID, 131, "Got it, one last thing.$R;$PWhen you arrive at Acropolis,$R;be sure to visit the 'Tavern' or 'Tavern Branch'.$R;$PThe 'Tavern' is in the eastern part of$R;the 'Lower Town' of 'Acropolis'!$R;$RThe 'Tavern Branches' are in the central area$R;of the East, South, West, and North plains around 'Acropolis'!$R;$PI gave you a guidebook,$R;check your item window for it.$R;$P'Acropolis' is a very large city!$R;If you get lost, use the 'Guide Robot'.$R;$RThe 'Guide Robot' is a slightly strange robot,$R;and they're easy to find all over 'Acropolis'.$R;", EMIR)?;
                     ctx.say_npc_t(EMIR_ID, 131, "Now let me send you to 'Acropolis'!$R;", EMIR)?;
-                    // the upper bounds are exclusive draws: x in 245..250, y in 126..131
-                    let x = ctx.random(245, 249)? as u8;
-                    let y = ctx.random(126, 130)? as u8;
+                    // inclusive draws: x in 245..=250, y in 126..=131
+                    let x = ctx.random(245, 250)? as u8;
+                    let y = ctx.random(126, 131)? as u8;
                     ctx.warp(10023100, x, y)?;
                 }
                 _ => {}

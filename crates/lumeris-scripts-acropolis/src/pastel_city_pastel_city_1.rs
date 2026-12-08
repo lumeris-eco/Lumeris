@@ -230,6 +230,9 @@ pub const PIER: EventDef = event_def(11000793, "Script.M10057000.S11000793", Eve
 
 fn pier(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         let (fame, level) = ctx.pc_mut(|pc| (pc.fame(), pc.level()))?;
         if fame < 20 || level < 31 {
             return ctx.say(131, "Hey! Nice weather, isn't it?$R;");

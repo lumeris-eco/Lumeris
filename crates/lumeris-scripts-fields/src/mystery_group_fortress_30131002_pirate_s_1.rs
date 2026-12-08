@@ -21,8 +21,7 @@ pub const SLEEPING_PIRATE: EventDef = event_def(
 
 fn sleeping_pirate(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the draw is always 1, so only the first line is ever said
-        if ctx.random(1, 1)? == 1 {
+        if ctx.random(1, 2)? == 1 {
             return ctx.say(
                 255,
                 "Boss, sew up this torn spot for me.$R;Okay... okay...$R;",
@@ -446,17 +445,15 @@ pub const OLGA: EventDef = EventDef {
 
 fn olga(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the draw is always 1, so only the first line is ever said
-        match ctx.random(1, 1)? {
+        match ctx.random(1, 2)? {
             1 => ctx.say(
                 131,
                 "If you look north from here, you'll see Norsen Island.$R;Norsen Island is very cold, so be sure to keep warm.$R;",
             ),
-            2 => ctx.say(
+            _ => ctx.say(
                 131,
                 "You ask me if I'm cold?$R;I just rely on being energetic.$R;As long as I have energy, even snow isn't a problem.$R;",
             ),
-            _ => Ok(()),
         }
     })
 }

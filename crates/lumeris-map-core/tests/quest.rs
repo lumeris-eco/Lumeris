@@ -41,6 +41,10 @@ const GATHER_TWICE: u32 = 102;
 const COURIER_TWICE: u32 = 103;
 const COURIER_ZERO: u32 = 104;
 const STACKABLE: u32 = 10000002;
+const JOB_GROUP: u32 = 9;
+const Q_NOVICE: u32 = 105;
+const Q_FIGHTER: u32 = 106;
+const Q_SPELL: u32 = 107;
 
 fn data() {
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -122,6 +126,18 @@ fn data() {
             ..QuestInfo::default()
         };
         gd.quests.0.insert(COURIER_ZERO, z, Dup::FirstWins);
+        for (id, job_type) in [(Q_NOVICE, 0), (Q_FIGHTER, 1), (Q_SPELL, 2)] {
+            let q = QuestInfo {
+                id,
+                group_id: JOB_GROUP,
+                name: "J".into(),
+                quest_type: QUEST_TYPE_HUNT,
+                max_level: 255,
+                job_type,
+                ..QuestInfo::default()
+            };
+            gd.quests.0.insert(id, q, Dup::FirstWins);
+        }
         let mut cat = VShopCategory {
             id: 0,
             name: "A".into(),
@@ -170,6 +186,10 @@ fn s_quest(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move { ctx.handle_quest(1).await })
 }
 
+fn s_job_list(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move { ctx.handle_quest(JOB_GROUP).await })
+}
+
 fn s_long(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move { ctx.select("Q", "", &["A"]).await.map(drop) })
 }
@@ -200,6 +220,7 @@ const E_TAKE: u32 = 20102;
 const E_EXCHANGE: u32 = 20103;
 const E_TAKE_BIG: u32 = 20104;
 const E_EXCHANGE_DUP: u32 = 20105;
+const E_JOB_LIST: u32 = 20106;
 
 fn s_take_big(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
@@ -208,7 +229,8 @@ fn s_take_big(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     })
 }
 
-static EVENTS: [EventDef; 10] = [
+static EVENTS: [EventDef; 11] = [
+    event_def(E_JOB_LIST, "Script.JobList", EventKind::Npc, s_job_list),
     event_def(E_EXCHANGE_DUP, "Script.ExchangeDup", EventKind::Npc, s_exchange_dup),
     event_def(E_TAKE_BIG, "Script.TakeBig", EventKind::Npc, s_take_big),
     event_def(E_INTERNAL, "Script.Internal", EventKind::Npc, s_log),
@@ -548,6 +570,29 @@ fn quest_accept_complete_fail_cancel() {
     tw.w.pc_mut(pc).unwrap().set_quest_remaining(0);
     tw.step(|w| script::event_activate(w, sid, E_QUEST));
     assert!(!tw.sent(sid).iter().any(|p| op(p) == 0x1964));
+}
+
+/// Job type NOVICE in the quest data means no job limit; a quest limited to another job type stays hidden.
+#[test]
+fn quest_list_job_type_filter() {
+    let mut tw = tw();
+    let (sid, pc) = add_pc(&mut tw, 0, 0);
+    let p = tw.w.pc_mut(pc).unwrap();
+    p.set_quest_remaining(5);
+    p.quest_next_reset_time = chrono::Local::now().naive_local() + TimeDelta::hours(5);
+    p.job = lumeris_db::global::PcJob::SWORDMAN;
+    tw.step(|w| script::event_activate(w, sid, E_JOB_LIST));
+    let row = |id| P::QuestRow {
+        id,
+        kind: QUEST_TYPE_HUNT,
+        name: "J",
+        time_limit: 0,
+        min_level: 0,
+    };
+    assert_eq!(
+        tw.sent(sid).last().unwrap(),
+        &P::quest_list(&[row(Q_NOVICE), row(Q_FIGHTER)])
+    );
 }
 
 /// Selection 1: the courier delivery trades the object in, gives other items back, completes and

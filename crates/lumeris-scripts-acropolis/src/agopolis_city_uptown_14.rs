@@ -289,13 +289,20 @@ fn title_king(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     })
 }
 
-/// Tonka Express Staff (11001335), Uptown (map 10023000): no dialog.
+/// Tonka Express Staff (11001335), Uptown (map 10023000): the Main Story ride to Tonka Island, otherwise no dialog.
 pub const TONKA_EXPRESS_STAFF: EventDef = event_def(
     11001335,
     "Script.M10023000.S11001335",
     EventKind::Npc,
-    nothing,
+    tonka_express_staff,
 );
+
+fn tonka_express_staff(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        lumeris_scripts_quests::main_story::hook(ctx).await?;
+        Ok(())
+    })
+}
 
 // ---- Uptown: Trash Cans (12000005-12000076) -----------------------------------------------------------------------
 
@@ -485,7 +492,7 @@ fn trash_can(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             ctx.say_npc_t(0, 65535, "...?!$R;", " ")?;
             return ctx.say_npc_t(0, 65535, "Where is that crying coming from...?$R;", " ");
         }
-        if quest2 && ctx.random(1, 99)? < 10 && ctx.check_inventory(WHISKERS, 1)? {
+        if quest2 && ctx.random(1, 100)? < 10 && ctx.check_inventory(WHISKERS, 1)? {
             ctx.say_npc_t(0, 65535, "...?$R;", " ")?;
             ctx.say_npc_t(0, 65535, "What was that flash...?$R;", " ")?;
             ctx.play_sound(2040, false, 100, 50)?;

@@ -584,10 +584,10 @@ async fn exam(ctx: &mut ScriptCtx) -> ScriptResult {
     if !quiz_started {
         ctx.pc_mut(|pc| pc.c_mask.set_flag(Job2X_10::QuizStarted, true))?;
         ctx.say(131, "Then the test begins.$R;$PFrom now on I'll give you 10 questions.$R;Just bring me the items that are the answers.$R;$RYou must get them all correct to pass.$R;")?;
-        // intentional: the draw is 1 or 2, so the third question set is never picked
-        let quiz_set = match ctx.random(1, 2)? {
+        let quiz_set = match ctx.random(1, 3)? {
             1 => Job2X_10::QuizSet1,
-            _ => Job2X_10::QuizSet2,
+            2 => Job2X_10::QuizSet2,
+            _ => Job2X_10::QuizSet3,
         };
         ctx.pc_mut(|pc| {
             pc.c_mask.set_flag(quiz_set, true);

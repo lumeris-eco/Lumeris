@@ -486,7 +486,7 @@ fn arus_material_request(ctx: &mut ScriptCtx) -> ScriptResult {
     if asked == 0 {
         let low = ctx.pc_mut(|pc| pc.level() < 20)?;
         ctx.say_t(131, SHORT_ON_MATERIALS, ARUS)?;
-        let pick = if low { ctx.random(1, 5)? } else { ctx.random(7, 7)? };
+        let pick = if low { ctx.random(1, 6)? } else { ctx.random(7, 8)? };
         ctx.pc_mut(|pc| pc.c_int[ARUS_REQUEST] = pick)?;
         if let Some((_, missing, _)) = arus_request(pick) {
             ctx.say_t(131, missing, ARUS)?;

@@ -31,7 +31,7 @@ fn registry_holds_every_pilot_event() {
         assert!(r.get(ev.id).is_some_and(|d| d.name == ev.name), "{}", ev.id);
     }
     assert!(r.contains(0xF100_0000), "built-ins still added");
-    assert_eq!(PORTALS.len(), 1035);
+    assert_eq!(PORTALS.len(), 1266);
 }
 
 // ---- dialog + shop + quest counter --------------------------------------------------------------------------------

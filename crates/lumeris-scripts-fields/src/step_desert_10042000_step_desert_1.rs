@@ -292,7 +292,7 @@ fn momo_heart_recovered(ctx: &mut ScriptCtx) -> ScriptResult {
 /// A 9% chance per visit to find the whiskers of the unknown object, once per account.
 fn unknown_whiskers(ctx: &mut ScriptCtx) -> ScriptResult {
     const WHISKERS: u32 = 10035610;
-    if ctx.random(1, 99)? >= 10 || !ctx.check_inventory(WHISKERS, 1)? {
+    if ctx.random(1, 100)? >= 10 || !ctx.check_inventory(WHISKERS, 1)? {
         return Ok(());
     }
     ctx.pc_mut(|pc| pc.a_mask.set_flag(Neko_01::GotUnknownWhiskers, true))?;
@@ -327,8 +327,7 @@ pub const TANIA_RESEARCHER: EventDef =
 
 fn tania_researcher(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the roll is always 1, so the Titania lines are never shown
-        if ctx.random(1, 1)? == 1 {
+        if ctx.random(1, 2)? == 1 {
             return ctx.say(131, "Long, long ago, there was a legend...$R;$RIn a place very, very far away$R;there was a tower created by the gods,$R;a tower leading to the heavens...$R;$PAnd this Tower of Light$R;is what Emir built modeled after that tower...$R;$PIn the end, as you can see,$R;it doesn't reach the heavens...$R;");
         }
         ctx.say(131, "Above is the sky...$R;Near the world of Titania...$R;$RThe monsters around here$R;originally lived in the world of Titania...$R;$PWhy did they come to this world?$R;")?;
@@ -397,8 +396,7 @@ fn fallen_princess(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 ctx.take_item(LEFT_EARRING, 1)?;
                 clear_earring_search(ctx)?;
                 ctx.say(131, "Ah! Found them!$R;Thank you for your hard work!$R;$PHere! Mama!$R;$RBoo hoo…$R;That dress matches that earring best$R;$POh right! As a token of thanks$R;let me give you our treasure$R;$RAccept this honor!$R;")?;
-                // intentional: the roll is 1..=2, so shop 145 never opens
-                return match ctx.random(1, 2)? {
+                return match ctx.random(1, 3)? {
                     1 => ctx.open_shop_buy(143).await,
                     2 => ctx.open_shop_buy(144).await,
                     _ => ctx.open_shop_buy(145).await,
@@ -428,13 +426,12 @@ fn fallen_princess(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         }
         ctx.pc_mut(|pc| pc.c_mask.set_flag(BSHCFlags::EarringSearchStarted, true))?;
         ctx.say(131, "Papa and Mama are both here!$R;Today… is… really nice weather$R;$PWhat? Mama lost her earrings?!!$R;$RHelp find them…$R;")?;
-        // intentional: each roll is 1..=2, so spot 3 is never chosen
-        let right = match ctx.random(1, 2)? {
+        let right = match ctx.random(1, 3)? {
             1 => BSHCFlags::RightEarringSpot1,
             2 => BSHCFlags::RightEarringSpot2,
             _ => BSHCFlags::RightEarringSpot3,
         };
-        let left = match ctx.random(1, 2)? {
+        let left = match ctx.random(1, 3)? {
             1 => BSHCFlags::LeftEarringSpot1,
             2 => BSHCFlags::LeftEarringSpot2,
             _ => BSHCFlags::LeftEarringSpot3,
@@ -563,8 +560,7 @@ fn gulielmo(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             ctx.say(131, "The 'Crest Paper' is burning$R;")?;
             return ctx.warp(10019100, 93, 104);
         }
-        // intentional: the roll is always 1, so the second line of each pair is never said
-        let first = ctx.random(1, 1)? == 1;
+        let first = ctx.random(1, 2)? == 1;
         match (crossed, first) {
             (false, true) => ctx.say(131, "The 'Dark Flower' blooming on the island$R;Because it grows on tainted ground$R;it faintly emits a weak dark glow$R;$ROne day, when the white flowers bloom$R;the path to the island will be unsealed?$R;"),
             (false, false) => ctx.say(131, "Do you see that ruined place?$R;Whose grave could that be?$R;$RNo one knows anything about that island$R;"),

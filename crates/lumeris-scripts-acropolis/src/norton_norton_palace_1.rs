@@ -725,7 +725,7 @@ pub const REVIVAL_WARRIOR: EventDef = event_def(
     revival_warrior_promenade,
 );
 
-/// The warrior's save spot, drawn once per server run from x 44..=45, y 120..=121.
+/// The warrior's save spot, drawn once per server run from x 44..=46, y 120..=122.
 static WARRIOR_SPOT: OnceLock<(u8, u8)> = OnceLock::new();
 
 fn revival_warrior_promenade(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
@@ -733,7 +733,7 @@ fn revival_warrior_promenade(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult>
         let (x, y) = match WARRIOR_SPOT.get() {
             Some(&spot) => spot,
             None => {
-                let spot = (ctx.random(44, 45)? as u8, ctx.random(120, 121)? as u8);
+                let spot = (ctx.random(44, 46)? as u8, ctx.random(120, 122)? as u8);
                 *WARRIOR_SPOT.get_or_init(|| spot)
             }
         };

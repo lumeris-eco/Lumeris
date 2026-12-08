@@ -382,8 +382,10 @@ fn cooking_loving_shira(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             && ctx.count_item(BUTTER)? >= 30
             && ctx.count_item(SALT)? >= 30;
         if !ready {
-            // the draw is in 1..2 with 2 excluded, so this line is the only one ever said
-            return ctx.say(131, "Sigh......$R;There's a strange fish that likes me,$R;$Rit brings me dried fish every day,$R;I'm sick of it now and have nowhere to keep them.$R;Honestly, it's quite embarrassing.$R;");
+            if ctx.random(1, 2)? == 1 {
+                return ctx.say(131, "Sigh......$R;There's a strange fish that likes me,$R;$Rit brings me dried fish every day,$R;I'm sick of it now and have nowhere to keep them.$R;Honestly, it's quite embarrassing.$R;");
+            }
+            return ctx.say(131, "Big trouble!$R;$R20 'Pepper',$R;10 'Black Caviar',$R;30 'Butter',$R;30 'Salt'$R;are all gone$R;$Roh dear, what to do?$R;");
         }
         ctx.say(131, "You came at the right time. Could you$R;$Rgive me your$R;20 'Pepper',$R;10 'Black Caviar',$R;30 'Butter',$R;30 'Salt'?$R;")?;
         if ctx.select("What now?", "", &["Don't give", "Give them"]).await? != 2 {

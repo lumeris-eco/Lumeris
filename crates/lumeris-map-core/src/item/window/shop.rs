@@ -235,8 +235,8 @@ pub fn craft(w: &mut World, pc: ActorKey, chosen: &[(u32, u16)], no_money: bool)
             }
         }
         let have = needs.iter().all(|&(id, c)| bag_total(w, pc, id) >= c);
-        // security: the recipe gold is checked and charged for all n copies, not once.
-        let cost = i64::from(info.gold) * i64::from(n);
+        // the recipe gold is charged once per order, whatever the number of copies
+        let cost = i64::from(info.gold);
         if n == 0 || !have || !(no_money || gold(w, pc) >= cost) {
             continue;
         }
@@ -263,10 +263,9 @@ pub fn craft(w: &mut World, pc: ActorKey, chosen: &[(u32, u16)], no_money: bool)
         }
         let sum = info.products.iter().map(|p| p.rate).fold(0u32, u32::saturating_add);
         let mut result: Vec<(u32, u32, u32)> = Vec::new();
-        for _ in 0..n {
-            // intentional: the draw 0..=sum is inclusive, so `ran == sum` (and every draw of an empty table)
-            // matches no product
-            let ran = u32::try_from(w.rnd(0, i32::try_from(sum).unwrap_or(i32::MAX))).unwrap_or(0);
+        // the draw covers 0..sum, so every draw lands on exactly one product; a table with no rates makes nothing
+        for _ in 0..if sum == 0 { 0 } else { n } {
+            let ran = u32::try_from(w.rnd(0, i32::try_from(sum - 1).unwrap_or(i32::MAX))).unwrap_or(0);
             let mut base = 0u32;
             for p in &info.products {
                 if (base..base.saturating_add(p.rate)).contains(&ran) {

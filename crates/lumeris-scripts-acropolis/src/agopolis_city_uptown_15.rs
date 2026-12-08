@@ -73,8 +73,10 @@ fn village_elder(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             }
             return Ok(());
         }
-        // intentional: the idle line is drawn from 1..2, which is always 1
-        ctx.say(131, "These flowers...$R;what are they called?$R;")
+        if ctx.random(1, 2)? == 1 {
+            return ctx.say(131, "These flowers...$R;what are they called?$R;");
+        }
+        ctx.say(131, "Such beautiful flowers$R;")
     })
 }
 

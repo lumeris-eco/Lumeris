@@ -74,8 +74,8 @@ fn data() {
         g.econ.synthese.recipes.insert(9, high, Dup::FirstWins);
         let mut paid = SyntheseInfo { id: 10, gold: 100, ..Default::default() };
         paid.materials[0] = ItemElement { item_id: CHEAP, count: 1, rate: 0 };
-        // inclusive `rnd(0, sum)`: `ran == sum` makes nothing, so a large rate keeps the seeded draws on POWER
-        paid.products[0] = ItemElement { item_id: POWER, count: 1, rate: 10000 };
+        // a single product with rate 1: every draw lands on it
+        paid.products[0] = ItemElement { item_id: POWER, count: 1, rate: 1 };
         g.econ.synthese.recipes.insert(10, paid, Dup::FirstWins);
         let mm = MasterEnhanceMaterial { item_id: CHEAP, ability: MasterEnhanceType::Str, min: 1, max: 1 };
         g.econ.master_enhance.items.insert(CHEAP, mm, Dup::FirstWins);
@@ -494,18 +494,30 @@ fn synthese_huge_need_does_not_wrap() {
 }
 
 #[test]
-fn synthese_gold_scales_with_count() {
+fn synthese_gold_is_charged_once_per_order() {
     let mut t = T::new();
     let k = t.k;
-    t.pc().set_gold(250);
+    t.pc().set_gold(99);
     t.give(CHEAP, 3);
     shop::craft(&mut t.w, k, &[(10, 3)], false);
-    assert_eq!(t.pc().gold(), 250);
-    t.pc().set_gold(300);
+    assert_eq!(t.pc().gold(), 99);
+    t.pc().set_gold(100);
     shop::craft(&mut t.w, k, &[(10, 3)], false);
     assert_eq!(t.pc().gold(), 0);
     let power = t.pc().inventory.get_container(ContainerType::Body).iter().filter(|i| i.id == POWER);
     assert_eq!(power.map(|i| u32::from(i.stack)).sum::<u32>(), 3);
+}
+
+#[test]
+fn synthese_single_product_always_made() {
+    let mut t = T::new();
+    let k = t.k;
+    t.give(CHEAP, 200);
+    for _ in 0..200 {
+        shop::craft(&mut t.w, k, &[(10, 1)], true);
+    }
+    let power = t.pc().inventory.get_container(ContainerType::Body).iter().filter(|i| i.id == POWER);
+    assert_eq!(power.map(|i| u32::from(i.stack)).sum::<u32>(), 200);
 }
 
 #[test]

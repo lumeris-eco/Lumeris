@@ -1,5 +1,5 @@
-//! Beginner quest, Sky Garden (maps 30201000 to 30202002): Teacher Amis and her lessons, Pepen, Martha and the
-//! Flying Garden courtyard and room.
+//! Beginner quest, Sky Garden (maps 30201000 to 30202002, Amis' Airship 20081002 and the dream 50229000): Teacher
+//! Amis and her lessons, the tutorial step NPCs on her airship, Pepen, Martha and the Flying Garden courtyard and room.
 
 use futures::future::BoxFuture;
 use lumeris_db::actor::MaskFlags;
@@ -74,8 +74,8 @@ fn teacher_amis(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 /// Warps to a random tile of the Acropolis landing area.
 fn warp_acropolis(ctx: &mut ScriptCtx) -> ScriptResult {
-    let x = ctx.random(245, 249)? as u8;
-    let y = ctx.random(126, 130)? as u8;
+    let x = ctx.random(245, 250)? as u8;
+    let y = ctx.random(126, 131)? as u8;
     ctx.warp(ACROPOLIS, x, y)
 }
 
@@ -202,13 +202,13 @@ const STEPS: [(TutorialStep, &[&str]); 12] = [
         "This next task is a bit$R;more dangerous...$R;$RSalamander and Fish are at$R;the Southwest Akronia Coast.$R;",
     ]),
     (TutorialStep::Step9Done, &[
-        "Looking good is important$R;too!$R;$RMinnie Du is at the Tailor$R;Shop in Uptown.$R;",
+        "Looking good is important$R;too!$R;$RMinnie Du is right here$R;on my airship.$R;$PShow her a Lv35 job armor$R;once you have one!$R;",
     ]),
     (TutorialStep::Step10Done, &[
-        "Let me introduce you to$R;someone who can make you$R;stronger!$R;$RShumid is in South Uptown.$R;",
+        "Let me introduce you to$R;someone who can make you$R;stronger!$R;$RShumid, the Weapon Enhancement$R;Teacher, is here on my airship.$R;",
     ]),
     (TutorialStep::Step11Done, &[
-        "Almost there!$R;$RThere's a Paper Theater and$R;Auto-Medic at the Card Lab.$R;$PThey have something special$R;for you!$R;",
+        "Almost there!$R;$RClose your eyes for a moment...$R;A Paper Theater is waiting$R;for you in a dream.$R;$PAfterwards, visit Auto-Medic$R;at the Card Lab!$R;",
     ]),
     (TutorialStep::Step12Done, &[
         "This is it - the final step!$R;$RYou've come so far, adventurer.$R;$PI'm so proud of you!$R;",
@@ -235,9 +235,156 @@ async fn tutorial_chain(ctx: &mut ScriptCtx) -> ScriptResult {
         }
         // security: an in-progress sub step is never lowered, so a step NPC's once-only gifts cannot be repeated
         ctx.pc_mut(|pc| if pc.c_int[SUB_STEP] < 1 { pc.c_int[SUB_STEP] = 1 })?;
+        if i == 10 {
+            // step eleven starts in the Paper Theater's dream
+            return ctx.warp(DREAM, DREAM_X, DREAM_Y);
+        }
         return ctx.navigate(0, 0);
     }
     Ok(())
+}
+
+/// True while `prev` is done and `this` is not: the only time a step NPC advances `this`.
+fn lesson_open(ctx: &mut ScriptCtx, prev: TutorialStep, this: TutorialStep) -> Result<bool, ScriptError> {
+    ctx.pc_mut(|pc| pc.c_mask.test_flag(prev) && !pc.c_mask.test_flag(this))
+}
+
+fn sub_step(ctx: &mut ScriptCtx) -> Result<i32, ScriptError> {
+    ctx.pc_mut(|pc| pc.c_int[SUB_STEP])
+}
+
+/// Marks `step` done and clears the sub step.
+fn finish_step(ctx: &mut ScriptCtx, step: TutorialStep) -> ScriptResult {
+    ctx.pc_mut(|pc| {
+        pc.c_mask.set_flag(step, true);
+        pc.c_int[SUB_STEP] = 0;
+    })
+}
+
+// ---- Beginner Quest Counter (18001783) --------------------------------------------------------------------------
+
+const COUNTER: &str = "Quest Counter";
+
+/// Beginner Quest Counter (18001783), Amis' Airship (map 20081002): tutorial step three after Shabotan's job talk;
+/// explains the quest counter on the first talk and finishes the step on the next.
+pub const QUEST_COUNTER: EventDef = event_def(18001783, "Script.M20081002.S18001783", EventKind::Npc, quest_counter);
+
+fn quest_counter(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        // security: the step advances only while step two is done and step three is not, so a lesson cannot be
+        // skipped or repeated
+        if !lesson_open(ctx, TutorialStep::Step2Done, TutorialStep::Step3Done)? {
+            return ctx.say_t(131, "Welcome to the Quest Counter!$R;$RAdventurers come here to take on$R;requests from people in need.$R;", COUNTER);
+        }
+        let sub = sub_step(ctx)?;
+        if sub < 2 {
+            ctx.say_t(131, "Hello!$R;$RHave you heard about jobs$R;from Shabotan yet?$R;$PCome back after talking to him!$R;", COUNTER)?;
+            return ctx.navigate(0, 0);
+        }
+        if sub == 2 {
+            ctx.say_t(131, "Shabotan sent you?$R;$RThis is the Quest Counter!$R;$PHere you can take quests that$R;people in town have asked for.$R;", COUNTER)?;
+            ctx.say_t(131, "Each quest uses Quest Points.$R;They refill over time,$R;so come by often!$R;$PFinish the quest, then report$R;back here for your reward.$R;", COUNTER)?;
+            ctx.pc_mut(|pc| pc.c_int[SUB_STEP] = 3)?;
+            return ctx.say_t(131, "Talk to me once more$R;when you're ready!$R;", COUNTER);
+        }
+        ctx.say_t(131, "You've got the hang of it!$R;$PNow you know how jobs and$R;quests work.$R;$PGo report to Teacher Amis!$R;", COUNTER)?;
+        finish_step(ctx, TutorialStep::Step3Done)?;
+        ctx.navigate(0, 0)
+    })
+}
+
+// ---- Minnie Du (18001694) ---------------------------------------------------------------------------------------
+
+const MINNIE: &str = "Minnie Du";
+
+/// The Lv35 job armors of the armor shops opened by the Lv35 armor quest.
+const LV35_JOB_ARMOR: [u32; 29] = [
+    60001600, 60002300, 60001400, 60002400, 60001500, 60001300, 60000050, 50005500, 50003850, 50006900, 50012600,
+    50004100, 50006800, 50007500, 50004600, 50004301, 50007601, 50007700, 50004700, 50005300, 50005200, 50007000,
+    50003900, 50007100, 50004000, 50004400, 50007200, 50007300, 50004500,
+];
+
+/// Minnie Du (18001694), Amis' Airship (map 20081002): tutorial step nine; finishes it when the PC shows a Lv35 job
+/// armor.
+pub const MINNIE_DU: EventDef = event_def(18001694, "Script.M20081002.S18001694", EventKind::Npc, minnie_du);
+
+fn minnie_du(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        if has(ctx, TutorialStep::Step9Done)? {
+            return ctx.say_t(131, "That outfit really suits you!$R;", MINNIE);
+        }
+        // security: the step advances only after step eight, so a lesson cannot be skipped
+        if !lesson_open(ctx, TutorialStep::Step8Done, TutorialStep::Step9Done)? {
+            return ctx.say_t(131, "Hehe, I love pretty clothes!$R;", MINNIE);
+        }
+        let mut shown = false;
+        for id in LV35_JOB_ARMOR {
+            shown |= ctx.count_item(id)? > 0;
+        }
+        if !shown {
+            ctx.say_t(131, "Hello! I'm Minnie Du.$R;$PEach job has its own clothes,$R;made just for it!$R;", MINNIE)?;
+            ctx.say_t(131, "The armor shops in Uptown sell$R;Lv35 job armor once you help$R;the shopkeepers out.$R;$PGet one and show it to me!$R;", MINNIE)?;
+            return ctx.navigate(0, 0);
+        }
+        ctx.say_t(131, "Oh! That's a Lv35 job armor!$R;$RIt looks wonderful!$R;$PJob clothes are stylish and$R;useful at the same time.$R;", MINNIE)?;
+        ctx.say_t(131, "Go tell Teacher Amis$R;all about it!$R;", MINNIE)?;
+        finish_step(ctx, TutorialStep::Step9Done)?;
+        ctx.navigate(0, 0)
+    })
+}
+
+// ---- Weapon Enhancement Teacher Shumid (18001691) ---------------------------------------------------------------
+
+const SHUMID: &str = "Shumid";
+
+/// Weapon Enhancement Teacher Shumid (18001691), Amis' Airship (map 20081002): tutorial step ten; explains weapon
+/// enhancement on the first talk and finishes the step on the next.
+pub const SHUMID_EVENT: EventDef = event_def(18001691, "Script.M20081002.S18001691", EventKind::Npc, shumid);
+
+fn shumid(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        if has(ctx, TutorialStep::Step10Done)? {
+            return ctx.say_t(131, "Keep your weapon strong$R;and it will never let you down!$R;", SHUMID);
+        }
+        // security: the step advances only after step nine, so a lesson cannot be skipped
+        if !lesson_open(ctx, TutorialStep::Step9Done, TutorialStep::Step10Done)? {
+            return ctx.say_t(131, "A good weapon needs$R;good care.$R;", SHUMID);
+        }
+        if sub_step(ctx)? < 2 {
+            ctx.say_t(131, "I'm Shumid, the Weapon$R;Enhancement Teacher.$R;$PWeapons and armor can be made$R;stronger with Enhancement Crystals.$R;", SHUMID)?;
+            ctx.say_t(131, "The ECO Ticket Collector in Uptown$R;trades tickets for crystals.$R;$PEnhancement can fail,$R;so think it over first!$R;", SHUMID)?;
+            ctx.pc_mut(|pc| pc.c_int[SUB_STEP] = 2)?;
+            return ctx.say_t(131, "Talk to me once more$R;when you've got it!$R;", SHUMID);
+        }
+        ctx.say_t(131, "Good! Now you know how to$R;make your gear stronger.$R;$PGo report to Teacher Amis!$R;", SHUMID)?;
+        finish_step(ctx, TutorialStep::Step10Done)?;
+        ctx.navigate(0, 0)
+    })
+}
+
+// ---- Paper Theater (18001791), the dream ------------------------------------------------------------------------
+
+const DREAM: u32 = 50229000;
+const DREAM_X: u8 = 15;
+const DREAM_Y: u8 = 22;
+const THEATER: &str = "? ? ?";
+
+/// Paper Theater (18001791), ...In a Dream...? (map 50229000): the story of tutorial step eleven, then wakes the PC
+/// on Amis' Airship.
+pub const PAPER_THEATER: EventDef = event_def(18001791, "Script.M50229000.S18001791", EventKind::Npc, paper_theater);
+
+fn paper_theater(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        if lesson_open(ctx, TutorialStep::Step10Done, TutorialStep::Step11Done)? {
+            ctx.say_t(131, "Once upon a time, a young$R;adventurer set out from a$R;floating garden...$R;", THEATER)?;
+            ctx.say_t(131, "Along the way, they met$R;friends, found treasures,$R;and grew strong.$R;$PBut strength alone was not$R;what they were looking for.$R;", THEATER)?;
+            ctx.say_t(131, "What do you wish for,$R;adventurer?$R;$PKeep that wish in your heart,$R;and it will guide you.$R;$P...The story ends here.$R;", THEATER)?;
+        } else {
+            ctx.say_t(131, "...$R;", THEATER)?;
+        }
+        ctx.say_npc_t(0, 0, "You wake up...$R;", " ")?;
+        ctx.warp(20081002, 13, 20)
+    })
 }
 
 // ---- Pepen (18001597) -------------------------------------------------------------------------------------------
@@ -400,8 +547,8 @@ fn martha_courtyard(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 ctx.say_npc_t(MARTHA_ID, 131, "Then let's go now!$R;$PHowever......$R;$RFrom that place earlier to the city,$R;it takes some time!$R;$PSo I'll use the Airship Garden$R;to take you there!$R;$PUsing the Airship Garden isn't really allowed.$R;$RBut helping a beginner should be fine!$R;$PNow let's depart!$R;", MARTHA)?;
                 ctx.play_sound(2438, false, 100, 50)?;
                 ctx.wait(1980)?;
-                let x = ctx.random(171, 173)? as u8;
-                let y = ctx.random(100, 102)? as u8;
+                let x = ctx.random(171, 174)? as u8;
+                let y = ctx.random(100, 103)? as u8;
                 ctx.warp(10025001, x, y)
             }
             2 => {
@@ -521,6 +668,10 @@ fn flying_mouse_3(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 pub static EVENTS: &[EventDef] = &[
     TEACHER_AMIS,
     PEPEN_EVENT,
+    QUEST_COUNTER,
+    MINNIE_DU,
+    SHUMID_EVENT,
+    PAPER_THEATER,
     HELM,
     MARTHA_COURTYARD,
     MARTHA_HOTLINE,

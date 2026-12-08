@@ -11,6 +11,14 @@ fn nothing(_ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async { Ok(()) })
 }
 
+/// A Main Story NPC: the scene for the PC's progress, else the click only ends the dialog.
+fn main_story_or_nothing(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        lumeris_scripts_quests::main_story::hook(ctx).await?;
+        Ok(())
+    })
+}
+
 // ---- Card Lab: Dr. Genya (11001972) --------------------------------------------------------------------------------
 
 const GENYA: &str = "Dr. Genya";
@@ -500,18 +508,18 @@ pub const AL_SHAR_SOLDIER_3: EventDef = event_def(
     nothing,
 );
 
-/// Al-Shar Soldier (11002420), El Ciel (Upper Level) (map 11023000): silent.
+/// Al-Shar Soldier (11002420), El Ciel (Upper Level) (map 11023000): the Main Story scene, else silent.
 pub const AL_SHAR_SOLDIER_4: EventDef = event_def(
     11002420,
     "Script.M11023000.S11002420",
     EventKind::Npc,
-    nothing,
+    main_story_or_nothing,
 );
 
 const MEDAL: u32 = 10083800;
 const MICHEL: &str = "Michel";
 
-/// Collector Michel (11002282), El Ciel (Upper Level) (map 11023000): buys a medal for 1500..973999 gold.
+/// Collector Michel (11002282), El Ciel (Upper Level) (map 11023000): buys a medal for 1500..=974000 gold.
 pub const COLLECTOR_MICHEL: EventDef = event_def(
     11002282,
     "Script.M11023000.S11002282",
@@ -531,7 +539,7 @@ fn collector_michel(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             .await?
         {
             1 => {
-                let a = ctx.random(1500, 973999)?;
+                let a = ctx.random(1500, 974000)?;
                 ctx.say_t(131, "Ahh! The medal!!$R;", MICHEL)?;
                 // security: the medal is taken before the gold, so a medal dropped while the menu is open ends the
                 // script with no gold paid.
@@ -589,20 +597,20 @@ pub const NAIR: EventDef = event_def(
     nothing,
 );
 
-/// Niana (11002424), El Ciel (Upper Level) (map 11023000): silent.
+/// Niana (11002424), El Ciel (Upper Level) (map 11023000): the Main Story scene, else silent.
 pub const NIANA: EventDef = event_def(
     11002424,
     "Script.M11023000.S11002424",
     EventKind::Npc,
-    nothing,
+    main_story_or_nothing,
 );
 
-/// Old Man (11002387), El Ciel (Upper Level) (map 11023000): silent.
+/// Old Man (11002387), El Ciel (Upper Level) (map 11023000): the Main Story scene, else silent.
 pub const OLD_MAN: EventDef = event_def(
     11002387,
     "Script.M11023000.S11002387",
     EventKind::Npc,
-    nothing,
+    main_story_or_nothing,
 );
 
 pub static EVENTS: &[EventDef] = &[

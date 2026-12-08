@@ -51,7 +51,7 @@ async fn first_contact_sets_both() {
     p.activate(&s, WARRIOR).await;
     let (map, x, y, warp) = state(&s, k);
     assert_eq!(map, CAPE);
-    assert!((98..=100).contains(&x) && (22..=25).contains(&y), "{x},{y}");
+    assert!((98..=101).contains(&x) && (22..=26).contains(&y), "{x},{y}");
     assert_eq!(warp, format!("{CAPE}:{x}:{y}"));
     s.stop().await;
 }
@@ -82,7 +82,7 @@ async fn menu_choices() {
     p.select(1).await;
     let (map, x, y, warp2) = state(&s, k);
     assert_eq!(map, CAPE);
-    assert!((98..=100).contains(&x) && (22..=25).contains(&y), "{x},{y}");
+    assert!((98..=101).contains(&x) && (22..=26).contains(&y), "{x},{y}");
     assert_eq!(warp2, warp);
     s.stop().await;
 }

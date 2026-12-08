@@ -137,7 +137,9 @@ async fn alchemist_starts_the_exam() {
     has(&a.select(3).await, 0x05DD);
     assert!(flag(&s, k, Job2X_10::QuizStarted));
     assert!(flag(&s, k, Job2X_10::Question1));
-    assert!(flag(&s, k, Job2X_10::QuizSet1) != flag(&s, k, Job2X_10::QuizSet2));
+    let sets = [Job2X_10::QuizSet1, Job2X_10::QuizSet2, Job2X_10::QuizSet3];
+    assert_eq!(sets.iter().filter(|&&f| flag(&s, k, f)).count(), 1);
+    assert!(s.step(|w| w.rng_test.args().contains(&(1, 3))));
     s.stop().await;
 }
 

@@ -153,8 +153,8 @@ async fn berill_first_talk(ctx: &mut ScriptCtx) -> ScriptResult {
                 )?,
                 2 => {
                     ctx.say_npc_t(BERILL, 131, "Got it.$R;$RI'll send you to 'Acropolis'!$R;$PNot saying I'm chasing you out, am I?$R;$PTito is up ahead...$R;ask him for the rest,$R;$RGood luck!$R;", BERILL_T)?;
-                    let x = ctx.random(18, 28)? as u8;
-                    let y = ctx.random(124, 129)? as u8;
+                    let x = ctx.random(18, 29)? as u8;
+                    let y = ctx.random(124, 130)? as u8;
                     ctx.warp(10025001, x, y)?;
                 }
                 _ => {}
@@ -291,14 +291,14 @@ fn garden_rope(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             }
             2 => {
                 ctx.say_npc_t(MARTHA, 131, "Got all the info on the Airship Garden?$R;$RThen,$R;let me send you to the next location by Airship Garden!$R;", "Martha")?;
-                let x = ctx.random(171, 173)? as u8;
-                let y = ctx.random(100, 102)? as u8;
+                let x = ctx.random(171, 174)? as u8;
+                let y = ctx.random(100, 103)? as u8;
                 ctx.warp(100250001, x, y)?;
             }
             3 => {
                 ctx.say_npc_t(MARTHA, 131, "Got it.$R;I'll send you to the city.$R;$R;Titus is on the bridge,$R;ask him for the rest!$R;$PGood luck!!$R;", "Martha")?;
-                let x = ctx.random(18, 28)? as u8;
-                let y = ctx.random(124, 129)? as u8;
+                let x = ctx.random(18, 29)? as u8;
+                let y = ctx.random(124, 130)? as u8;
                 ctx.warp(10025001, x, y)?;
             }
             _ => {}
@@ -514,8 +514,8 @@ async fn emil_first_talk(ctx: &mut ScriptCtx) -> ScriptResult {
                     ctx.say_npc_t(EMIL, 131, "Got it, one last thing.$R;$PWhen you arrive at Acropolis City,$R;be sure to visit the 'Cafe' or 'Cafe Branch'.$R;$PThe 'Cafe' is in the eastern part of$R;the 'Lower Town' of 'Acropolis City'!$R;$RThe 'Cafe Branches' are in the central area$R;of the East, South, West, and North plains around 'Acropolis City'!$R;$PI gave you a guidebook,$R;check your item window for it.$R;$P'Acropolis City' is a very large city!$R;If you get lost, use the 'Guide Robot'.$R;$RThe 'Guide Robot' is a slightly strange robot,$R;and they're easy to find all over 'Acropolis City'.$R;", EMIL_T)?;
                     ctx.say_npc_t(EMIL, 131, "Now let me send you to 'Acropolis City'!$R;", EMIL_T)?;
 
-                    let x = ctx.random(245, 249)? as u8;
-                    let y = ctx.random(126, 130)? as u8;
+                    let x = ctx.random(245, 250)? as u8;
+                    let y = ctx.random(126, 131)? as u8;
                     ctx.warp(10023100, x, y)?;
                 }
                 _ => {}

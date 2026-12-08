@@ -380,8 +380,8 @@ fn mercenary_guard(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         if warp_ready {
             ctx.pc_mut(|pc| pc.c_mask.set_flag(AYEFlags::WarpedToRuins, false))?;
             ctx.say(131, "Are you ready?$R;Then let's go!$R;")?;
-            let x = ctx.random(22, 27)? as u8;
-            let y = ctx.random(28, 40)? as u8;
+            let x = ctx.random(22, 28)? as u8;
+            let y = ctx.random(28, 41)? as u8;
             return ctx.warp(RUINS_MAP, x, y);
         }
         if asked {
@@ -541,7 +541,7 @@ pub const RESISTANCE_MERCENARY: EventDef =
 
 const WARRIOR_TITLE: &str = "Resurrection Warrior";
 const WARRIOR_MAP: u32 = 10063100;
-/// Where the save point lands: drawn once per server run in 130..=134 x 155..=156.
+/// Where the save point lands: drawn once per server run in 130..=135 x 155..=157.
 static WARRIOR_POS: OnceLock<(u8, u8)> = OnceLock::new();
 /// The Warp Key E destinations: ';'-separated "map:x:y" entries in this character string var.
 const WARP_KEY_POINTS: &str = "WarpKeyPoints";
@@ -556,7 +556,7 @@ fn revival_warrior(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         let (x, y) = match WARRIOR_POS.get() {
             Some(&p) => p,
             None => {
-                let p = (ctx.random(130, 134)? as u8, ctx.random(155, 156)? as u8);
+                let p = (ctx.random(130, 135)? as u8, ctx.random(155, 157)? as u8);
                 *WARRIOR_POS.get_or_init(|| p)
             }
         };
@@ -688,7 +688,7 @@ fn trash_can(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             ctx.say_npc_t(0, 65535, "...?!$R;", " ")?;
             return ctx.say_npc_t(0, 65535, "Where is that crying coming from...?$R;", " ");
         }
-        if quest2 && ctx.random(1, 99)? < 10 && ctx.check_inventory(WHISKERS, 1)? {
+        if quest2 && ctx.random(1, 100)? < 10 && ctx.check_inventory(WHISKERS, 1)? {
             ctx.say_npc_t(0, 65535, "...?$R;", " ")?;
             ctx.say_npc_t(0, 65535, "What was that flash...?$R;", " ")?;
             ctx.play_sound(2040, false, 100, 50)?;

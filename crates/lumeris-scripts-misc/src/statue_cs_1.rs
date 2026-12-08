@@ -94,7 +94,7 @@ const MANE_FEE: i64 = 100_000;
 const NO_FEE: &str = "The crafting fee is 100,000G. What did you come here for without money?$R;";
 const MANE_PRODUCT: u32 = 50057652;
 
-/// One crafting tier: amount taken, Eric's line, roll range and the winning rolls below `chance`.
+/// One crafting tier: amount taken, Eric's line, the roll `0..=range` and the winning rolls below `chance`.
 struct Tier {
     count: u16,
     line: &'static str,
@@ -149,6 +149,9 @@ pub const ERIC_EVENT: EventDef = event_def(11001575, "Script.M10058000.S11001575
 
 fn eric(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         ctx.say_t(131, "Oh! It's you!$R;What can I do for you today?$R;", ERIC)?;
         let options = [
             "I want a 'Dragon-Calling Stone'",
@@ -215,7 +218,7 @@ async fn process_mane(ctx: &mut ScriptCtx) -> ScriptResult {
         }
         ctx.take_item(mane.item, tier.count)?;
         ctx.say_t(0, tier.line, ERIC)?;
-        if ctx.random(0, tier.range - 1)? < tier.chance {
+        if ctx.random(0, tier.range)? < tier.chance {
             ctx.give_item(MANE_PRODUCT, 1, 0, 0)?;
             return ctx.say_t(0, "Success$R;", ERIC);
         }

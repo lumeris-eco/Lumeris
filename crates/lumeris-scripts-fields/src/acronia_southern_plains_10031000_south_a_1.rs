@@ -303,8 +303,7 @@ fn nicolle(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 "The animated puppet needs repair$R;$PWant to repair the broken circuit machine?$R;$RRepairing animated puppets is simple$RBut can you do it?$R;$PHmm, alright!$R;$PSince you're my friend$RI'll teach you specially$R;$RYou can't teach this to anyone else!$R;$PFirst, prepare the materials for the animated puppet's circuit machine$R;$P'Tin Torso' and 'Tin Heart'$R;$PUse those to replace the broken parts$R;$RInstalling the parts is difficult$RBut don't worry too much$R;$PNext is the Tonka secret repair method!$R;$PAll 4 types of strengthening crystals are needed$R;$R'Crystal of Life'$R'Crystal of Strength'$R'Crystal of Magic Power' and finally$R'Crystal of Critical Hit'$R;$PUsing the strengthening crystals$RThe 4 crystals will cause a mysterious effect$RThe installed parts will recover by themselves$R;",
             );
         }
-        // the draw range holds only 1, so the second line never shows
-        if ctx.random(1, 1)? == 1 {
+        if ctx.random(1, 2)? == 1 {
             return ctx.say(
                 131,
                 "Mother is worrying back home...$R;It's been a while since I visited home, should I go back?$R;",

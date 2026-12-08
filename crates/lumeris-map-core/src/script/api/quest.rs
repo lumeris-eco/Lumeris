@@ -19,6 +19,8 @@ use crate::script::registry::QuestTexts;
 /// The "none" values of job, job type, race and gender as stored raw in `QuestInfo`.
 const JOB_NONE: i32 = 1043;
 const JOB_TYPE_NONE: i32 = 4;
+/// Job type NOVICE in the quest data means "no job limit" (it is set on quests that also name a first job).
+const JOB_TYPE_NOVICE: i32 = 0;
 const RACE_NONE: i32 = 4;
 const GENDER_NONE: i32 = 2;
 
@@ -371,7 +373,9 @@ impl ScriptCtx {
                         q.group_id == group
                             && ((lv >= q.min_level && lv <= q.max_level) || q.min_level == 255)
                             && (q.job == job || q.job == JOB_NONE)
-                            && (q.job_type == job_type || q.job_type == JOB_TYPE_NONE)
+                            && (q.job_type == job_type
+                                || q.job_type == JOB_TYPE_NONE
+                                || q.job_type == JOB_TYPE_NOVICE)
                             && (q.race == race || q.race == RACE_NONE)
                             && (q.gender == gender || q.gender == GENDER_NONE)
                     })
@@ -528,6 +532,34 @@ impl ScriptCtx {
             }
             if let Some(sid) = h.sid {
                 crate::quest::navi::send_navi_progress(w, sid, navi_id);
+            }
+        })
+    }
+
+    /// Marks a navi step displayed and sends the progress; an unknown step does nothing.
+    pub fn navi_quest_mark_up(&mut self, navi_id: u32) -> ScriptResult {
+        self.with(|w, h| {
+            let Ok(pc) = w.pc_mut(h.pc) else { return };
+            let Some(r) = pc.navi.unique_steps.get(&navi_id).copied() else {
+                return;
+            };
+            if let Some(e) = pc.navi.event_mut(r.category, r.event) {
+                e.set_step_display(r.step, true);
+            }
+            if let Some(sid) = h.sid {
+                crate::quest::navi::send_navi_progress(w, sid, navi_id);
+            }
+        })
+    }
+
+    /// Sets the state (bit0 show, bit1 finished, bit2 not rewarded) of the navi event owning step `navi_id`; an
+    /// unknown step does nothing.
+    pub fn open_navi(&mut self, navi_id: u32, state: u8) -> ScriptResult {
+        self.pc_mut(|pc| {
+            if let Some(r) = pc.navi.unique_steps.get(&navi_id).copied()
+                && let Some(e) = pc.navi.event_mut(r.category, r.event)
+            {
+                e.set_state(state);
             }
         })
     }

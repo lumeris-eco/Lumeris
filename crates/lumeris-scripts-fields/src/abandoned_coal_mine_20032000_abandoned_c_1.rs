@@ -18,14 +18,12 @@ pub const REINHARDT: EventDef = event_def(11000104, "Script.M20032000.S11000104"
 
 fn reinhardt(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the roll is always 1, so the second remark never shows
-        match ctx.random(1, 1)? {
+        match ctx.random(1, 2)? {
             1 => {
                 ctx.say(131, "……$R;")?;
                 ctx.say(131, "Seems to be thinking about something$R;")
             }
-            2 => ctx.say(131, "To have come this far, you're quite strong$R;Though you look a bit weak…$R;"),
-            _ => Ok(()),
+            _ => ctx.say(131, "To have come this far, you're quite strong$R;Though you look a bit weak…$R;"),
         }
     })
 }
@@ -100,11 +98,9 @@ pub const KURAK: EventDef = event_def(11000099, "Script.M10034000.S11000099", Ev
 
 fn kurak(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the roll is always 1, so the warning about the cave monsters never shows
-        match ctx.random(1, 1)? {
+        match ctx.random(1, 2)? {
             1 => ctx.say(131, "This is where brave, fearless adventurers$R;gather - 'The Continent's Cave'!$R;"),
-            2 => ctx.say(131, "Near the entrance you'll likely find$R;'Will-o'-the-Wisps' and 'Vampire Bats'$R;$PThough they have cute faces and harmless smiles,$R;they're actually quite vicious and cruel monsters$R;Be careful!$R;"),
-            _ => Ok(()),
+            _ => ctx.say(131, "Near the entrance you'll likely find$R;'Will-o'-the-Wisps' and 'Vampire Bats'$R;$PThough they have cute faces and harmless smiles,$R;they're actually quite vicious and cruel monsters$R;Be careful!$R;"),
         }
     })
 }

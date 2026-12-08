@@ -162,7 +162,7 @@ fn yuno(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                     YUNO,
                 );
             }
-            let gold = 5000 + ctx.random(0, 4999)?;
+            let gold = 5000 + ctx.random(0, 5000)?;
             // gift: the red envelope gold, guarded by Completed set below in the same segment
             ctx.pc_mut(|pc| pc.set_gold(pc.gold() + i64::from(gold)))?;
             ctx.play_sound(2040, false, 100, 50)?;
@@ -234,7 +234,7 @@ fn yuno(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 "Have you drawn your fortune?$R;$RLet me read it for you!$R;",
                 YUNO,
             )?;
-            let fortune = ctx.random(0, 98)?;
+            let fortune = ctx.random(0, 99)?;
             if fortune < 20 {
                 ctx.say_t(131, "\"Great Blessing\" - Dai-Kichi!$R;$RAmazing! This is the best fortune!$R;Your year will be filled with luck!$R;", YUNO)?;
                 set(ctx, Newyear::GotGreatLuck)?;
@@ -457,7 +457,7 @@ fn rokey(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 ROKEY,
             )?;
             let fish = ctx.select("Scoop which fish?", "", &FISH).await?;
-            if ctx.random(0, 98)? < 60 {
+            if ctx.random(0, 99)? < 60 {
                 caught(ctx, fish)?;
                 ctx.say_t(
                     131,
@@ -509,7 +509,7 @@ fn rokey(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             ROKEY,
         )?;
         let target = ctx.select("Which fish?", "", &FISH).await?;
-        if ctx.random(0, 98)? < 60 {
+        if ctx.random(0, 99)? < 60 {
             caught(ctx, target)?;
             ctx.say_t(
                 131,

@@ -363,8 +363,8 @@ fn martha(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 ctx.say_npc_t(MARTHA_ID, 131, "Then let's go now!$R;$PHowever......$R;$RFrom that place earlier to the city,$R;it takes some time!$R;$PSo I'll use the Airship Garden$R;to take you there!$R;$PUsing the Airship Garden isn't really allowed.$R;$RBut helping a beginner should be fine!$R;$PNow let's depart!$R;", MARTHA)?;
                 ctx.play_sound(2438, false, 100, 50)?;
                 ctx.wait(1980)?;
-                let x = ctx.random(171, 173)? as u8;
-                let y = ctx.random(100, 102)? as u8;
+                let x = ctx.random(171, 174)? as u8;
+                let y = ctx.random(100, 103)? as u8;
                 ctx.warp(10025001, x, y)
             }
             2 => ctx.say_npc_t(MARTHA_ID, 131, &format!("The Airship Garden is built by craftsmen of 'Tonka'!$R;{GARDEN_TEXT}"), MARTHA),

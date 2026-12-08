@@ -113,7 +113,7 @@ pub const NORTHALIN_CAPE: EventDef =
     event_def(11000351, "Script.M10001000.S11000351", EventKind::Npc, northalin_cape);
 
 fn northalin_cape(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(revival_warrior(ctx, &SPOT_11000351, 10001000, (98, 100), (22, 25)))
+    Box::pin(revival_warrior(ctx, &SPOT_11000351, 10001000, (98, 101), (22, 26)))
 }
 
 /// Revival Warrior (11000353), Killer Bee Pass (map 10020000): sets the save point and registers a Warp Key E
@@ -122,14 +122,14 @@ pub const KILLER_BEE_PASS: EventDef =
     event_def(11000353, "Script.M10020000.S11000353", EventKind::Npc, killer_bee_pass);
 
 fn killer_bee_pass(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(revival_warrior(ctx, &SPOT_11000353, 10020000, (105, 107), (74, 75)))
+    Box::pin(revival_warrior(ctx, &SPOT_11000353, 10020000, (105, 108), (74, 76)))
 }
 
 /// Revival Warrior (11000354), Utena Lake (map 10032000): sets the save point and registers a Warp Key E destination.
 pub const UTENA_LAKE: EventDef = event_def(11000354, "Script.M10032000.S11000354", EventKind::Npc, utena_lake);
 
 fn utena_lake(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(revival_warrior(ctx, &SPOT_11000354, 10032000, (137, 140), (112, 113)))
+    Box::pin(revival_warrior(ctx, &SPOT_11000354, 10032000, (137, 141), (112, 114)))
 }
 
 /// Revival Warrior (11000356), South Lynn Cape (map 10046000): sets the save point and registers a Warp Key E
@@ -138,7 +138,7 @@ pub const SOUTH_LYNN_CAPE: EventDef =
     event_def(11000356, "Script.M10046000.S11000356", EventKind::Npc, south_lynn_cape);
 
 fn south_lynn_cape(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(revival_warrior(ctx, &SPOT_11000356, 10046000, (151, 154), (225, 229)))
+    Box::pin(revival_warrior(ctx, &SPOT_11000356, 10046000, (151, 155), (225, 230)))
 }
 
 /// Revival Warrior (11000550), Demon's Rock Bed (map 10061000): sets the save point and registers a Warp Key E
@@ -147,7 +147,7 @@ pub const DEMONS_ROCK_BED: EventDef =
     event_def(11000550, "Script.M10061000.S11000550", EventKind::Npc, demons_rock_bed);
 
 fn demons_rock_bed(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(revival_warrior(ctx, &SPOT_11000550, 10061000, (143, 146), (45, 47)))
+    Box::pin(revival_warrior(ctx, &SPOT_11000550, 10061000, (143, 147), (45, 48)))
 }
 
 /// Revival Warrior (11000670), Far East City (map 10057000): sets the save point and registers a Warp Key E
@@ -156,7 +156,7 @@ pub const FAR_EAST_CITY: EventDef =
     event_def(11000670, "Script.M10057000.S11000670", EventKind::Npc, far_east_city);
 
 fn far_east_city(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(revival_warrior(ctx, &SPOT_11000670, 10057000, (6, 8), (120, 124)))
+    Box::pin(revival_warrior(ctx, &SPOT_11000670, 10057000, (6, 9), (120, 125)))
 }
 
 pub static EVENTS: &[EventDef] =

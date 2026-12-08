@@ -23,8 +23,7 @@ pub const DIGGER: EventDef = EventDef {
 
 fn digger(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the draw is always 0, so only the first line is ever said
-        match ctx.random(0, 0)? {
+        match ctx.random(0, 1)? {
             0 => ctx.say_t(131, "The monsters around here are weaker,$R;so as a beginner,$R;earning experience points around here$R;is a good choice.$R;", "Excavator"),
             _ => ctx.say_t(131, "Rumor has it that an 'Earth Spirit' exists somewhere,$R;always nurturing the earth.$R;Want to go look for it?$R;", "Excavator"),
         }
@@ -584,8 +583,7 @@ fn random_dye(ctx: &mut ScriptCtx) -> ScriptResult {
     if ctx.count_item(BERET)? < 1 {
         return Ok(());
     }
-    // intentional: the draw is 1..=4, so the fifth beret is never drawn
-    let a = ctx.random(1, 4)?;
+    let a = ctx.random(1, 5)?;
     ctx.pc_mut(|pc| pc.set_gold(pc.gold() - RANDOM_DYE_COST))?;
     ctx.say(131, "I wonder what color it'll turn out$R;")?;
     // security: the beret is swapped in one step; a swap that does not fit gives the gold back.

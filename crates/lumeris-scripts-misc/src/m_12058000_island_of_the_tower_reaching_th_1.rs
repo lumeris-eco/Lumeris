@@ -184,6 +184,9 @@ pub const RESISTANCE_RECEPTION: EventDef = EventDef {
 
 fn resistance_reception(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         ctx.say_t(131, "You finally came.$R;Warrior of another world......$R;$PI'm a warrior of the \"Resistance\".$R;$RTo protect this world from invaders,$R;I take action.$R;$PThe airship over there$R;can take you to the Akronia continent mainland.$R;Will you go......$R;$RBefore that, let me explain.$R;$PYou, newly born,$R;are like a baby.$R;$RLet me guide you$R;", COMMUNICATOR)?;
         let options = [
             "Quest",

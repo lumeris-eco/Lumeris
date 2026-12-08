@@ -272,8 +272,7 @@ fn water_watcher(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         {
             return Ok(());
         }
-        // the draw is 1 or 2, so the spotted dog is never asked
-        let (question, title, answer) = match ctx.random(1, 2)? {
+        let (question, title, answer) = match ctx.random(1, 3)? {
             1 => ("What's the name of the red dog?$R;", "Please enter the name of the red dog", "Ganluo"),
             2 => ("What's the name of the black dog?$R;", "Please enter the name of the black dog", "Rainbow"),
             3 => ("What's the name of the spotted dog?$R;", "Please enter the name of the spotted dog", "Paddy III"),
@@ -517,8 +516,7 @@ fn dull_old_man(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             return ctx.say(131, "Too much in your bag$R;");
         }
         if has(ctx, PSTFlags::SweetGrassGiven)? {
-            // the draw is 1 to 4, so the birth below never happens
-            let c = ctx.random(1, 4)?;
+            let c = ctx.random(1, 5)?;
             if c <= 2 {
                 return ctx.say(131, "Hasn't given birth yet?$R;...I'm tired now too$R;");
             }
@@ -544,7 +542,7 @@ fn dull_old_man(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             return ctx.say_npc(HANAKO_ID, 131, "Moo!$R;");
         }
         if has(ctx, PSTFlags::HerbGiven)? {
-            let b = ctx.random(1, 9)?;
+            let b = ctx.random(1, 10)?;
             if b == 1 {
                 ctx.pc_mut(|pc| {
                     pc.c_mask.set_flag(PSTFlags::SearchingSweetGrass, true);
@@ -577,7 +575,7 @@ fn dull_old_man(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             return ctx.say_npc(HANAKO_ID, 131, "Moo$R;");
         }
         if has(ctx, PSTFlags::HealthDrinkGiven)? {
-            let a = ctx.random(1, 9)?;
+            let a = ctx.random(1, 10)?;
             if a == 1 {
                 ctx.pc_mut(|pc| {
                     pc.c_mask.set_flag(PSTFlags::SearchingHerb, true);
@@ -722,8 +720,8 @@ fn strange_wall(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             return Ok(());
         }
         let map = lumeris_scripts::bases::renew_instance(ctx, "Beginner_Map", BEGINNER_MAP as i32, TINY_ISLAND, 184, 180)?;
-        let x = ctx.random(21, 22)? as u8;
-        let y = ctx.random(34, 35)? as u8;
+        let x = ctx.random(21, 23)? as u8;
+        let y = ctx.random(34, 36)? as u8;
         // the instance has no entry of its own in the map data, so its tiles convert with the hosted copy's size
         let map = map as u32;
         let pos = ctx.with(|w, _| {

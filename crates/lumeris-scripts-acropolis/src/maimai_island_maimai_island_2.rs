@@ -399,9 +399,9 @@ pub const THUNDERFISH_SWEAT: u32 = 10008600;
 pub const SALMON: u32 = 10007250;
 pub const FISHMAN_PUPPET: u32 = 10019400;
 
-/// A roll over a one-value range: it always returns 1, so the first branch always runs.
+/// A coin flip: true when the 1..=2 roll is 1.
 fn roll(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
-    Ok(ctx.random(1, 1)? == 1)
+    Ok(ctx.random(1, 2)? == 1)
 }
 
 /// Maos Chancellor (11000148), Innsmouth Village (map 20004001): talks about the Fishmen.

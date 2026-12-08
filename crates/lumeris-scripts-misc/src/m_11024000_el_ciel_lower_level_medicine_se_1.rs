@@ -219,14 +219,14 @@ fn register_warp_point(pc: &mut ActorPc, map: u32, x: u8, y: u8) {
     pc.c_str[WARP_KEY_POINTS] = s.join(";");
 }
 
-/// The warrior's spot, drawn once per server run: x in 118..=119, y in 219..=220.
+/// The warrior's spot, drawn once per server run: x in 118..=120, y in 219..=221.
 static WARRIOR_SPOT: OnceLock<(u8, u8)> = OnceLock::new();
 
 fn warrior_spot(ctx: &mut ScriptCtx) -> Result<(u8, u8), ScriptError> {
     if let Some(&p) = WARRIOR_SPOT.get() {
         return Ok(p);
     }
-    let p = (ctx.random(118, 119)? as u8, ctx.random(219, 220)? as u8);
+    let p = (ctx.random(118, 120)? as u8, ctx.random(219, 221)? as u8);
     Ok(*WARRIOR_SPOT.get_or_init(|| p))
 }
 
@@ -390,13 +390,21 @@ pub const TOWER_GAZING_MAN: EventDef = event_def(
     nothing,
 );
 
-/// Troubled-Future Boy (11002307), El Ciel Lower Level (map 11024000): ends the dialog.
+/// Troubled-Future Boy (11002307), El Ciel Lower Level (map 11024000): the Main Story scene for the PC's progress,
+/// else ends the dialog.
 pub const TROUBLED_FUTURE_BOY: EventDef = event_def(
     11002307,
     "Script.M11024000.S11002307",
     EventKind::Npc,
-    nothing,
+    troubled_future_boy,
 );
+
+fn troubled_future_boy(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        lumeris_scripts_quests::main_story::hook(ctx).await?;
+        Ok(())
+    })
+}
 
 /// Unnoticed Brother (11002304), El Ciel Lower Level (map 11024000): ends the dialog.
 pub const UNNOTICED_BROTHER: EventDef = event_def(
@@ -480,13 +488,20 @@ pub const GUARD: EventDef = event_def(
     nothing,
 );
 
-/// Hashel (11001833), Titania Beach (map 11027000): ends the dialog.
+/// Hashel (11001833), Titania Beach (map 11027000): the Main Story scene for the PC's progress, else ends the dialog.
 pub const HASHEL: EventDef = event_def(
     11001833,
     "Script.M11027000.S11001833",
     EventKind::Npc,
-    nothing,
+    hashel,
 );
+
+fn hashel(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        lumeris_scripts_quests::main_story::hook(ctx).await?;
+        Ok(())
+    })
+}
 
 /// Recycle Device (11003343), Titania Beach (map 11027000): recycle delivery, ECO Medal exchange for points or gold,
 /// the world gauge and the trip to the Secret Place.

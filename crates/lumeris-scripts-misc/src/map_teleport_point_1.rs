@@ -78,7 +78,7 @@ fn local_hour() -> i64 {
     now().and_utc().timestamp().rem_euclid(86_400) / 3600
 }
 
-/// A random cell in `[x1, x2)` x `[y1, y2)`.
+/// A random cell in `x1..=x2` x `y1..=y2`, both bounds inclusive.
 fn random_cell(
     ctx: &mut ScriptCtx,
     x1: i32,
@@ -356,6 +356,45 @@ fn frozen_tunnel(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         }
         ctx.warp(20010000, 63, 12)
     })
+}
+
+/// Portal (10000691), Ion City Lower (map 10066000): leads to Southern Dungeon B1F, or with a Dimensional Stabilizer
+/// to map 50149000.
+pub const SOUTHERN_DUNGEON_WEST: EventDef =
+    scripted_portal(10000691, "Script.P10000691", southern_dungeon_west);
+
+/// Portal (10000693), Ion City Lower (map 10066000): leads to Southern Dungeon B1F, or with a Dimensional Stabilizer
+/// to map 50149000.
+pub const SOUTHERN_DUNGEON_EAST: EventDef =
+    scripted_portal(10000693, "Script.P10000693", southern_dungeon_east);
+
+fn southern_dungeon_west(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(southern_dungeon(ctx, 101))
+}
+
+fn southern_dungeon_east(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(southern_dungeon(ctx, 154))
+}
+
+/// Offers the Dimensional Stabilizer warp to map 50149000; otherwise warps to Southern Dungeon B1F at `(x, 249)`.
+async fn southern_dungeon(ctx: &mut ScriptCtx, x: u8) -> ScriptResult {
+    if ctx.count_item(DIMENSIONAL_STABILIZER)? >= 1 {
+        ctx.say_npc(0, 0, "Use the Dimensional Stabilizer?$R;")?;
+        match ctx.select("Use it?", "", &["Use", "Don't use"]).await? {
+            1 => {
+                // security: the stabilizer can leave the bag while the menu is open; without it the dialog ends
+                if ctx.count_item(DIMENSIONAL_STABILIZER)? < 1 {
+                    return Ok(());
+                }
+                ctx.take_item(DIMENSIONAL_STABILIZER, 1)?;
+                ctx.warp(50149000, 126, 53)?;
+            }
+            2 => ctx.warp(20020000, x, 249)?,
+            _ => {}
+        }
+        return Ok(());
+    }
+    ctx.warp(20020000, x, 249)
 }
 
 // ---- Guild Palace 4F/5F doors (10000214..10000235) -----------------------------------------------------------------
@@ -2640,6 +2679,9 @@ pub const AL_SHAR_EXIT_24: EventDef = scripted_portal(10001824, "Script.P1000182
 
 fn al_shar_exit(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         ctx.say(131, "Where to?$R;")?;
         match ctx
             .select("Where to?", "", &["Upper Floor", "Lower Floor", "Cancel"])
@@ -2876,6 +2918,8 @@ pub static EVENTS: &[EventDef] = &[
     LIFT_4F,
     LIFT_5F,
     FROZEN_TUNNEL,
+    SOUTHERN_DUNGEON_WEST,
+    SOUTHERN_DUNGEON_EAST,
     TO_ADVENTURERS_GUILD,
     TO_MERCHANT_GUILD,
     TO_MINORITY_ROOM,

@@ -200,8 +200,7 @@ pub const AGNES: EventDef = event_def(
 
 fn agnes(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the draw is always 1, so only the first line is ever said
-        if ctx.random(1, 1)? == 1 {
+        if ctx.random(1, 2)? == 1 {
             return ctx.say(131, "This area used to be famous for its constant winds$R;$REspecially the strong south wind that blows in early spring$R;is called the 'Wind of Morgo'$R;");
         }
         ctx.say(
@@ -304,8 +303,7 @@ pub const FRIEDRICH: EventDef = event_def(
 
 fn friedrich(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        // intentional: the draw is always 1, so only the first line is ever said
-        if ctx.random(1, 1)? == 1 {
+        if ctx.random(1, 2)? == 1 {
             return ctx.say(131, "This is the 'Abandoned Coal Mine'$R;Although there are monsters everywhere here$R;that drop valuable items!$R;");
         }
         ctx.say(
@@ -416,6 +414,9 @@ pub const MORGAN_BORDER_GUARD: EventDef = event_def(
 
 fn morgan_border_guard(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         if ctx.pc_mut(|pc| pc.c_mask.test_flag(Knights::WestBorderCheckDone))? {
             return ctx.say(131, "Thanks for your hard work!$R;You may pass$R;");
         }

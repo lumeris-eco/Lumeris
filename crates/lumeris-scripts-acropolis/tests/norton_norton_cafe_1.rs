@@ -34,7 +34,7 @@ fn registry_holds_every_event() {
     }
 }
 
-/// From level 20 the first talk always asks for the premium meat.
+/// From level 20 the first talk asks for the premium meat or the caviar (roll 11..=12).
 #[tokio::test]
 async fn kumataro_first_talk_picks_a_request() {
     if no_pg() {
@@ -45,7 +45,8 @@ async fn kumataro_first_talk_picks_a_request() {
     let k = a.key(&s);
     s.step(|w| w.pc_mut(k).unwrap().set_level(30));
     has(&a.activate(&s, KUMATARO).await, 0x05DD);
-    assert_eq!(s.step(|w| w.pc(k).unwrap().c_int["LV35_Clothes_04"]), 11);
+    assert!((11..=12).contains(&s.step(|w| w.pc(k).unwrap().c_int["LV35_Clothes_04"])));
+    assert!(s.step(|w| w.rng_test.args().contains(&(11, 12))));
     assert!(!flag(&s, k, LV35_Clothes_04::KumataroRequestDone));
     s.stop().await;
 }

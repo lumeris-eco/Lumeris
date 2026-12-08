@@ -120,7 +120,7 @@ pub const MYSTERIOUS_MAN: EventDef = event_def(
 fn mysterious_man(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
         if ctx.pc_mut(|pc| pc.c_mask.test_flag(Wsj::ContractMade))? {
-            if ctx.random(0, 98)? < 30 {
+            if ctx.random(0, 99)? < 30 {
                 ctx.say_t(0, "(…A voice can be heard from somewhere.)$R;", "")?;
                 ctx.say_t(0, "…Guhya……$R;", VOICE)?;
                 ctx.say_t(0, "……$R;", VOICE)?;
@@ -310,7 +310,7 @@ fn give_reward(ctx: &mut ScriptCtx) -> ScriptResult {
         )
     })?;
     if given3 {
-        if ctx.random(0, 98)? < 50 {
+        if ctx.random(0, 99)? < 50 {
             // gift: paid for with the 100000 gold taken in this step
             return ctx.give_item(10048552, 1, 0, 0); // Halloween Hat
         }

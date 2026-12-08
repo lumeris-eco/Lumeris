@@ -62,7 +62,7 @@ const ABYSS_MAP: u32 = 21190000;
 pub const REVIVAL_WARRIOR: EventDef =
     event_def(11001757, "Script.M10023400.S11001757", EventKind::Npc, revival_warrior_abyss);
 
-/// The warrior's save spot, drawn once per server run from x 31..=32, y 164.
+/// The warrior's save spot, drawn once per server run from x 31..=33, y 164..=165.
 static WARRIOR_SPOT: OnceLock<(u8, u8)> = OnceLock::new();
 
 fn revival_warrior_abyss(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
@@ -70,7 +70,7 @@ fn revival_warrior_abyss(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         let (x, y) = match WARRIOR_SPOT.get() {
             Some(&spot) => spot,
             None => {
-                let spot = (ctx.random(31, 32)? as u8, ctx.random(164, 164)? as u8);
+                let spot = (ctx.random(31, 33)? as u8, ctx.random(164, 165)? as u8);
                 *WARRIOR_SPOT.get_or_init(|| spot)
             }
         };
@@ -147,7 +147,7 @@ async fn revival_warrior(ctx: &mut ScriptCtx, map: u32, x: u8, y: u8) -> ScriptR
 const TEDANIA_ANKLET: u32 = 50062100;
 const DYE_PRICE: i64 = 10000;
 /// Dyed anklets drawn with equal chance.
-const DYED_ANKLETS: [u32; 6] = [50062102, 50062103, 50062105, 50062107, 50062109, 50062110];
+const DYED_ANKLETS: [u32; 7] = [50062102, 50062103, 50062105, 50062107, 50062109, 50062110, 50062113];
 
 /// Dye Mermaid (11001506), Mermaid's Dwelling (map 21003000): dyes a Tedania Anklet into a random colour for 10000
 /// gold.
