@@ -66,9 +66,35 @@ pub fn send_navi_progress(w: &mut World, sid: SessionId, navi_id: u32) {
     w.send(sid, P::navi_progress_up(navi_id, d, f));
 }
 
+/// Sends s-navi-progress-up for the current step (first displayed, unfinished) of every shown event under way: the
+/// client draws a step's target marker only after this packet, and forgets it on a map change.
+pub fn send_current_steps(w: &mut World, sid: SessionId) {
+    let Some(pc) = w.session_pc(sid).ok().and_then(|k| w.pc(k).ok()) else {
+        return;
+    };
+    let rows: Vec<(u32, u32, u32, u32)> = pc
+        .navi
+        .categories
+        .values()
+        .flat_map(|c| c.events.values())
+        // only events under way: the client takes the last step sent as its target, and untouched events are many
+        .filter(|e| e.state & 1 != 0 && e.finished_steps != 0)
+        .filter_map(|e| {
+            let (&step, &id) = e.steps.iter().find(|(s, _)| e.step_display(**s) && !e.step_finished(**s))?;
+            Some((id, step, e.display_steps, e.finished_steps))
+        })
+        .collect();
+    // the client draws a marker when a step turns displayed, so the step is sent hidden first
+    for (id, step, d, f) in rows {
+        w.send(sid, P::navi_progress_up(id, d & !lumeris_db::navi::step_bit(step), f));
+        w.send(sid, P::navi_progress_up(id, d, f));
+    }
+}
+
 /// Handles c-navi-open (0x1EAA).
 pub fn on_navi_open(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
     send_navi_category(w, sid, P::parse_navi_id(&p.data, 1));
+    send_current_steps(w, sid); // the client knows the events only from here on, so the markers follow the list
     Ok(())
 }
 
@@ -80,6 +106,7 @@ pub fn on_navi_list_request(_w: &mut World, _sid: SessionId, _p: &mut Packet) ->
 /// Handles c-navi-category (0x1EAC).
 pub fn on_navi_category(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
     send_navi_category(w, sid, P::parse_navi_id(&p.data, 1));
+    send_current_steps(w, sid); // the client knows the events only from here on, so the markers follow the list
     Ok(())
 }
 

@@ -13,8 +13,9 @@ use lumeris_lib::{Packet, text};
 
 // Client -> server.
 pub use lumeris_lib::handshake::{
-    C_PING, C_SEND_VERSION, S_LOGIN_ALLOWED, S_PONG, S_PREAMBLE, S_VERSION_ACK, SendVersion,
-    login_allowed, parse_send_version, pong, preamble, version_ack,
+    C_PING, C_SEND_VERSION, C_SIGNED_HANDSHAKE, LOGIN_ACK_VERSION, S_LOGIN_ALLOWED, S_PONG,
+    S_PREAMBLE, S_VERSION_ACK, SendVersion, login_allowed, parse_send_version, pong, preamble,
+    signed_handshake_reply, version_ack,
 };
 pub const C_LOGIN: u16 = 0x001F;
 /// Slot at [2] is never read by the handler: no parser.
@@ -155,7 +156,10 @@ pub fn parse_char_delete(data: &[u8]) -> Option<CharDelete> {
     // The length byte is decremented as a u8, so 0 wraps to 255.
     let len = p.get_u8_at(3).ok()?.wrapping_sub(1);
     let delete_password = text::ascii(&p.get_bytes_at(len as usize, 4));
-    Some(CharDelete { slot, delete_password })
+    Some(CharDelete {
+        slot,
+        delete_password,
+    })
 }
 
 /// 0x00A7: slot.
@@ -234,7 +238,10 @@ pub struct RingEmblemReq {
 
 pub fn parse_ring_emblem(data: &[u8]) -> Option<RingEmblemReq> {
     let mut p = packet(data);
-    Some(RingEmblemReq { ring_id: p.get_u32_at(2).ok()?, update_time: p.get_u32_at(6).ok()? })
+    Some(RingEmblemReq {
+        ring_id: p.get_u32_at(2).ok()?,
+        update_time: p.get_u32_at(6).ok()?,
+    })
 }
 
 /// 0x0226. Bytes [2] and [4] are never read.
@@ -310,13 +317,19 @@ pub fn char_data(chars: &[CharSummary]) -> Vec<u8> {
         std::array::from_fn(|i| chars.iter().find(|c| c.slot as usize == i));
     // Every array's count byte is 4 for an empty list or when some char sits in slot 0..3; a list whose
     // chars all sit in other slots leaves every count at 0.
-    let count = if chars.is_empty() || slots.iter().any(Option::is_some) { 4 } else { 0 };
+    let count = if chars.is_empty() || slots.iter().any(Option::is_some) {
+        4
+    } else {
+        0
+    };
 
     let mut p = new_packet(S_CHAR_DATA, 3);
     p.put_u8_at(count, 2);
     for c in slots {
         // Names are always UTF-8, without a NUL.
-        let name = c.map_or(Vec::new(), |c| text::encode_max_with(encoding_rs::UTF_8, &c.name, 255));
+        let name = c.map_or(Vec::new(), |c| {
+            text::encode_max_with(encoding_rs::UTF_8, &c.name, 255)
+        });
         p.put_u8(name.len() as u8);
         p.put_bytes(&name);
     }
@@ -326,8 +339,25 @@ pub fn char_data(chars: &[CharSummary]) -> Vec<u8> {
     // (offset from D, element width) per array, in the order the client reads them.
     // D+52 is a hole; intentional: D+53 holds the tail style, so no rebirth flag is sent.
     const BLOCKS: [(usize, usize); 19] = [
-        (0, 1), (5, 1), (10, 1), (15, 2), (24, 1), (29, 2), (38, 1), (43, 2), (53, 1), (58, 1),
-        (63, 1), (68, 1), (73, 4), (90, 1), (95, 1), (100, 2), (109, 1), (114, 1), (119, 1),
+        (0, 1),
+        (5, 1),
+        (10, 1),
+        (15, 2),
+        (24, 1),
+        (29, 2),
+        (38, 1),
+        (43, 2),
+        (53, 1),
+        (58, 1),
+        (63, 1),
+        (68, 1),
+        (73, 4),
+        (90, 1),
+        (95, 1),
+        (100, 2),
+        (109, 1),
+        (114, 1),
+        (119, 1),
     ];
     for &(off, _) in &BLOCKS {
         p.put_u8_at(count, d + off);
@@ -335,11 +365,25 @@ pub fn char_data(chars: &[CharSummary]) -> Vec<u8> {
     for (i, c) in slots.iter().enumerate() {
         let Some(c) = c else { continue };
         let values: [u32; 19] = [
-            c.race as u32, c.form as u32, c.gender as u32, c.hair_style as u32,
-            c.hair_color as u32, c.wig as u32, 0xFF, c.face as u32, c.tail_style as u32,
-            c.wing_style as u32, c.wing_color as u32, c.job as u32, c.map_id, c.level as u32,
-            c.job_level1 as u32, c.quest_remaining as u32, c.job_level2x as u32,
-            c.job_level2t as u32, c.job_level3 as u32,
+            c.race as u32,
+            c.form as u32,
+            c.gender as u32,
+            c.hair_style as u32,
+            c.hair_color as u32,
+            c.wig as u32,
+            0xFF,
+            c.face as u32,
+            c.tail_style as u32,
+            c.wing_style as u32,
+            c.wing_color as u32,
+            c.job as u32,
+            c.map_id,
+            c.level as u32,
+            c.job_level1 as u32,
+            c.quest_remaining as u32,
+            c.job_level2x as u32,
+            c.job_level2t as u32,
+            c.job_level3 as u32,
         ];
         for (&(off, w), v) in BLOCKS.iter().zip(values) {
             let at = d + off + 1 + i * w;
@@ -359,7 +403,9 @@ pub fn char_equip(chars: &[CharSummary]) -> Vec<u8> {
     let mut p = new_packet(S_CHAR_EQUIP, 230);
     for i in 0..4 {
         p.put_u8_at(0x0E, 2 + 57 * i);
-        let Some(c) = chars.iter().find(|c| c.slot as usize == i) else { continue };
+        let Some(c) = chars.iter().find(|c| c.slot as usize == i) else {
+            continue;
+        };
         for (j, &v) in c.equip_display.iter().enumerate() {
             p.put_u32_at(v, 3 + 57 * i + 4 * j);
         }
@@ -588,8 +634,12 @@ pub fn gift(g: &Gift) -> Vec<u8> {
 /// intentional: d == 20 writes two values (the buffer grows) and d >= 110 writes nothing (zero tail).
 pub fn tamaire_list(list: &[TamaireLending], my_level: u8) -> Vec<u8> {
     let n = list.len() as u8;
-    let strings: usize =
-        list.iter().map(|l| text::encode_max(&l.lender_name, 255).len() + text::encode_max(&l.comment, 255).len()).sum();
+    let strings: usize = list
+        .iter()
+        .map(|l| {
+            text::encode_max(&l.lender_name, 255).len() + text::encode_max(&l.comment, 255).len()
+        })
+        .sum();
     let mut p = new_packet(S_TAMAIRE_LIST, 9 + 10 * list.len() + strings);
     p.offset = 3; // [2] stays 0
     p.put_u8(n);
@@ -666,11 +716,21 @@ mod tests {
     #[test]
     fn parse_char_create_bytes() {
         // n=3 at [3], name [4..7], D=7: race, gender, (skipped), hair, color, u16 face.
-        let d = [0x00, 0xA0, 1, 3, b'A', b'l', 0, 2, 1, 0x77, 5, 0x46, 0x00, 0x0C];
+        let d = [
+            0x00, 0xA0, 1, 3, b'A', b'l', 0, 2, 1, 0x77, 5, 0x46, 0x00, 0x0C,
+        ];
         let c = parse_char_create(&d).unwrap();
         assert_eq!(
             c,
-            CharCreate { slot: 1, name: "Al".into(), race: 2, gender: 1, hair_style: 5, hair_color: 70, face: 12 }
+            CharCreate {
+                slot: 1,
+                name: "Al".into(),
+                race: 2,
+                gender: 1,
+                hair_style: 5,
+                hair_color: 70,
+                face: 12
+            }
         );
         assert_eq!(parse_char_create(&d[..13]), None);
         assert_eq!(parse_char_create(&[0x00, 0xA0, 1]), None);
@@ -683,15 +743,29 @@ mod tests {
         let mut d = vec![0x00, 0xA0, 0, 252, b'x'];
         d.resize(260, 0);
         let c = parse_char_create(&d).unwrap();
-        assert_eq!((c.race, c.gender, c.hair_style, c.hair_color), (0x00, 0xA0, 252, b'x'));
+        assert_eq!(
+            (c.race, c.gender, c.hair_style, c.hair_color),
+            (0x00, 0xA0, 252, b'x')
+        );
     }
 
     #[test]
     fn parse_char_delete_bytes() {
         let d = [0x00, 0xA5, 2, 5, b'a', b'b', b'c', b'd', 0];
-        assert_eq!(parse_char_delete(&d).unwrap(), CharDelete { slot: 2, delete_password: "abcd".into() });
+        assert_eq!(
+            parse_char_delete(&d).unwrap(),
+            CharDelete {
+                slot: 2,
+                delete_password: "abcd".into()
+            }
+        );
         // L=0 wraps to 255 bytes (zero-filled past the end).
-        assert_eq!(parse_char_delete(&[0x00, 0xA5, 0, 0]).unwrap().delete_password, "\0".repeat(255));
+        assert_eq!(
+            parse_char_delete(&[0x00, 0xA5, 0, 0])
+                .unwrap()
+                .delete_password,
+            "\0".repeat(255)
+        );
         assert_eq!(parse_char_delete(&[0x00, 0xA5, 1]), None);
     }
 
@@ -706,7 +780,10 @@ mod tests {
         let d = [0x00, 0xC9, 3, b'B', b'o', 0, 4, b'h', b'i', b'!', 0];
         assert_eq!(
             parse_chat_whisper(&d).unwrap(),
-            ChatWhisper { receiver: "Bo".into(), content: "hi!".into() }
+            ChatWhisper {
+                receiver: "Bo".into(),
+                content: "hi!".into()
+            }
         );
         assert_eq!(parse_chat_whisper(&d[..6]), None); // no content length byte at 3+r
     }
@@ -730,7 +807,13 @@ mod tests {
     fn friend_detail_update_parse() {
         // level = low byte of the u16 at [4]: 0x012C -> 0x2C.
         let d = [0x00, 0xE1, 0x00, 0x05, 0x01, 0x2C, 0x00, 0x07];
-        assert_eq!(parse_friend_detail_update(&d), Some(FriendDetailUpdate { job: 5, level: 0x2C }));
+        assert_eq!(
+            parse_friend_detail_update(&d),
+            Some(FriendDetailUpdate {
+                job: 5,
+                level: 0x2C
+            })
+        );
         assert_eq!(parse_friend_detail_update(&d[..5]), None);
     }
 
@@ -739,7 +822,10 @@ mod tests {
         let d = [0x01, 0x09, 0x11, 0x22, 0x33, 0x44, 0x5F, 0x00, 0x00, 0x00];
         assert_eq!(
             parse_ring_emblem(&d),
-            Some(RingEmblemReq { ring_id: 0x1122_3344, update_time: 0x5F00_0000 })
+            Some(RingEmblemReq {
+                ring_id: 0x1122_3344,
+                update_time: 0x5F00_0000
+            })
         );
         assert_eq!(parse_ring_emblem(&d[..9]), None);
     }
@@ -749,7 +835,12 @@ mod tests {
         let d = [0x02, 0x26, 0xFF, 2, 0xFF, 10, 20, 3];
         assert_eq!(
             parse_tamaire_list_request(&d),
-            Some(TamaireListRequest { page: 2, min_level: 10, max_level: 20, job_type: 3 })
+            Some(TamaireListRequest {
+                page: 2,
+                min_level: 10,
+                max_level: 20,
+                job_type: 3
+            })
         );
         assert_eq!(parse_tamaire_list_request(&d[..7]), None);
     }
@@ -781,7 +872,10 @@ mod tests {
     fn fixed_small_packets() {
         // The preamble as a hex string, parsed independently of `preamble()`.
         let cs = "FF FF E8 6A 6A CA DC E8 06 05 2B 29 F8 96 2F 86 7C AB 2A 57 AD 30";
-        let want: Vec<u8> = cs.split(' ').map(|h| u8::from_str_radix(h, 16).unwrap()).collect();
+        let want: Vec<u8> = cs
+            .split(' ')
+            .map(|h| u8::from_str_radix(h, 16).unwrap())
+            .collect();
         assert_eq!(preamble(), want);
         assert_eq!(id_only(S_CHAR_STATUS_PRE), [0x00, 0x2B]);
         assert_eq!(id_only(S_FRIEND_LIST_END), [0x00, 0xDE]);
@@ -794,7 +888,10 @@ mod tests {
     #[test]
     fn version_ack_echo() {
         // 10 bytes: opcode 0x0002 at 0, version at 4.
-        assert_eq!(version_ack(&[1, 2, 3, 4, 5, 6]), [0x00, 0x02, 0, 0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(
+            version_ack(&[1, 2, 3, 4, 5, 6]),
+            [0x00, 0x02, 0, 0, 1, 2, 3, 4, 5, 6]
+        );
     }
 
     #[test]
@@ -814,10 +911,16 @@ mod tests {
 
     #[test]
     fn acks() {
-        assert_eq!(char_create_ack(CREATE_NAME_CONFLICT), [0x00, 0xA1, 0xFF, 0xFF, 0xFF, 0x9E]);
+        assert_eq!(
+            char_create_ack(CREATE_NAME_CONFLICT),
+            [0x00, 0xA1, 0xFF, 0xFF, 0xFF, 0x9E]
+        );
         assert_eq!(char_delete_ack(DELETE_WRONG_PASSWORD), [0x00, 0xA6, 0x9C]);
         // 30204000 = 0x01CCE060
-        assert_eq!(char_select_ack(30_204_000), [0x00, 0xA8, 0x01, 0xCC, 0xE0, 0x60]);
+        assert_eq!(
+            char_select_ack(30_204_000),
+            [0x00, 0xA8, 0x01, 0xCC, 0xE0, 0x60]
+        );
     }
 
     #[test]
@@ -832,8 +935,14 @@ mod tests {
     #[test]
     fn chat_packets() {
         // system-message: i32 type, len n+1, text, NUL, extra 0 -> 9+n.
-        assert_eq!(chat_system_message(1, "hi"), [0x00, 0xBF, 0, 0, 0, 1, 3, b'h', b'i', 0, 0]);
-        assert_eq!(chat_whisper("A", "hi"), [0x00, 0xCE, 2, b'A', 0, 3, b'h', b'i', 0]);
+        assert_eq!(
+            chat_system_message(1, "hi"),
+            [0x00, 0xBF, 0, 0, 0, 1, 3, b'h', b'i', 0, 0]
+        );
+        assert_eq!(
+            chat_whisper("A", "hi"),
+            [0x00, 0xCE, 2, b'A', 0, 3, b'h', b'i', 0]
+        );
         assert_eq!(
             chat_whisper_failed("Bo"),
             [0x00, 0xCA, 0xFF, 0xFF, 0xFF, 0xFF, 3, b'B', b'o', 0]
@@ -842,9 +951,15 @@ mod tests {
 
     #[test]
     fn friend_packets() {
-        assert_eq!(friend_add(0x10, "A"), [0x00, 0xD3, 0, 0, 0, 0x10, 2, b'A', 0]);
+        assert_eq!(
+            friend_add(0x10, "A"),
+            [0x00, 0xD3, 0, 0, 0, 0x10, 2, b'A', 0]
+        );
         assert_eq!(friend_add_ok(5), [0x00, 0xD5, 0, 0, 0, 5]);
-        assert_eq!(friend_add_failed(FRIEND_CANNOT_FIND_TARGET), [0x00, 0xD6, 0xFF, 0xFF, 0xFF, 0xFB]);
+        assert_eq!(
+            friend_add_failed(FRIEND_CANNOT_FIND_TARGET),
+            [0x00, 0xD6, 0xFF, 0xFF, 0xFF, 0xFB]
+        );
         assert_eq!(friend_delete(7), [0x00, 0xD8, 0, 0, 0, 7]);
         assert_eq!(
             friend_detail_update(0x10, 1, 2, 2),
@@ -854,7 +969,10 @@ mod tests {
             friend_map_update(0x10, 30_204_000),
             [0x00, 0xE8, 0, 0, 0, 0x10, 0x01, 0xCC, 0xE0, 0x60]
         );
-        assert_eq!(friend_status_update(0x10, 0), [0x00, 0xED, 0, 0, 0, 0x10, 0]);
+        assert_eq!(
+            friend_status_update(0x10, 0),
+            [0x00, 0xED, 0, 0, 0, 0x10, 0]
+        );
     }
 
     #[test]
@@ -864,8 +982,8 @@ mod tests {
         assert_eq!(
             friend_char_info(0x10, "A", 1, 2, 3, 30_204_000, 1),
             [
-                0x00, 0xDC, 0, 0, 0, 0x10, 2, b'A', 0, 4, 0, 1, 0, 2, 0, 3, 0x01, 0xCC, 0xE0, 0x60, 1,
-                1, 0
+                0x00, 0xDC, 0, 0, 0, 0x10, 2, b'A', 0, 4, 0, 1, 0, 2, 0, 3, 0x01, 0xCC, 0xE0, 0x60,
+                1, 1, 0
             ]
         );
     }
@@ -875,8 +993,16 @@ mod tests {
         let date = at(60);
         // A: result 0, ring, second result 0, FD, i32 len, blob, u32 date at 16+len; total 20+len.
         assert_eq!(
-            ring_emblem(7, &RingEmblem::Changed { data: vec![0xAA, 0xBB], date }),
-            [0x01, 0x0A, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0xFD, 0, 0, 0, 2, 0xAA, 0xBB, 0, 0, 0, 60]
+            ring_emblem(
+                7,
+                &RingEmblem::Changed {
+                    data: vec![0xAA, 0xBB],
+                    date
+                }
+            ),
+            [
+                0x01, 0x0A, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0xFD, 0, 0, 0, 2, 0xAA, 0xBB, 0, 0, 0, 60
+            ]
         );
         // B: result 1, second result 0, [11] 0, date at 12; 16 bytes.
         assert_eq!(
@@ -894,13 +1020,24 @@ mod tests {
     fn wrp_list_bytes() {
         assert_eq!(wrp_list(&[]), [0x01, 0x73, 0, 0, 0, 0, 0, 0, 0]);
         let list = [
-            WrpEntry { name: "Ab".into(), job: 3, wrp: 100, level: 50, ..Default::default() },
-            WrpEntry { name: "C".into(), job: 4, wrp: -1, ..Default::default() },
+            WrpEntry {
+                name: "Ab".into(),
+                job: 3,
+                wrp: 100,
+                level: 50,
+                ..Default::default()
+            },
+            WrpEntry {
+                name: "C".into(),
+                job: 4,
+                wrp: -1,
+                ..Default::default()
+            },
         ];
         // ranks | tstr names | dominion lv (0) | dominion jlv (0) | job | i32 wrp | u32 type
         let want = [
-            0x01, 0x73, 2, 0, 0, 0, 1, 0, 0, 0, 2, 2, 2, b'A', b'b', 1, b'C', 2, 0, 0, 2, 0, 0, 2, 3, 4,
-            2, 0, 0, 0, 100, 0xFF, 0xFF, 0xFF, 0xFF, 2, 0, 0, 0, 10, 0, 0, 0, 1,
+            0x01, 0x73, 2, 0, 0, 0, 1, 0, 0, 0, 2, 2, 2, b'A', b'b', 1, b'C', 2, 0, 0, 2, 0, 0, 2,
+            3, 4, 2, 0, 0, 0, 100, 0xFF, 0xFF, 0xFF, 0xFF, 2, 0, 0, 0, 10, 0, 0, 0, 1,
         ];
         assert_eq!(wrp_list(&list), want);
         assert_eq!(want.len(), 9 + 16 * 2 + 3);
@@ -917,7 +1054,9 @@ mod tests {
             ..Default::default()
         };
         // id, date, str name, str title, 10, 10 x u32, 10, 10 x u16; total 74+a+b.
-        let mut want = vec![0x01, 0xF4, 0, 0, 0, 5, 0, 0, 0, 60, 2, b'A', 0, 2, b'T', 0, 10, 0, 0, 0, 100];
+        let mut want = vec![
+            0x01, 0xF4, 0, 0, 0, 5, 0, 0, 0, 60, 2, b'A', 0, 2, b'T', 0, 10, 0, 0, 0, 100,
+        ];
         want.resize(want.len() + 36, 0);
         want.extend_from_slice(&[10, 0, 2]);
         want.resize(want.len() + 18, 0);
@@ -926,7 +1065,13 @@ mod tests {
     }
 
     fn lending(base_level: u8, name: &str) -> TamaireLending {
-        TamaireLending { lender: 0x10, lender_name: name.into(), job_type: 2, base_level, ..Default::default() }
+        TamaireLending {
+            lender: 0x10,
+            lender_name: name.into(),
+            job_type: 2,
+            base_level,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -935,17 +1080,23 @@ mod tests {
         // d = 3 -> 10. 21 bytes in total.
         assert_eq!(
             tamaire_list(&[lending(13, "AB")], 10),
-            [0x02, 0x27, 0, 1, 0, 0, 0, 0x10, 1, 13, 1, 2, 1, 2, b'A', b'B', 1, 0, 1, 0, 10]
+            [
+                0x02, 0x27, 0, 1, 0, 0, 0, 0x10, 1, 13, 1, 2, 1, 2, b'A', b'B', 1, 0, 1, 0, 10
+            ]
         );
         // d = 20: both the 16..20 and 20..105 branches write -> 100, 100; buffer grows by 2.
         assert_eq!(
             tamaire_list(&[lending(30, "")], 10),
-            [0x02, 0x27, 0, 1, 0, 0, 0, 0x10, 1, 30, 1, 2, 1, 0, 1, 0, 1, 0, 100, 0, 100]
+            [
+                0x02, 0x27, 0, 1, 0, 0, 0, 0x10, 1, 30, 1, 2, 1, 0, 1, 0, 1, 0, 100, 0, 100
+            ]
         );
         // d = 115: nothing written, preallocated tail stays 00 00.
         assert_eq!(
             tamaire_list(&[lending(120, "")], 5),
-            [0x02, 0x27, 0, 1, 0, 0, 0, 0x10, 1, 120, 1, 2, 1, 0, 1, 0, 1, 0, 0]
+            [
+                0x02, 0x27, 0, 1, 0, 0, 0, 0x10, 1, 120, 1, 2, 1, 0, 1, 0, 1, 0, 0
+            ]
         );
         // d = 104 -> (84/5)*50+100 = 900 = 0x0384; d = 106 -> 980 = 0x03D4.
         let t = tamaire_list(&[lending(105, ""), lending(107, "")], 1);
@@ -964,12 +1115,17 @@ mod tests {
         let mut want = vec![0u8; 156];
         want[1] = 0x28;
         want[2] = 4;
-        for i in [7, 12, 17, 22, 31, 36, 45, 50, 60, 65, 70, 75, 80, 97, 102, 107, 116, 121, 126] {
+        for i in [
+            7, 12, 17, 22, 31, 36, 45, 50, 60, 65, 70, 75, 80, 97, 102, 107, 116, 121, 126,
+        ] {
             want[i] = 4;
         }
         assert_eq!(char_data(&[]), want);
         // Non-empty list with no char in slot 0..3: no count is written, everything stays 0.
-        let stray = CharSummary { slot: 7, ..Default::default() };
+        let stray = CharSummary {
+            slot: 7,
+            ..Default::default()
+        };
         let mut zero = vec![0u8; 156];
         zero[1] = 0x28;
         assert_eq!(char_data(&[stray]), zero);
@@ -1008,7 +1164,9 @@ mod tests {
         w[4] = 2;
         w[5] = b'A';
         w[6] = b'b';
-        for off in [0, 5, 10, 15, 24, 29, 38, 43, 53, 58, 63, 68, 73, 90, 95, 100, 109, 114, 119] {
+        for off in [
+            0, 5, 10, 15, 24, 29, 38, 43, 53, 58, 63, 68, 73, 90, 95, 100, 109, 114, 119,
+        ] {
             w[9 + off] = 4;
         }
         // slot i=1 (`off + 1 + i*w`): u8 at D+off+2, u16 at D+off+3, u32 at D+off+5.
@@ -1036,7 +1194,10 @@ mod tests {
 
     #[test]
     fn char_equip_bytes() {
-        let mut c = CharSummary { slot: 2, ..Default::default() };
+        let mut c = CharSummary {
+            slot: 2,
+            ..Default::default()
+        };
         c.equip_display[0] = 0x11;
         c.equip_display[13] = 0x22;
         // 230 bytes, 0x0E at 2/59/116/173; slot 2 values at 3+114+4j: j=0 -> 117..121, j=13 -> 169..173.

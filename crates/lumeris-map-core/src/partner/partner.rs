@@ -1106,7 +1106,6 @@ pub fn send_partner(w: &mut World, pc: ActorKey, item_slot: u32) {
                 is_an_ai: m.is_an_ai,
             }
         });
-    let ai = (crate::hooks::hooks().partner_ai.new_partner_ai)(k, pc, mode);
     if !crate::world::actors::register_actor(w, k, map) {
         crate::world::actors::drop_actor(w, k);
         if let Ok(p) = w.pc_mut(pc) {
@@ -1117,9 +1116,14 @@ pub fn send_partner(w: &mut World, pc: ActorKey, item_slot: u32) {
     let Some(k) = crate::world::actors::current_key(w, k) else {
         return;
     };
+    // registering hides the actor and assigns its id; the AI is made from the final key, or its runner finds nothing
+    if let Ok(a) = w.actor_mut(k) {
+        a.invisible = false;
+    }
     if let Ok(p) = w.pc_mut(pc) {
         p.partner = Some(k);
     }
+    let ai = (crate::hooks::hooks().partner_ai.new_partner_ai)(k, pc, mode);
     if let Ok(rt) = w.actor_rt_mut(k) {
         rt.partner_ai = ai;
     }
@@ -1336,16 +1340,20 @@ pub fn send_partner_as_unit(w: &mut World, pc: ActorKey) -> bool {
     let bonus = unit_bonus(&unit.base, unit.unit_level);
     let (name, lv) = (unit.name.clone(), unit.unit_level);
     let k = crate::world::actors::insert_actor(w, Actor::PartnerUnit(Box::new(unit)), HandlerKind::Partner);
-    let ai = (crate::hooks::hooks().partner_ai.new_partner_ai)(k, pc, crate::hooks::PartnerAiMode::default());
     if !crate::world::actors::register_actor(w, k, map) {
         crate::world::actors::drop_actor(w, k);
         return false;
     }
     let Some(k) = crate::world::actors::current_key(w, k) else { return false };
+    let ai = (crate::hooks::hooks().partner_ai.new_partner_ai)(k, pc, crate::hooks::PartnerAiMode::default());
     if let Ok(rt) = w.actor_rt_mut(k) {
         rt.partner_ai = ai;
     }
     with_partner_ai(w, k, |ai, w| ai.start(w));
+    // registering hides the actor; the summon shows it again
+    if let Ok(a) = w.actor_mut(k) {
+        a.invisible = false;
+    }
     if let Ok(p) = w.pc_mut(pc) {
         (p.partner_unit, p.is_in_capture_mode) = (Some(k), true);
     }

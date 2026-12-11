@@ -311,17 +311,19 @@ pub fn send_quest_login_burst(w: &mut World, sid: SessionId) {
     send_quest_status(w, sid);
 }
 
-/// Sends the NPC states of the PC's map at map load: NPC table order, pages of 100.
+/// Sends the NPC states of the PC's map at map load: NPC table order, pages of 100. Only NPCs whose state the script
+/// or the PC sets are sent: a "hidden" entry hides the NPC in the client even when its data shows it.
 pub fn send_npc_states(w: &mut World, sid: SessionId) {
     let Some(pc) = w.session_pc(sid).ok().and_then(|k| w.pc(k).ok()) else {
         return;
     };
+    let script_says = w.script.npc_visibility;
     let states: Vec<(u32, bool)> = gd()
         .npcs
         .0
         .iter()
         .filter(|n| n.map_id == pc.map_id)
-        .map(|n| (n.id, pc.npc_states.get(&n.id).copied().unwrap_or(false)))
+        .filter_map(|n| Some((n.id, script_says(pc, n.id).or_else(|| pc.npc_states.get(&n.id).copied())?)))
         .collect();
     for page in states.chunks(100) {
         w.send(sid, P::npc_states(page));

@@ -823,6 +823,21 @@ fn move_into_wall_or_while_stunned_is_refused() {
     drain(&mut b.rx);
 }
 
+/// A step that cuts a wall corner by less than a quarter tile is applied (the client walks that way).
+#[test]
+fn move_cutting_a_wall_corner_is_applied() {
+    let (mut w, a, _b) = two(0, 500);
+    let k = w.session_pc(a.sid).unwrap();
+    let mut walls = info(MAP).clone();
+    let mut cells = vec![2; 10000];
+    cells[50 * 100 + 50] = 0;
+    walls.walkable = cells.into();
+    w.maps.get_mut(&MAP).unwrap().info = Box::leak(Box::new(walls));
+    // (49.5, 49.5) to (51.5, 50.7): the half-way sample (50.5, 50.1) sits 0.1 tile inside the blocked cell (50, 50)
+    on_move(&mut w, a.sid, &mut move_pkt(200, -120, 90, 7)).unwrap();
+    assert_eq!(w.actor(k).unwrap().x, 200);
+}
+
 /// security: a step through a wall column is refused (every cell on the way is checked, not only the target); a PC
 /// standing on a blocked cell may move within that blocked run or off it, never from a walkable cell onto one; a rooted
 /// (CannotMove) PC does not move.

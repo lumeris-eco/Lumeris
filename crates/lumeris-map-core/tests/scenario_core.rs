@@ -174,16 +174,17 @@ async fn login_char_slot_map_loaded_sequence() {
         0x025D, 0x09EC, 0x0221, 0x021C, 0x0212, 0x09E8, 0x0217, 0x0230, 0x0244, 0x023A, 0x0235, 0x0FA7, 0x1D06, 0x1CE8,
         0x0695,
     ];
-    // + `send_equip` 0x09E9, quest-point 0x196E, the bond list after `send_player_info`, and `send_npc_states` 0x05E2.
+    // + `send_equip` 0x09E9, quest-point 0x196E and the bond list after `send_player_info`
+    // (`send_npc_states` 0x05E2 is absent: no NPC on the fixture map has a set state).
     let mut want = vec![0x0223, 0x09E9, 0x157C, 0x196E, 0x1BBC, 0x1BBC, 0x2549, 0x0236];
     want.extend(player_info);
-    want.extend([0x1FEA, 0x1FEA, 0x1FEA, 0x1FEA, 0x1FEC, 0x1B67, 0x05E2, 0x1239, 0x1239, 0x1F72]);
+    want.extend([0x1FEA, 0x1FEA, 0x1FEA, 0x1FEA, 0x1FEC, 0x1B67, 0x1239, 0x1239, 0x1F72]);
     assert_subsequence(&got, &want);
     // a WRP ranking update (0x0236) may follow, broadcast when the ranking finishes loading from the DB
     let n = loaded.len() - usize::from(got.last() == Some(&0x0236));
-    assert_eq!(got[n - 5..n], [0x1B67, 0x05E2, 0x1239, 0x1239, 0x1F72], "{got:04X?}");
+    assert_eq!(got[n - 4..n], [0x1B67, 0x1239, 0x1239, 0x1F72], "{got:04X?}");
     // login-finished with actor id 0 (intentional: the id is never set), actor-speed 410, show-dailystamp{1}
-    assert_eq!(loaded[n - 5], hex("1B 67 00 00 00 00 00"));
+    assert_eq!(loaded[n - 4], hex("1B 67 00 00 00 00 00"));
     let mut speed410 = hex("12 39");
     speed410.extend(id.to_be_bytes());
     speed410.extend(hex("01 9A"));

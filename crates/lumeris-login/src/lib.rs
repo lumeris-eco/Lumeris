@@ -11,8 +11,9 @@ use std::time::Instant;
 
 use lumeris_db::item::data::ItemDb;
 use lumeris_db::pg::Db;
-use tokio::net::TcpListener;
+use lumeris_lib::handshake::SigningKey;
 use lumeris_lib::limiter::{ConnCounts, Failures, conn_keys};
+use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
 /// Concurrent connections (game clients + map servers). Past this, new connections wait in the
@@ -29,14 +30,33 @@ pub struct Server {
     pub(crate) conns_per_ip: Mutex<ConnCounts>,
     /// See `lumeris_lib::limiter`.
     pub(crate) login_failures: Mutex<Failures>,
+    /// Answers the client's signed challenge when the key is present.
+    pub handshake_key: Option<SigningKey>,
 }
 
 /// Accept loop; runs until the task is dropped.
 pub async fn run(cfg: config::Config, db: Db, items: ItemDb, listener: TcpListener) {
     if cfg.password == "lumeris" {
-        tracing::warn!("map-server password is the default \"lumeris\"; change <Password> in LumerisLogin.xml");
+        tracing::warn!(
+            "map-server password is the default \"lumeris\"; change <Password> in LumerisLogin.xml"
+        );
     }
-    let srv = Arc::new(Server { cfg, db, items, world: Mutex::default(), wrp_cache: Mutex::default(), login_failures: Mutex::default(), conns_per_ip: Mutex::default() });
+    let handshake_key = SigningKey::from_env();
+    if handshake_key.is_none() {
+        tracing::warn!(
+            "signed client handshake disabled: LUMERIS_HANDSHAKE_N/D are not set or invalid"
+        );
+    }
+    let srv = Arc::new(Server {
+        cfg,
+        db,
+        items,
+        world: Mutex::default(),
+        wrp_cache: Mutex::default(),
+        login_failures: Mutex::default(),
+        conns_per_ip: Mutex::default(),
+        handshake_key,
+    });
     let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {
         let permit = slots.clone().acquire_owned().await.unwrap();

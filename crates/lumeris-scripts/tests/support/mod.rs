@@ -12,14 +12,14 @@ use std::time::Duration;
 pub use common::*;
 use lumeris_db::actor::MaskFlags;
 use lumeris_db::ids::{ActorKey, CharId};
-use lumeris_db::item::{blob, ContainerType};
+use lumeris_db::item::{ContainerType, blob};
 use lumeris_db::model::NewChar;
 use lumeris_db::pg::{md5_hex, password_challenge};
+use lumeris_map_core::SessionId;
 use lumeris_map_core::config::{self, Config};
 use lumeris_map_core::script::registry::Registry;
 use lumeris_map_core::script::{self, EventDef};
 use lumeris_map_core::world::World;
-use lumeris_map_core::SessionId;
 
 /// Installs the config once per test binary, hosting the fixture maps and `maps` (the maps the scripts warp to). Only
 /// the first call of a binary counts.

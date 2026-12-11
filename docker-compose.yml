@@ -18,6 +18,8 @@ x-server: &server
     LUMERIS_DB_USER: ${LUMERIS_DB_USER:-lumeris}
     LUMERIS_DB_PASSWORD: ${LUMERIS_DB_PASSWORD:?set LUMERIS_DB_PASSWORD in .env}
     LUMERIS_PUBLIC_HOST: ${LUMERIS_PUBLIC_HOST:?set LUMERIS_PUBLIC_HOST in .env}
+    LUMERIS_HANDSHAKE_N: ${LUMERIS_HANDSHAKE_N:-}
+    LUMERIS_HANDSHAKE_D: ${LUMERIS_HANDSHAKE_D:-}
   depends_on:
     postgres:
       condition: service_healthy

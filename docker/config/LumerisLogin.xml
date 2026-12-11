@@ -42,7 +42,7 @@
     <VIT>10</VIT>
     <AGI>4</AGI>
     <MAG>3</MAG>
-    <StartMap>30204000</StartMap>
+    <StartMap>30203000</StartMap>
     <StartX>15</StartX>
     <StartY>16</StartY>
   </StartStatus>
@@ -66,9 +66,9 @@
     <VIT>1</VIT>
     <AGI>5</AGI>
     <MAG>8</MAG>
-    <StartMap>30204000</StartMap>
-    <StartX>15</StartX>
-    <StartY>16</StartY>
+    <StartMap>30205000</StartMap>
+    <StartX>17</StartX>
+    <StartY>15</StartY>
   </StartStatus>
 
   <StartStatus race="DEM">

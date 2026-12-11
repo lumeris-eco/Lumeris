@@ -71,6 +71,8 @@ pub struct MapInfo {
     pub fish: HashMap<u16, u32>,
     /// Row-major. 0 impassable, 2 passable, 4 cannot see past.
     pub walkable: Box<[u8]>,
+    /// Cells passable in the map file that an object footprint (`MapObjects.dat`) made impassable in `walkable`.
+    pub object_cells: std::collections::HashSet<u16>,
     /// One grid per element.
     pub elements: ElementArray<ElementPlane>,
     /// File order.
@@ -96,6 +98,12 @@ impl MapInfo {
     /// `walkable[x, y]`; `None` out of range.
     pub fn walkable_at(&self, x: u8, y: u8) -> Option<u8> {
         self.cell(x, y).and_then(|i| self.walkable.get(i).copied())
+    }
+
+    /// Passable in the map file itself (the client's tile grid), object footprints ignored; `None` out of range.
+    pub fn tile_passable_at(&self, x: u8, y: u8) -> Option<bool> {
+        let i = self.cell(x, y)?;
+        Some(self.walkable.get(i).is_some_and(|&c| c != 0) || self.object_cells.contains(&(i as u16)))
     }
 
     /// Field element of a tile; `None` out of range.

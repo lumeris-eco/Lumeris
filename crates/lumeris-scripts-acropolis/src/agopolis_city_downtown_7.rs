@@ -5,7 +5,7 @@ use futures::future::BoxFuture;
 use lumeris_db::item::EquipSlot;
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptResult};
-use lumeris_scripts::flags::{Halloween_00, Knights, TutorialStep};
+use lumeris_scripts::flags::{Halloween_00, Knights};
 
 /// An event whose NPC has nothing to say: the click only ends the dialog.
 fn nothing(_ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
@@ -339,53 +339,6 @@ fn green_shield_priest(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     })
 }
 
-// ---- Uptown East Drawbridge: Dark Feather (18001641) --------------------------------------------------------------
-
-const DARK_FEATHER: &str = "Dark Feather";
-const SUB_STEP: &str = "Tutorial_SubStep";
-const CHITIN: u32 = 10001350;
-const WILLY_DO_PLUSHIE: u32 = 10063700;
-
-/// Dark Feather Alma (18001641), Uptown East Drawbridge (map 10023100): first tutorial step; trades a Chitin for a
-/// Willy Do plushie after the Crawler hunt.
-pub const DARK_FEATHER_ALMA: EventDef =
-    event_def(18001641, "Script.M10023100.S18001641", EventKind::Npc, dark_feather_alma);
-
-fn dark_feather_alma(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move {
-        let (done, sub) = ctx.pc_mut(|pc| (pc.c_mask.test_flag(TutorialStep::Step1Done), pc.c_int[SUB_STEP]))?;
-        if done {
-            return ctx.say_t(131, "Thanks for your help earlier!$R;$RYou did a great job!$R;", DARK_FEATHER);
-        }
-        if sub >= 2 {
-            if ctx.count_item(CHITIN)? >= 1 {
-                ctx.say_t(131, "Oh, you got the Chitin!$R;$RAnd you defeated the Crawlers too?$R;$PGreat work!$R;$PHere, take this as a reward!$R;", DARK_FEATHER)?;
-                // security: the Chitin and the plushie change hands in one step; a full bag changes nothing
-                if !ctx.exchange(&[(CHITIN, 1)], &[(WILLY_DO_PLUSHIE, 1)])? {
-                    return Ok(());
-                }
-                ctx.say_npc_t(0, 0, "Received Willy Do Plushie!$R;", " ")?;
-                ctx.say_t(131, "Now go report to Teacher Amis$R;at the Sky Garden!$R;", DARK_FEATHER)?;
-                ctx.pc_mut(|pc| {
-                    pc.c_mask.set_flag(TutorialStep::Step1Done, true);
-                    pc.c_int[SUB_STEP] = 0;
-                })?;
-                return ctx.navigate(0, 0);
-            }
-            return ctx.say_t(131, "You still need to:$R;$P- Defeat Crawlers x5$R;$P- Gather Chitin x1$R;$RCome back when you're done!$R;", DARK_FEATHER);
-        }
-        ctx.say_t(131, "Hello there!$R;$RI'm Dark Feather.$R;$PTeacher Amis sent you?$R;$RThen you must be the new adventurer!$R;", DARK_FEATHER)?;
-        ctx.say_t(131, "I have a small favor to ask.$R;$RThe Crawlers in East Akronia Plains$R;have been causing trouble.$R;$PCan you defeat 5 of them$R;and bring me 1 Chitin?$R;", DARK_FEATHER)?;
-        if ctx.select("Accept the request?", "", &["Sure!", "Not right now"]).await? == 1 {
-            ctx.say_t(131, "Thank you!$R;$RYou can find Crawlers in$R;East Akronia Plains.$R;$PDefeat 5 of them and gather$R;1 Chitin, then come back!$R;", DARK_FEATHER)?;
-            ctx.pc_mut(|pc| pc.c_int[SUB_STEP] = 2)?;
-            ctx.navigate(0, 0)
-        } else {
-            ctx.say_t(131, "No problem!$R;$RCome back when you're ready!$R;", DARK_FEATHER)
-        }
-    })
-}
-
 pub static EVENTS: &[EventDef] = &[
     THEATER_LADY_1,
     THEATER_MANAGER_1,
@@ -406,5 +359,4 @@ pub static EVENTS: &[EventDef] = &[
     COMMANDER_OFFICE_GUARD,
     EAST_ARMY_KNIGHT_COMMANDER,
     GREEN_SHIELD_PRIEST,
-    DARK_FEATHER_ALMA,
 ];

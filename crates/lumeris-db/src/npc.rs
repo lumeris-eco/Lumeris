@@ -70,11 +70,22 @@ pub fn parse_npcs(text: &str) -> (NpcDb, LoadStat) {
     (NpcDb(t), st)
 }
 
-/// Loads `npc.csv`.
+/// Loads `npc.csv`, then `npc2.csv` when present (its NPCs, such as Amis and the tutorial NPCs, are clicked like
+/// any other; an id in both keeps the `npc.csv` row).
 pub fn load(cx: &mut LoadCx) -> Result<NpcDb, LoadError> {
     const FILE: &str = "DB/npc.csv";
-    let (db, st) = parse_npcs(&cx.read_text(FILE)?);
+    const FILE2: &str = "DB/npc2.csv";
+    let (mut db, st) = parse_npcs(&cx.read_text(FILE)?);
     cx.report.push(LoadStat { file: FILE.into(), ..st });
+    if let Some(text) = cx.read_text_opt(FILE2) {
+        let (more, mut st) = parse_npcs(&text);
+        for n in more.0.iter() {
+            if !db.0.insert(n.id, n.clone(), Dup::FirstWins) {
+                st.dups += 1;
+            }
+        }
+        cx.report.push(LoadStat { file: FILE2.into(), ..st });
+    }
     Ok(db)
 }
 

@@ -13,9 +13,6 @@ fn nothing(_ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 }
 
 const SUB_STEP: &str = "Tutorial_SubStep";
-/// Once-keys for Bau's potions and stamp: a sub step reset by Amis does not give them again.
-const BAU_POTIONS: &str = "Tutorial_BauPotions";
-const BAU_STAMP: &str = "Tutorial_BauStamp";
 
 // ---- Uptown: Baruru (18001907) -------------------------------------------------------------------------------------
 
@@ -92,113 +89,6 @@ fn baruru_alma(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 "No problem!$R;$RCome back when you're ready!$R;",
                 BARURU,
             )
-        }
-    })
-}
-
-// ---- Uptown: Bau (18001787) ----------------------------------------------------------------------------------------
-
-const BAU: &str = "Bau";
-
-/// Bau (18001787), Uptown (map 10023000): the tutorial Milk Pitcher errand, its potions and the Bau Stamp.
-pub const BAU_ALMA: EventDef = event_def(
-    18001787,
-    "Script.M10023000.S18001787",
-    EventKind::Npc,
-    bau_alma,
-);
-
-fn bau_alma(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move {
-        let (done, sub) = ctx.pc_mut(|pc| {
-            (
-                pc.c_mask.test_flag(TutorialStep::Step2Done),
-                pc.c_int[SUB_STEP],
-            )
-        })?;
-        if done {
-            return ctx.say_t(
-                131,
-                "Thanks again for your help!$R;$RThe milk was delicious!$R;",
-                BAU,
-            );
-        }
-        if sub >= 3 {
-            ctx.say_t(
-                131,
-                "You got everything?$R;$RGreat! Go report to Moo-Moo$R;and then Teacher Amis!$R;",
-                BAU,
-            )?;
-            return ctx.navigate(0, 0);
-        }
-        if sub >= 2 {
-            if ctx.count_item(10001351)? >= 1 {
-                ctx.say_t(131, "Oh, you got the milk!$R;$RAnd you defeated the Milk Pitchers?$R;$PThank you so much!$R;$PHere, take this stamp!$R;", BAU)?;
-                // security: the stamp comes once per character; a sub step reset by Amis does not repeat it
-                let first = ctx.pc_mut(|pc| {
-                    let first = pc.c_int[BAU_STAMP] == 0;
-                    pc.c_int[BAU_STAMP] = 1;
-                    first
-                })?;
-                if first {
-                    // gift: once per character, guarded by Tutorial_BauStamp set just above
-                    ctx.give_item(10063701, 1, 0, 0)?;
-                    ctx.say_npc_t(0, 0, "Received Bau Stamp!$R;", " ")?;
-                }
-                ctx.say_t(
-                    131,
-                    "Now go talk to the Airship Craftsman$R;in Uptown, then report to$R;Teacher Amis!$R;",
-                    BAU,
-                )?;
-                ctx.pc_mut(|pc| pc.c_int[SUB_STEP] = 3)?;
-                return ctx.navigate(0, 0);
-            }
-            return ctx.say_t(131, "You still need to:$R;$P- Defeat Milk Pitchers x10$R;$P- Gather Milk x1$R;$RYou can find them in Akronia Forest!$R;", BAU);
-        }
-        ctx.say_t(
-            131,
-            "Hello!$R;$RI'm Bau!$R;$PMoo-Moo sent you?$R;$RThat's great!$R;",
-            BAU,
-        )?;
-        ctx.say_t(131, "I need some help.$R;$RThe Milk Pitchers in Akronia Forest$R;are making a mess.$R;$PCan you defeat 10 of them$R;and bring me 1 Milk?$R;", BAU)?;
-        if ctx
-            .select("Accept the request?", "", &["Of course!", "Not right now"])
-            .await?
-            == 1
-        {
-            // security: the potions come once; a quest already accepted or finished during the menu gives nothing.
-            // security: the potions come once per character; a sub step reset by Amis does not repeat them
-            let (done, sub, given) = ctx.pc_mut(|pc| {
-                let given = pc.c_int[BAU_POTIONS] != 0;
-                let done = pc.c_mask.test_flag(TutorialStep::Step2Done);
-                let sub = pc.c_int[SUB_STEP];
-                if !done && sub < 2 {
-                    pc.c_int[BAU_POTIONS] = 1;
-                }
-                (done, sub, given)
-            })?;
-            if done || sub >= 2 {
-                return Ok(());
-            }
-            ctx.say_t(131, "Thank you!$R;$RYou can find Milk Pitchers in$R;Akronia Forest.$R;$PDefeat 10 of them and gather$R;1 Milk, then come back!$R;", BAU)?;
-            if !given {
-                // gift: once per character, guarded by Tutorial_BauPotions set before the gifts
-                ctx.give_item(10000103, 10, 0, 0)?;
-                // gift: same once-guard as above
-                ctx.give_item(10000102, 10, 0, 0)?;
-                // gift: same once-guard as above
-                ctx.give_item(10000108, 10, 0, 0)?;
-                ctx.say_npc_t(
-                    0,
-                    0,
-                    "Received HP Potions x10,$R;MP Potions x10, SP Potions x10!$R;",
-                    " ",
-                )?;
-            }
-            ctx.pc_mut(|pc| pc.c_int[SUB_STEP] = 2)?;
-            ctx.navigate(0, 0)
-        } else {
-            ctx.say_t(131, "No problem!$R;$RCome back when you're ready!$R;", BAU)
         }
     })
 }
@@ -683,7 +573,6 @@ pub const BULLETIN_CIRCUIT_MACHINE: EventDef = event_def(
 
 pub static EVENTS: &[EventDef] = &[
     BARURU_ALMA,
-    BAU_ALMA,
     BERYL,
     BERYL_SUPPORTER_A,
     BERYL_SUPPORTER_B,

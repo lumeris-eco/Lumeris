@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use lumeris_db::pg::Db;
+use lumeris_lib::handshake::SigningKey;
 use lumeris_lib::limiter::{ConnCounts, Failures, conn_keys};
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
@@ -25,16 +26,25 @@ pub struct Server {
     /// Last map-server probe and its time. Async so concurrent logins wait for one probe instead of each opening a
     /// socket.
     pub(crate) map_probe: tokio::sync::Mutex<Option<(Instant, bool)>>,
+    /// Answers the client's signed challenge when the key is present.
+    pub handshake_key: Option<SigningKey>,
 }
 
 /// Accept loop; runs until the task is dropped.
 pub async fn run(cfg: config::Config, db: Db, listener: TcpListener) {
+    let handshake_key = SigningKey::from_env();
+    if handshake_key.is_none() {
+        tracing::warn!(
+            "signed client handshake disabled: LUMERIS_HANDSHAKE_N/D are not set or invalid"
+        );
+    }
     let srv = Arc::new(Server {
         cfg,
         db,
         conns_per_ip: Mutex::default(),
         login_failures: Mutex::default(),
         map_probe: Default::default(),
+        handshake_key,
     });
     let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {

@@ -2,12 +2,15 @@
 //! and the ruins where the prologue ends.
 
 use futures::future::BoxFuture;
+use lumeris_map_core::packets::quest as quest_packets;
 use lumeris_map_core::script::registry::{EventKind, event_def};
-use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptResult};
+use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
 use lumeris_scripts::flags::Beginner01;
 
 const TEETA: &str = "Teeta";
 const TITA: &str = "Tita";
+/// Where every race's first dream wakes up: Amis' airship, next to Amis.
+const AMIS_AIRSHIP: (u32, u8, u8) = (20081002, 13, 20);
 
 /// The body of an NPC without dialog: the click only ends the event.
 fn silent(_ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
@@ -26,7 +29,8 @@ fn dream_chimes(ctx: &mut ScriptCtx) -> ScriptResult {
 
 /// Opens a private Command Room instance (exit: map 10023100 at 250,132) and warps the PC to a random tile in it.
 fn warp_to_command_room(ctx: &mut ScriptCtx) -> ScriptResult {
-    let map = lumeris_scripts::bases::renew_instance(ctx, "Beginner_Map", 50030000, 10023100, 250, 132)?;
+    let map =
+        lumeris_scripts::bases::renew_instance(ctx, "Beginner_Map", 50030000, 10023100, 250, 132)?;
     let x = ctx.random(2, 9)? as u8;
     let y = ctx.random(2, 4)? as u8;
     ctx.warp(map as u32, x, y)
@@ -96,31 +100,351 @@ async fn long_dream(
     }
 }
 
+// ---- The first dream: the Picture Showhouse (2016-2017 tutorial) ------------------------------------------------
+// Lines follow the recorded dream scene; the client's own data has no NPC lines.
+
+const SHOWHOUSE: &str = "Picture Showhouse";
+const UNKNOWN: &str = "???";
+const ONE_POINT: &str = "One Point";
+/// Progress through the dream: 0 = not met, 1 = hammer given, 2 = growth explained, 3 = woken up.
+const DREAM_STEP: &str = "Dream_Step";
+/// The Picture Showhouse's face picture (the client's npc_face_pict.csv 40 "kamisibai1").
+const SHOWHOUSE_FACE: u32 = 40;
+/// The shelf that appears beside her while she reads the PC's talent: one of the client's spare NPCs (map 0 in its
+/// npc.csv) placed at tile (14, 20) and shown as the client's monsterpict.csv 41000003 "イリスアクティブスキル２本棚"
+/// (the glowing shelf of memories).
+const SHELF_NPC: u32 = 11002962;
+const SHELF_PICT: u32 = 18000991;
+/// The sparkle as the shelf appears and goes.
+const SHELF_EFFECT: u32 = 5601;
+const STURDY_HAMMER: u32 = 60044200;
+/// UI type of the status window (the client's show-UI list).
+const UI_STATUS: u32 = 1;
+
+/// The masked NPC (named with three question marks) of every race's first dream (`npc` on its dream map): the Picture Showhouse's talk, the Sturdy Hammer,
+/// the camera and status lessons, then waking up on Amis' airship. Each talk carries on from `Dream_Step`.
+/// A line in the bottom message box: the box wraps by itself and drops `$R;`, so line breaks become spaces.
+fn say_gal(ctx: &mut ScriptCtx, npc: u32, motion: u16, line: &str, title: &str) -> ScriptResult {
+    // she speaks as her own NPC so the client plays the page's motion on her model as the page shows (a separate
+    // motion packet plays at once, before the page); her small face icon goes along. System lines (npc 0) have
+    // neither. Motion 0 keeps her current motion.
+    let face = if npc == 0 { 0 } else { SHOWHOUSE_FACE };
+    ctx.say_npc_face(npc, motion, &line.replace("$R;", " "), title, face)
+}
+
+/// TEMP tuning menu (run/tune.txt present): try the NPC's and shelf's motions, effects and shelf looks in the client.
+async fn tune_pick(
+    ctx: &mut ScriptCtx,
+    title: &str,
+    values: &[u32],
+) -> Result<Option<u32>, ScriptError> {
+    let mut page = 0;
+    loop {
+        let chunk: Vec<u32> = values.iter().copied().skip(page * 8).take(8).collect();
+        let mut opts: Vec<String> = chunk.iter().map(|v| v.to_string()).collect();
+        opts.push("Lanjut >".into());
+        opts.push("Kembali".into());
+        let refs: Vec<&str> = opts.iter().map(|s| s.as_str()).collect();
+        let c = ctx.select(title, "", &refs).await? as usize;
+        if c >= 1 && c <= chunk.len() {
+            return Ok(Some(chunk[c - 1]));
+        }
+        if c == chunk.len() + 1 {
+            page = if (page + 1) * 8 < values.len() {
+                page + 1
+            } else {
+                0
+            };
+            continue;
+        }
+        return Ok(None);
+    }
+}
+
+async fn tune(ctx: &mut ScriptCtx, npc: u32) -> ScriptResult {
+    const NPC_MOTIONS: &[u32] = &[
+        113, 121, 122, 131, 135, 136, 140, 141, 159, 326, 327, 331, 341, 342, 343, 361, 362, 363,
+        364, 400, 555, 556, 557, 558, 559, 560, 561, 562, 563, 600,
+    ];
+    const SHELF_MOTIONS: &[u32] = &[
+        111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 128,
+        129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142, 143, 300, 622, 623,
+        624,
+    ];
+    const EFFECTS: &[u32] = &[
+        4100, 4104, 4106, 4108, 4116, 4117, 4126, 4130, 4132, 4133, 4138, 4141, 4155, 4158, 4161,
+        4164, 4166, 4180, 4182, 5601, 5604, 5610,
+    ];
+    const LOOKS: &[u32] = &[
+        41000003, 18000950, 18000990, 18000991, 41000000, 41000001, 41000002,
+    ];
+    ctx.send_raw(quest_packets::showpict_location(SHELF_NPC, 14, 20, 4))?;
+    ctx.npc_change_view(SHELF_NPC, SHELF_PICT)?;
+    loop {
+        let c = ctx
+            .select(
+                "Uji coba",
+                "",
+                &[
+                    "Gerakan ???",
+                    "Gerakan rak",
+                    "Efek di rak",
+                    "Efek di ???",
+                    "Tampilan rak",
+                    "Selesai",
+                ],
+            )
+            .await?;
+        match c {
+            1 => {
+                if let Some(m) = tune_pick(ctx, "Gerakan ???", NPC_MOTIONS).await? {
+                    ctx.npc_motion(npc, m as u16)?;
+                }
+            }
+            2 => {
+                if let Some(m) = tune_pick(ctx, "Gerakan rak", SHELF_MOTIONS).await? {
+                    ctx.npc_motion(SHELF_NPC, m as u16)?;
+                }
+            }
+            3 => {
+                if let Some(e) = tune_pick(ctx, "Efek di rak", EFFECTS).await? {
+                    ctx.show_effect_at(14, 20, e)?;
+                }
+            }
+            4 => {
+                if let Some(e) = tune_pick(ctx, "Efek di ???", EFFECTS).await? {
+                    ctx.show_effect_on(npc, e)?;
+                }
+            }
+            5 => {
+                if let Some(v) = tune_pick(ctx, "Tampilan rak", LOOKS).await? {
+                    ctx.npc_change_view(SHELF_NPC, v)?;
+                }
+            }
+            _ => break,
+        }
+    }
+    ctx.npc_hide(SHELF_NPC)
+}
+
+async fn picture_showhouse(ctx: &mut ScriptCtx, npc: u32) -> ScriptResult {
+    if std::path::Path::new("tune.txt").exists() {
+        return tune(ctx, npc).await;
+    }
+    ctx.message_box(true)?;
+    // the original drops the camera low behind the PC, facing her; the warp out of the dream resets it
+    // the original drops the camera low behind the PC, facing her (tuned in the client against the 2020
+    // recording); her tile is (15, 20) in the Emil and Titania dreams and (17, 19) in the Dominion one. The warp
+    // out of the dream frees the camera again.
+    let (dx, dy) = if npc == 18001638 { (200, 100) } else { (0, 0) };
+    ctx.lock_view_angle(-140 + dx, 220 + dy, 120, -10, -20, 1000, 1)?;
+    let step = ctx.pc_mut(|pc| pc.c_int[DREAM_STEP])?;
+    let r = match step {
+        0 => showhouse_meet(ctx, npc),
+        1 => showhouse_hammer(ctx, npc).await,
+        // the explanation asks for STR 10 before she goes on
+        2 if ctx.pc_mut(|pc| pc.str)? < 10 => {
+            ctx.show_ui(UI_STATUS)?;
+            say_gal(
+                ctx,
+                npc,
+                131,
+                "Not done yet? Raise [STR]$R;to [10], press [OK], then$R;talk to me again~$R;",
+                SHOWHOUSE,
+            )
+        }
+        _ => showhouse_wake(ctx, npc),
+    };
+    ctx.message_box(false)?;
+    r
+}
+
+fn showhouse_meet(ctx: &mut ScriptCtx, npc: u32) -> ScriptResult {
+    if ctx.item_free_slot_count()? < 1 {
+        return say_gal(
+            ctx,
+            npc,
+            131,
+            "Your bag is full...$R;Make some room, then talk$R;to me again.$R;",
+            UNKNOWN,
+        );
+    }
+    ctx.pc_mut(|pc| pc.c_int["Country"] = 0)?;
+    for line in [
+        "Welcome!$R;$PYou can actually move the$R;conversation box by dragging$R;its top edge...$R;but for now, let's use this one~$R;",
+        "It's been a long time since anyone$R;came here... even though it feels$R;like I only just arrived.$R;$PWell, it's strange to tell$R;you this, but right now$R;you are in the [Dream World].$R;",
+        "Eh, you don't know me yet?$R;It seems this is our first$R;meeting. I haven't told you$R;my name either.$R;",
+    ] {
+        say_gal(ctx, npc, 131, line, UNKNOWN)?;
+    }
+    for line in [
+        "Well then... for now you$R;can call me the$R;[Picture Showhouse]~$R;$PWhile you dream, I'd like you$R;to learn a little about this world...$R;",
+        "First of all, there are the$R;[Emil World], the [Titania World]$R;and the [Dominion World].$R;$PLong ago people travelled$R;freely between the three.$R;Now it rarely happens.$R;",
+        "The reason is [the war of the past].$R;The three worlds met by chance$R;and began to fight.$R;There were many lovely meetings,$R;but sad things as well.$R;$PThen a very powerful invader$R;appeared. The Emil World drove$R;it away... though no one can be$R;sure it is truly over.$R;",
+        "...Ah, enough! No more$R;gloomy stories!$R;$PThe Emil World, where you will$R;wake up and adventure, is$R;peaceful now~ That is why young$R;people of every race come$R;here.$R;",
+        "You want to be an adventurer, right?$R;Whatever your reason, it is$R;your own. Enjoy your adventure$R;to the fullest. This world is$R;a wonderful place~$R;$PNow, let me take a little look$R;at this young adventurer's talent... Hup!$R;",
+    ] {
+        say_gal(ctx, npc, 131, line, SHOWHOUSE)?;
+    }
+    // the story stage appears beside her while she reads the PC's talent, then goes again
+    ctx.send_raw(quest_packets::showpict_location(SHELF_NPC, 14, 20, 4))?;
+    ctx.npc_change_view(SHELF_NPC, SHELF_PICT)?;
+    ctx.show_effect_at(14, 20, SHELF_EFFECT)?;
+    ctx.play_sound(2122, false, 100, 50)?;
+    say_gal(
+        ctx,
+        npc,
+        326,
+        "Oh~ how lovely.$R;Your heart is such a big vessel...$R;you will become someone great~$R;$PYou have more than enough$R;talent as an adventurer. You$R;will surely have a grand adventure!$R;",
+        SHOWHOUSE,
+    )?;
+    say_gal(
+        ctx,
+        npc,
+        326,
+        "For the adventure you are$R;about to begin, a gift from me~$R;$PA heavy weapon to drive off$R;monsters, the [Sturdy Hammer]!$R;It's a bit heavy, but it will$R;surely help you right now.$R;$PTry equipping it, then talk$R;to me again, okay?$R;",
+        SHOWHOUSE,
+    )?;
+    ctx.show_effect_at(14, 20, SHELF_EFFECT)?;
+    ctx.npc_hide(SHELF_NPC)?;
+    // gift: once, the step leaves 0 in the same segment
+    ctx.give_item(STURDY_HAMMER, 1, 0, 0)?;
+    ctx.pc_mut(|pc| pc.c_int[DREAM_STEP] = 1)?;
+    ctx.play_sound(2040, false, 100, 50)?;
+    say_gal(
+        ctx,
+        0,
+        131,
+        "(Received the [Sturdy Hammer]$R;from the Picture Showhouse!)$R;",
+        "",
+    )?;
+    say_gal(
+        ctx,
+        0,
+        131,
+        "Items you receive go into your$R;[Inventory].$R;The [Sturdy Hammer] can only be$R;obtained once per character,$R;so don't throw it away.$R;$PEquipment such as weapons and$R;armor is worn by double-clicking$R;the item. After equipping the$R;[Sturdy Hammer], talk to the$R;Picture Showhouse again.$R;",
+        ONE_POINT,
+    )
+}
+
+async fn showhouse_hammer(ctx: &mut ScriptCtx, npc: u32) -> ScriptResult {
+    if !ctx.is_equipped(STURDY_HAMMER)? {
+        return say_gal(
+            ctx,
+            npc,
+            131,
+            "Equip the [Sturdy Hammer] first, okay?$R;Double-click it in your [Inventory],$R;then talk to me again~$R;",
+            SHOWHOUSE,
+        );
+    }
+    say_gal(
+        ctx,
+        npc,
+        131,
+        "Oh, it suits you!$R;Not quite a veteran adventurer yet,$R;but it looks good.$R;$PStill, you're a beginner, so$R;don't let your guard down, okay?$R;",
+        SHOWHOUSE,
+    )?;
+    say_gal(
+        ctx,
+        0,
+        131,
+        "You can change the camera$R;angle by holding the right$R;mouse button and moving$R;the mouse up, down,$R;left or right.$R;$PYou can also use$R;CTRL + the arrow keys$R;on the keyboard.$R;",
+        "",
+    )?;
+    say_gal(ctx, npc, 131, "And one more little gift~$R;", SHOWHOUSE)?;
+    // 60/60 in the 2020 recording under a 1.5x EXP event
+    // gift: the dream lesson EXP, given once: the step moves in the same segment, before any wait
+    ctx.give_exp(40, 40)?;
+    ctx.pc_mut(|pc| pc.c_int[DREAM_STEP] = 2)?;
+    ctx.show_effect(5606)?;
+    say_gal(
+        ctx,
+        npc,
+        140,
+        "You just learned to use a$R;weapon, an adventurer's$R;very first step!$R;$PWhat kind of adventurer do$R;you want to be? Fighting with$R;swords or bows? Or magic with$R;staves and books, healing$R;your friends?$R;$PNo need to decide now.$R;Try all sorts of things first,$R;you can always start over~$R;",
+        SHOWHOUSE,
+    )?;
+    say_gal(
+        ctx,
+        npc,
+        131,
+        "Let's start by feeling your$R;growth. If you don't want$R;the explanation, choose$R;\"Let's finish quickly!\"~$R;",
+        SHOWHOUSE,
+    )?;
+    let quick = ctx
+        .select(
+            "Bagaimana?",
+            "",
+            &["Hear the explanation", "Let's finish quickly!"],
+        )
+        .await?
+        == 2;
+    // a select may wait: the status lesson goes on only while the step is still the one set above
+    if ctx.pc_mut(|pc| pc.c_int[DREAM_STEP])? != 2 {
+        return Ok(());
+    }
+    if quick {
+        return showhouse_wake(ctx, npc);
+    }
+    ctx.show_ui(UI_STATUS)?;
+    for line in [
+        "The status window is now open.$R;Characters grow stronger by$R;raising their stats. Press \"+\"$R;and \"-\" beside a stat to$R;assign points.$R;",
+        "Bonus points for your stats$R;are given automatically each$R;time your character levels up.$R;$PTry raising [STR] to [10].$R;Press \"+\" beside STR, then$R;the [OK] button to confirm.$R;The auto-assign button$R;works too.$R;",
+        "Until you are used to the game,$R;use auto-assign every time$R;you level up.$R;$PWhen you are done, talk to$R;the Picture Showhouse again.$R;",
+    ] {
+        say_gal(ctx, 0, 131, line, ONE_POINT)?;
+    }
+    Ok(())
+}
+
+fn showhouse_wake(ctx: &mut ScriptCtx, npc: u32) -> ScriptResult {
+    // 140/140 in the 2020 recording under a 1.5x EXP event; paid once, the step moves past 2 below
+    // her closing motion (141) rides on the first page when the status lesson has just been finished
+    let first = if ctx.pc_mut(|pc| pc.c_int[DREAM_STEP])? == 2 { 141 } else { 131 };
+    if first == 141 {
+        // gift: the dream lesson EXP, given once
+        ctx.give_exp(93, 93)?;
+        ctx.pc_mut(|pc| pc.c_int[DREAM_STEP] = 3)?;
+    }
+    for (i, line) in [
+        "Yes, I can feel$R;your growth. You look$R;a little tougher now~$R;",
+        "Now, it's time to wake up.$R;Eh, this is a dream? Didn't I$R;tell you earlier that this$R;seems to be inside your dream?$R;$PWhen you wake, a great teacher$R;named [Amis] will be near you$R;to guide you. Go and talk$R;to her~$R;",
+        "Then, as the Picture$R;Showhouse, allow me to open$R;the story.$R;$PCome, everyone, those leaving,$R;those arriving, those with time$R;to spare, stop for a moment$R;and listen.$R;",
+        "The story that begins now...$R;is a story without an end, and$R;you are its main character...$R;that's how it goes~$R;",
+        "Have a wonderful adventure~~$R;I hope you enjoy and$R;love this world, together with$R;everyone who lives in it...$R;",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        say_gal(ctx, npc, if i == 0 { first } else { 131 }, line, SHOWHOUSE)?;
+    }
+    ctx.fade(1, 1)?;
+    ctx.wait(1500)?;
+    ctx.warp(AMIS_AIRSHIP.0, AMIS_AIRSHIP.1, AMIS_AIRSHIP.2)
+}
+
 // ---- Emir Tribe Dream (30203000-30203002) --------------------------------------------------------------------------
 
 const EMIR_ABOUT: &str = "I am Teeta,$R;the Archangel of the Third Tribe of Tedanya.$R;$PThis is your dreamscape!$R;$RThe world of Emir is$R;a brilliantly shining star,$R;such a beautiful place.$R;";
 const CALM: &str = "You don't need to worry,$R;$Rlet me guide you to the world of ECO!$R;";
 const WAVES: &str = "Ah!!$R;$R...This is...$R;These are 'their' electromagnetic waves...!?$R;";
 
-/// Teeta (13000176), Emir Tribe Dream (map 30203000): greets an Emil PC and sends it to the Command Room instance.
+/// Teeta (18001632), Emir Tribe Dream (map 30203000): greets an Emil PC and wakes it on Amis' airship.
 pub const TEETA_EMIR_DREAM: EventDef = event_def(
-    13000176,
-    "Script.M30203000.S13000176",
+    18001632,
+    "Script.M30203000.S18001632",
     EventKind::Npc,
     teeta_emir_dream,
 );
 
 fn teeta_emir_dream(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move {
-        ctx.pc_mut(|pc| pc.c_int["Country"] = 0)?;
-        short_dream(ctx, 13000176, EMIR_ABOUT, CALM, WAVES, None)
-    })
+    Box::pin(async move { picture_showhouse(ctx, 18001632).await })
 }
 
-/// Teeta (13000179), Emir Tribe Dream (map 30203001): tutorial greeting, then the Command Room or waking up.
+/// Teeta (18001633), Emir Tribe Dream (map 30203001): tutorial greeting, then the Command Room or waking up.
 pub const TEETA_EMIR_DREAM_LONG: EventDef = event_def(
-    13000179,
-    "Script.M30203001.S13000179",
+    18001633,
+    "Script.M30203001.S18001633",
     EventKind::Npc,
     teeta_emir_dream_long,
 );
@@ -152,23 +476,23 @@ pub const SIGNPOST_EMIR_DREAM: EventDef = event_def(
     silent,
 );
 
-/// Teeta (13000180), Emir Tribe Dream (map 30203002): greets the PC and sends it to the Command Room instance.
+/// Teeta (18001634), Emir Tribe Dream (map 30203002): greets the PC and sends it to the Command Room instance.
 pub const TEETA_EMIR_DREAM_2: EventDef = event_def(
-    13000180,
-    "Script.M30203002.S13000180",
+    18001634,
+    "Script.M30203002.S18001634",
     EventKind::Npc,
     teeta_emir_dream_2,
 );
 
 fn teeta_emir_dream_2(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move { short_dream(ctx, 13000180, EMIR_ABOUT, CALM, WAVES, None) })
+    Box::pin(async move { short_dream(ctx, 18001634, EMIR_ABOUT, CALM, WAVES, None) })
 }
 
 // ---- Tania World Phantom (30204000-30204002) -----------------------------------------------------------------------
 
 const TANIA_ABOUT: &str = "I am Teeta,$R;the Archangel of the Third Tribe of Tedanya.$R;$PThis is your dreamscape!$R;$RThe world of Tania$R;has such a blue sky,$R;what a beautiful place.$R;";
 
-/// Teeta (18001635), Tania World Phantom (map 30204000): greets the PC and warps it to map 20081002.
+/// Teeta (18001635), Tania World Phantom (map 30204000): greets the PC and wakes it on Amis' airship.
 pub const TEETA_TANIA_DREAM: EventDef = event_def(
     18001635,
     "Script.M30204000.S18001635",
@@ -177,23 +501,13 @@ pub const TEETA_TANIA_DREAM: EventDef = event_def(
 );
 
 fn teeta_tania_dream(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move {
-        ctx.pc_mut(|pc| pc.c_int["Country"] = 0)?;
-        short_dream(
-            ctx,
-            13000177,
-            TANIA_ABOUT,
-            CALM,
-            WAVES,
-            Some((20081002, 13, 20)),
-        )
-    })
+    Box::pin(async move { picture_showhouse(ctx, 18001635).await })
 }
 
-/// Teeta (13000181), Tania World Phantom (map 30204001): tutorial greeting, then the Command Room or waking up.
+/// Teeta (18001636), Tania World Phantom (map 30204001): tutorial greeting, then the Command Room or waking up.
 pub const TEETA_TANIA_DREAM_LONG: EventDef = event_def(
-    13000181,
-    "Script.M30204001.S13000181",
+    18001636,
+    "Script.M30204001.S18001636",
     EventKind::Npc,
     teeta_tania_dream_long,
 );
@@ -225,16 +539,16 @@ pub const SIGNPOST_TANIA_DREAM: EventDef = event_def(
     silent,
 );
 
-/// Teeta (13000182), Tania World Phantom (map 30204002): greets the PC and sends it to the Command Room instance.
+/// Teeta (18001637), Tania World Phantom (map 30204002): greets the PC and sends it to the Command Room instance.
 pub const TEETA_TANIA_DREAM_2: EventDef = event_def(
-    13000182,
-    "Script.M30204002.S13000182",
+    18001637,
+    "Script.M30204002.S18001637",
     EventKind::Npc,
     teeta_tania_dream_2,
 );
 
 fn teeta_tania_dream_2(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move { short_dream(ctx, 13000182, TANIA_ABOUT, CALM, WAVES, None) })
+    Box::pin(async move { short_dream(ctx, 18001637, TANIA_ABOUT, CALM, WAVES, None) })
 }
 
 // ---- Dominion World Phantom (30205000-30205002) --------------------------------------------------------------------
@@ -245,32 +559,22 @@ const DOMINION_CALM: &str =
 const DOMINION_WAVES: &str =
     "Ah!!$R;$R...This is...$R;These are the electromagnetic waves of 'those guys'...!?$R;";
 
-/// Teeta (13000178), Dominion World Phantom (map 30205000): greets the PC and sends it to the Command Room instance.
+/// Teeta (18001638), Dominion World Phantom (map 30205000): greets the PC and wakes it on Amis' airship.
 pub const TEETA_DOMINION_DREAM: EventDef = event_def(
-    13000178,
-    "Script.M30205000.S13000178",
+    18001638,
+    "Script.M30205000.S18001638",
     EventKind::Npc,
     teeta_dominion_dream,
 );
 
 fn teeta_dominion_dream(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move {
-        ctx.pc_mut(|pc| pc.c_int["Country"] = 0)?;
-        short_dream(
-            ctx,
-            13000178,
-            DOMINION_ABOUT,
-            DOMINION_CALM,
-            DOMINION_WAVES,
-            None,
-        )
-    })
+    Box::pin(async move { picture_showhouse(ctx, 18001638).await })
 }
 
-/// Teeta (13000183), Dominion World Phantom (map 30205001): tutorial greeting, then the Command Room or waking up.
+/// Teeta (18001639), Dominion World Phantom (map 30205001): tutorial greeting, then the Command Room or waking up.
 pub const TEETA_DOMINION_DREAM_LONG: EventDef = event_def(
-    13000183,
-    "Script.M30205001.S13000178",
+    18001639,
+    "Script.M30205001.S18001639",
     EventKind::Npc,
     teeta_dominion_dream_long,
 );
@@ -302,10 +606,10 @@ pub const SIGNPOST_DOMINION_DREAM: EventDef = event_def(
     silent,
 );
 
-/// Teeta (13000184), Dominion World Phantom (map 30205002): greets the PC and sends it to the Command Room instance.
+/// Teeta (18001640), Dominion World Phantom (map 30205002): greets the PC and sends it to the Command Room instance.
 pub const TEETA_DOMINION_DREAM_2: EventDef = event_def(
-    13000184,
-    "Script.M30205002.S13000184",
+    18001640,
+    "Script.M30205002.S18001640",
     EventKind::Npc,
     teeta_dominion_dream_2,
 );
@@ -314,7 +618,7 @@ fn teeta_dominion_dream_2(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
         short_dream(
             ctx,
-            13000184,
+            18001640,
             DOMINION_ABOUT,
             DOMINION_CALM,
             DOMINION_WAVES,

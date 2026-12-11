@@ -374,6 +374,12 @@ pub fn on_item_cast_complete(w: &mut World, pc: ActorKey, mut arg: SkillArg) {
     };
     let items = items();
     let b = item.base_data(items);
+    // security: a Fun BOX opens only from its level on, checked before the box is used up
+    if let Some((lv, _)) = fun_box(item.id)
+        && w.pc(pc).is_ok_and(|p| p.level() < lv)
+    {
+        return;
+    }
     arg.arg_type = SkillArgType::ItemActive;
     let map_id = w.pc(pc).map_or(0, |p| p.map_id);
     if arg.d_actor != 0xFFFF_FFFF {
@@ -434,6 +440,28 @@ pub fn on_item_cast_complete(w: &mut World, pc: ActorKey, mut arg: SkillArg) {
     let sid = w.session_of(pc);
     if b.item_type == T::UNION_ACTCUBE {
         crate::partner::partner::on_partner_cube_learn(w, pc, item.id);
+        return;
+    }
+    if let Some((_, gifts)) = fun_box(item.id) {
+        // the box is not a durability item, so nothing above used it up; take it here unless something already did
+        if w.pc(pc).ok().and_then(|p| p.inventory.get_item(slot)).is_some_and(|i| i.id == item.id) {
+            delete_item(w, pc, slot, 1, true);
+        }
+        for &(id, count) in gifts {
+            let mut it = items.new_item(id, true);
+            // stackable items go in as one stack, so the chat shows one line per item as in the game
+            if it.stackable(items) {
+                it.stack = count;
+                it.identified = 1;
+                add_item(w, pc, it, true, true);
+            } else {
+                crate::combat::skill_util::give_item(w, pc, id, count, true);
+            }
+        }
+        // each box holds the next one (LV5 -> LV10 ... LV45 -> LV50)
+        if item.id < 10073615 {
+            crate::combat::skill_util::give_item(w, pc, item.id + 1, 1, true);
+        }
         return;
     }
     match b.event_id {
@@ -504,6 +532,181 @@ pub fn on_item_equip_repair(w: &mut World, sid: SessionId, p: &mut Packet) -> HR
 }
 
 /// Opens a lottery box: draws one prize, counts the guaranteed-prize streak and hands out the key on 200 misses.
+/// Fun BOX 2 (LV 5..50): its opening level and contents. The item table points every box at event 90000210, which
+/// is the Warp Key E pack, so the boxes are opened here instead. Contents and counts are the chat logs of a player
+/// who opened every box in July 2014 (blog 「断然！ジニア鯖！」, entries 51-63); the Lv15 talisman counts are from its
+/// text, which gives none, so they are 1. Every box but LV50 also holds the next box.
+fn fun_box(id: u32) -> Option<(u8, &'static [(u32, u16)])> {
+    // military mobile heal / magic / stamina potion
+    const POT: [(u32, u16); 3] = [(10000703, 10), (10000711, 10), (10000708, 10)];
+    Some(match id {
+        10073606 => (
+            5,
+            &[
+                (10031323, 1),
+                (10031325, 1),
+                (10031326, 1),
+                (10031327, 1),
+                (10031331, 1), // hair colors
+                POT[0],
+                POT[1],
+                POT[2],
+                (16015002, 1),
+                (68500167, 15),
+                (68500168, 10),
+                (68500169, 10),
+                (68500106, 1),
+            ],
+        ),
+        10073607 => (
+            10,
+            &[
+                (16000105, 3),
+                (16001008, 3),
+                (10051011, 1),
+                (16019501, 1),
+                (16002202, 6),
+                (16002302, 6),
+                (16002402, 6),
+                (16001205, 3),
+                (10034600, 5),
+                (68500167, 15),
+                (68500168, 10),
+                (68500169, 10),
+            ],
+        ),
+        10073608 => (
+            15,
+            &[
+                (16000300, 10),
+                POT[0],
+                POT[1],
+                POT[2],
+                (68500186, 15),
+                (68500188, 10),
+                (68500190, 10),
+                (65000000, 1),
+                (66000000, 1),
+            ],
+        ),
+        10073609 => (
+            20,
+            &[
+                (10067320, 3),
+                (16001107, 3),
+                (16000002, 1),
+                (10034600, 5),
+                (68500186, 20),
+                (68500188, 15),
+                (68500190, 15),
+                (10070901, 3),
+                (68500106, 1),
+            ],
+        ),
+        10073610 => (
+            25,
+            &[
+                POT[0],
+                POT[1],
+                POT[2],
+                (68500186, 20),
+                (68500188, 15),
+                (68500190, 15),
+                (68500106, 2),
+                (16021501, 1),
+                (30040000, 1),
+                (31080400, 1),
+                (31090400, 1),
+            ],
+        ),
+        10073611 => (
+            30,
+            &[
+                (16000106, 3),
+                (16001005, 3),
+                (16000203, 3),
+                (16000002, 1),
+                (10034600, 5),
+                (68500186, 25),
+                (68500188, 20),
+                (68500190, 20),
+                (68500106, 2),
+                (10070901, 3),
+                (31110000, 1),
+                (31130000, 1),
+            ],
+        ),
+        10073612 => (
+            35,
+            &[
+                POT[0],
+                POT[1],
+                POT[2],
+                (68500186, 25),
+                (68500188, 20),
+                (68500190, 20),
+                (68500118, 3),
+                (65000100, 1),
+                (66000100, 1),
+                (31130400, 1),
+                (31130600, 1),
+                (10048005, 5),
+            ],
+        ),
+        10073613 => (
+            40,
+            &[
+                (10067320, 3),
+                (16000002, 1),
+                (10034600, 5),
+                (68500187, 40),
+                (68500189, 20),
+                (68500191, 20),
+                (68400024, 1),
+                (68400044, 1),
+                (68400064, 1),
+                (68500118, 4),
+            ],
+        ),
+        10073614 => (
+            45,
+            &[
+                (16002202, 6),
+                (16002302, 6),
+                (16002402, 6),
+                POT[0],
+                POT[1],
+                POT[2],
+                (68500187, 40),
+                (68500189, 20),
+                (68500191, 20),
+                (68500127, 5),
+                (16021501, 1),
+                (31131100, 1),
+            ],
+        ),
+        10073615 => (
+            50,
+            &[
+                (10074809, 1),
+                (16000002, 1),
+                (10034600, 5),
+                (68500187, 50),
+                (68500189, 25),
+                (68500191, 25),
+                (68500127, 3),
+                (16021501, 1),
+                (68500139, 5),
+                (65000200, 1),
+                (66000200, 1),
+                (16004302, 1),
+                (68310328, 1),
+            ],
+        ),
+        _ => return None,
+    })
+}
+
 pub fn kuji_box_open(w: &mut World, pc: ActorKey, kuji_box: &Item) {
     let Some(list) = gd().items.kuji.get(kuji_box.id - KUJI_BOX_ID0).filter(|l| !l.is_empty()) else { return };
     // intentional: the box's rare rank always comes from the first entry
@@ -680,4 +883,14 @@ pub fn on_item_equip(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
 /// Handles c-item-change-slot (0x09EA): accepted, nothing to do.
 pub fn on_item_change_slot(_w: &mut World, _sid: SessionId, _p: &mut Packet) -> HResult {
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn fun_box_levels_follow_the_item_name() {
+        let lv = |id| super::fun_box(id).map(|(lv, _)| lv);
+        assert_eq!((lv(10073606), lv(10073607), lv(10073610), lv(10073615)), (Some(5), Some(10), Some(25), Some(50)));
+        assert_eq!((lv(10073605), lv(10073616)), (None, None));
+    }
 }

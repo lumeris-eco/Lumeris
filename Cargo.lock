@@ -842,6 +842,7 @@ dependencies = [
  "encoding_rs",
  "num-bigint",
  "rand",
+ "sha2",
  "thiserror",
  "tokio",
  "tracing",

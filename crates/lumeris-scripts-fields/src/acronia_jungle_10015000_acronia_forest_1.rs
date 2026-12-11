@@ -4,7 +4,7 @@
 use futures::future::BoxFuture;
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, QuestTexts, ScriptCtx, ScriptResult};
-use lumeris_scripts::flags::{Beginner02, EmilLetter, TutorialStep};
+use lumeris_scripts::flags::{Beginner02, EmilLetter};
 
 // ---- Acronia Forest ---------------------------------------------------------------------------------------------
 
@@ -20,78 +20,6 @@ fn kano(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 "Not long ago this road$R;was still called the safest road in the world$R;$PBut recently, with more monsters around$R;it's no longer safe, and no one calls it that anymore$R;",
             ),
         }
-    })
-}
-
-const MOO: &str = "Moo-Moo";
-
-/// Moo Moo Alma (18001784), Acronia Forest (map 10015000): second tutorial step, sends the PC to Bau and takes the
-/// milk report.
-pub const MOO_MOO_ALMA: EventDef = event_def(
-    18001784,
-    "Script.M10015000.S18001784",
-    EventKind::Npc,
-    moo_moo_alma,
-);
-
-fn moo_moo_alma(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move {
-        let (done, sub) = ctx.pc_mut(|pc| {
-            (
-                pc.c_mask.test_flag(TutorialStep::Step2Done),
-                pc.c_int["Tutorial_SubStep"],
-            )
-        })?;
-        if done {
-            return ctx.say_t(
-                131,
-                "Thanks for helping us!$R;$REveryone's so happy!$R;",
-                MOO,
-            );
-        }
-        if sub >= 3 {
-            ctx.say_t(
-                131,
-                "You got the milk!$R;$RThank you so much!$R;$PNow go talk to the Airship Craftsman$R;in Uptown, and then report$R;to Teacher Amis!$R;",
-                MOO,
-            )?;
-            ctx.pc_mut(|pc| {
-                pc.c_mask.set_flag(TutorialStep::Step2Done, true);
-                pc.c_int["Tutorial_SubStep"] = 0;
-            })?;
-            return ctx.navigate(0, 0);
-        }
-        if sub >= 2 {
-            ctx.say_t(
-                131,
-                "Have you talked to Bau yet?$R;$RShe's waiting at Far East Street$R;for you!$R;",
-                MOO,
-            )?;
-            return ctx.navigate(0, 0);
-        }
-        ctx.say_t(
-            131,
-            "Oh hello!$R;$RI'm Moo-Moo!$R;$PTeacher Amis sent you?$R;$RHow wonderful!$R;",
-            MOO,
-        )?;
-        ctx.say_t(
-            131,
-            "I have a friend named Bau$R;who needs help.$R;$RShe's at Far East Street.$R;$PCan you go talk to her?$R;",
-            MOO,
-        )?;
-        if ctx
-            .select("Go find Bau?", "", &["Sure!", "Where is Far East Street?"])
-            .await?
-            == 2
-        {
-            ctx.say_t(
-                131,
-                "Far East Street is east of$R;Akronia Forest.$R;$PI'll mark it on your map!$R;",
-                MOO,
-            )?;
-        }
-        ctx.pc_mut(|pc| pc.c_int["Tutorial_SubStep"] = 2)?;
-        ctx.navigate(0, 0)
     })
 }
 
@@ -777,7 +705,6 @@ fn trouble_page(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 pub static EVENTS: &[EventDef] = &[
     KANO,
-    MOO_MOO_ALMA,
     SIGNPOST_FOREST,
     CAFE_CLERK,
     FOOD_SHOP_GRANNY,

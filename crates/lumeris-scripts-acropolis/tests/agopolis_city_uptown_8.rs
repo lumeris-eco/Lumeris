@@ -39,7 +39,6 @@ fn registry_holds_every_event() {
     let r = lumeris_map_core::script::Registry::build(&[EVENTS]);
     for (id, name) in [
         (18001907, "Script.M10023000.S18001907"),
-        (18001787, "Script.M10023000.S18001787"),
         (13000071, "Script.M10023000.S13000071"),
         (13000061, "Script.M10023000.S13000061"),
         (13000076, "Script.M10023000.S13000076"),
@@ -189,62 +188,5 @@ async fn women_are_turned_away() {
     s.step(|w| w.pc_mut(k).unwrap().gender = PcGender::Female);
     has(&a.activate(&s, SALON).await, 0x05DD);
     assert!(!flag(&s, k, Acropolisut_01::TalkedToHairSalon));
-    s.stop().await;
-}
-
-const BAU: u32 = 18001787;
-const POTIONS: [u32; 3] = [10000103, 10000102, 10000108];
-const MILK: u32 = 10001351;
-const BAU_STAMP: u32 = 10063701;
-
-fn set_sub(s: &TestServer, k: ActorKey, sub: i32) {
-    s.step(|w| w.pc_mut(k).unwrap().c_int["Tutorial_SubStep"] = sub);
-}
-
-fn sub(s: &TestServer, k: ActorKey) -> i32 {
-    s.step(|w| w.pc(k).unwrap().c_int["Tutorial_SubStep"])
-}
-
-/// security: Amis resetting the sub step to 1 lets Bau's request be accepted again, but the potions come once.
-#[tokio::test]
-async fn bau_potions_come_once() {
-    if no_pg() {
-        return;
-    }
-    let Some(s) = start().await else { return };
-    let mut a = enter(&s, "frank").await;
-    let k = a.key(&s);
-    set_sub(&s, k, 1);
-    a.activate(&s, BAU).await;
-    has(&a.select(1).await, 0x05DD);
-    assert_eq!(s.step(|w| POTIONS.map(|id| count(w, k, id))), [10, 10, 10]);
-    assert_eq!(sub(&s, k), 2);
-    // what Amis does for a graduate on every talk
-    set_sub(&s, k, 1);
-    a.activate(&s, BAU).await;
-    has(&a.select(1).await, 0x05DD);
-    assert_eq!(s.step(|w| POTIONS.map(|id| count(w, k, id))), [10, 10, 10]);
-    assert_eq!(sub(&s, k), 2);
-    s.stop().await;
-}
-
-/// security: one Milk gives one Bau Stamp, however often the sub step is reset; the step still moves to 3.
-#[tokio::test]
-async fn bau_stamp_comes_once() {
-    if no_pg() {
-        return;
-    }
-    let Some(s) = start().await else { return };
-    let mut a = enter(&s, "gina").await;
-    let k = a.key(&s);
-    give(&s, k, MILK, 1);
-    set_sub(&s, k, 2);
-    a.activate(&s, BAU).await;
-    assert_eq!(s.step(|w| count(w, k, BAU_STAMP)), 1);
-    assert_eq!(sub(&s, k), 3);
-    set_sub(&s, k, 2);
-    a.activate(&s, BAU).await;
-    assert_eq!(s.step(|w| count(w, k, BAU_STAMP)), 1);
-    assert_eq!(sub(&s, k), 3);
     s.stop().await;
 }

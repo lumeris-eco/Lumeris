@@ -84,6 +84,7 @@ pub fn on_map_loaded(w: &mut World, sid: SessionId, _p: &mut Packet) -> HResult 
     }
 
     quest::on_map_loaded(w, sid)?; // quest info, points, count, time, status
+    quest::navi::send_current_steps(w, sid); // navigation target markers
     send_stamp(w, sid);
     social::tamaire::send_tamaire(w, sid);
     send_title_list(w, sid);

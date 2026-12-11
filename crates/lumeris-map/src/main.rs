@@ -65,6 +65,8 @@ async fn main() -> Result<()> {
     let seasonal = seasonal::load(&dir.join("Config/events.json"));
     seasonal.apply_to_npcs(&mut gd.npcs);
     seasonal::install(seasonal);
+    lumeris_scripts_quests::amis_tutorial::chain_navi(&mut gd.navi);
+    lumeris_scripts_quests::amis_tutorial::add_quests(&mut gd.quests);
     lumeris_db::install(gd);
 
     // skills, then GM command levels
@@ -93,6 +95,7 @@ async fn main() -> Result<()> {
     ]
     .concat();
     world.script.registry = lumeris_map_core::script::Registry::build(&sets);
+    world.script.npc_visibility = lumeris_scripts_quests::amis_tutorial::npc_visible;
     startup::load_overlays(&mut world, &root);
     let srv = Server::new(world, Some(db.clone()));
 

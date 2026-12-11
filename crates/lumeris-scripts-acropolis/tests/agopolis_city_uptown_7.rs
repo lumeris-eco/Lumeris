@@ -40,7 +40,6 @@ fn registry_holds_every_event() {
     for (id, name) in [
         (11003014, "Script.M30020000.S11003014"),
         (TAILOR, "Script.M30020000.S11000149"),
-        (18000989, "Script.M10023000.S18000989"),
         (ARUS, "Script.M10023000.S11000510"),
         (11000616, "Script.M10023000.S11000616"),
         (11000617, "Script.M10023000.S11000617"),

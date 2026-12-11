@@ -2121,18 +2121,18 @@
 11001438  # Control Panel (11001438)
 11001437  # Flying Mouse (11001437)
 18000182  # Flying Mouse (18000182)
-13000176  # Weiwei (13000176)
-13000179  # Weiwei (13000179)
+18001632  # Weiwei (13000176), bound to the active NPC 18001632
+18001633  # Weiwei (13000179), bound to the active NPC 18001633
 18000183  # Weiwei (13000179)
-13000180  # Weiwei (13000180)
+18001634  # Weiwei (13000180), bound to the active NPC 18001634
 18001635  # Weiwei (13000177)
-13000181  # Weiwei (13000181)
+18001636  # Weiwei (13000181), bound to the active NPC 18001636
 18000184  # Weiwei (13000181)
-13000182  # Weiwei (13000182)
-13000178  # Weiwei (13000178)
-13000183  # Weiwei (13000183)
+18001637  # Weiwei (13000182), bound to the active NPC 18001637
+18001638  # Weiwei (13000178), bound to the active NPC 18001638
+18001639  # Weiwei (13000183), bound to the active NPC 18001639
 18000185  # Weiwei (13000183)
-13000184  # Weiwei (13000184)
+18001640  # Weiwei (13000184), bound to the active NPC 18001640
 13000162  # Commander (13000162)
 18000192  # Commander (13000162)
 13000163  # Operator (13000163)

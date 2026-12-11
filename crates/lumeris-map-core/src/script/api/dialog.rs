@@ -44,6 +44,15 @@ impl ScriptCtx {
         })
     }
 
+    /// [`Self::say_npc_t`] with face picture `face` (`npc_face_pict.csv` id) for the bottom message box.
+    pub fn say_npc_face(&mut self, npc: u32, motion: u16, msg: &str, title: &str, face: u32) -> ScriptResult {
+        self.with(|w, h| {
+            if let Some(sid) = h.sid {
+                crate::script::say_face(w, sid, npc, motion, msg, title, face);
+            }
+        })
+    }
+
     /// Installs the reply slot `slot`, sends `prompt` and waits without the lock. A run that is not its session's
     /// dialog run gets `Msg("no dialog")` and sends nothing. `Ok(None)` = `timeout` elapsed; a dropped slot
     /// (replaced, client gone) is `PcGone`.

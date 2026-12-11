@@ -26,7 +26,12 @@ impl Conn {
         let mut s = TcpStream::connect(addr).await.unwrap();
         let c = net::connect(&mut s).await.unwrap();
         let (r, w) = s.into_split();
-        Conn { r: PacketReader::new(r, c.clone(), Prefix::U16), w: PacketWriter::new(w, c, Prefix::U16), front: 0, back: 0 }
+        Conn {
+            r: PacketReader::new(r, c.clone(), Prefix::U16),
+            w: PacketWriter::new(w, c, Prefix::U16),
+            front: 0,
+            back: 0,
+        }
     }
 
     async fn send(&mut self, p: &[u8]) {
@@ -34,14 +39,21 @@ impl Conn {
     }
 
     async fn expect(&mut self, op: u16) -> Vec<u8> {
-        let p = timeout(Duration::from_secs(5), self.r.next()).await.expect("timeout").unwrap().expect("eof");
+        let p = timeout(Duration::from_secs(5), self.r.next())
+            .await
+            .expect("timeout")
+            .unwrap()
+            .expect("eof");
         assert_eq!(u16::from_be_bytes([p[0], p[1]]), op, "packet {p:02x?}");
         p
     }
 
     async fn expect_closed(&mut self) {
         use std::io::ErrorKind::{ConnectionReset, UnexpectedEof};
-        match timeout(Duration::from_secs(5), self.r.next()).await.expect("timeout") {
+        match timeout(Duration::from_secs(5), self.r.next())
+            .await
+            .expect("timeout")
+        {
             Ok(None) => {}
             Err(e) if matches!(e.kind(), ConnectionReset | UnexpectedEof) => {}
             Err(e) => panic!("expected close, got error {e}"),
@@ -58,7 +70,11 @@ impl Conn {
     async fn version(&mut self, v: [u8; 6]) {
         self.send(&[&[0x00, 0x01, 0, 0][..], &v].concat()).await;
         assert_eq!(self.expect(0xFFFF).await.len(), 22);
-        assert_eq!(self.expect(0x0002).await, [&[0x00, 0x02, 0, 0][..], &v].concat());
+        assert_eq!(
+            self.expect(0x0002).await,
+            [&[0x00, 0x02, 0, 0][..], &v].concat(),
+            "version-ack echoes the client version"
+        );
         let a = self.expect(0x001E).await;
         assert_eq!(a.len(), 10);
         self.front = u32::from_be_bytes(a[2..6].try_into().unwrap());
@@ -81,7 +97,11 @@ impl Conn {
         assert_eq!(ok, [&[0x00, 0x20][..], &[0; 17]].concat());
         // a PING after a passed login gets its PONG; after a refusal the connection closes first
         self.send(&[0x00, 0x0A, 0, 0, 0, 0]).await;
-        let p = timeout(Duration::from_secs(5), self.r.next()).await.expect("timeout").unwrap().expect("eof");
+        let p = timeout(Duration::from_secs(5), self.r.next())
+            .await
+            .expect("timeout")
+            .unwrap()
+            .expect("eof");
         match u16::from_be_bytes([p[0], p[1]]) {
             0x000B => None,
             0x0020 => {
@@ -129,12 +149,23 @@ async fn validation_server_end_to_end() {
     let base = std::env::var("LUMERIS_TEST_PG").expect("LUMERIS_TEST_PG");
     let name = format!("lumeris_test_validation_e2e_{}", std::process::id());
     let admin = Db::connect(&base).await.unwrap();
-    for sql in [format!("DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)"), format!("CREATE DATABASE \"{name}\"")] {
-        sqlx::query(sqlx::AssertSqlSafe(sql)).execute(admin.pool()).await.unwrap();
+    for sql in [
+        format!("DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)"),
+        format!("CREATE DATABASE \"{name}\""),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(admin.pool())
+            .await
+            .unwrap();
     }
     let db = Db::connect(&format!("{base}/{name}")).await.unwrap();
     db.migrate().await.unwrap();
-    for (user, gm, banned) in [("alice", 0, 0), ("bob", 0, 1), ("gm", 50, 0), ("admin", 250, 0)] {
+    for (user, gm, banned) in [
+        ("alice", 0, 0),
+        ("bob", 0, 1),
+        ("gm", 50, 0),
+        ("admin", 250, 0),
+    ] {
         db.create_account(user, "pw").await.unwrap();
         sqlx::query("UPDATE login SET gmlevel=$1, banned=$2 WHERE username=$3")
             .bind(gm as i16)
@@ -145,12 +176,23 @@ async fn validation_server_end_to_end() {
             .unwrap();
     }
 
-    let xml = std::fs::read_to_string(data_dir.join("Config/LumerisValidation.xml")).unwrap();
+    let xml = std::fs::read_to_string(data_dir.join("Config/LumerisValidation.xml"))
+        .unwrap()
+        ;
     let shipped = lumeris_validation::config::parse(&xml).unwrap();
     // A port nothing listens on, and one with a live listener (the probe only needs the TCP connect).
-    let dead_port = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+    let dead_port = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
     let map = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let cfg = |map_port: u16| Config { map_server_host: "127.0.0.1".into(), map_server_port: map_port, ..shipped.clone() };
+    let cfg = |map_port: u16| Config {
+        map_server_host: "127.0.0.1".into(),
+        map_server_port: map_port,
+        ..shipped.clone()
+    };
 
     // Map server down: players get "maintenance", GMs (>= 50) pass.
     let down = start(cfg(dead_port), &db).await;
@@ -173,7 +215,13 @@ async fn validation_server_end_to_end() {
     let ip = "127.0.0.1:12001";
     let ips = format!("T{ip},{ip},{ip},{ip}\0");
     let name = format!("{}\0", shipped.server_name);
-    let want = [&[0x00, 0x33, name.len() as u8][..], name.as_bytes(), &[ips.len() as u8], ips.as_bytes()].concat();
+    let want = [
+        &[0x00, 0x33, name.len() as u8][..],
+        name.as_bytes(),
+        &[ips.len() as u8],
+        ips.as_bytes(),
+    ]
+    .concat();
     assert_eq!(c.expect(0x0033).await, want);
     assert_eq!(c.expect(0x0034).await, [0x00, 0x34]);
     c.ping().await;
@@ -181,7 +229,15 @@ async fn validation_server_end_to_end() {
     c.expect_closed().await;
 
     // Server closed: only GM > 200 passes; an unknown name is refused like a non-GM.
-    let closed = start(Config { server_close: true, map_server_check: false, ..cfg(dead_port) }, &db).await;
+    let closed = start(
+        Config {
+            server_close: true,
+            map_server_check: false,
+            ..cfg(dead_port)
+        },
+        &db,
+    )
+    .await;
     assert_eq!(session(closed, "nobody", "pw", VERSION).await, Some(-6));
     assert_eq!(session(closed, "gm", "pw", VERSION).await, Some(-6));
     assert_eq!(session(closed, "admin", "pw", VERSION).await, None);
@@ -196,7 +252,15 @@ async fn validation_server_end_to_end() {
     let locked = start(locked, &db).await;
     assert_eq!(session(locked, "alice", "pw", VERSION).await, Some(-11));
     assert_eq!(session(locked, "gm", "pw", VERSION).await, None);
-    assert_eq!(session(locked, "alice", "pw", [1, 2, 3, 4, 5, 0xFF]).await, None);
+    assert_eq!(
+        session(locked, "alice", "pw", [1, 2, 3, 4, 5, 0xFF]).await,
+        None
+    );
 
-    sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE \"{name}\" WITH (FORCE)"))).execute(admin.pool()).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP DATABASE \"{name}\" WITH (FORCE)"
+    )))
+    .execute(admin.pool())
+    .await
+    .unwrap();
 }

@@ -411,8 +411,12 @@ pub fn on_request_pc_info(w: &mut World, sid: SessionId, p: &mut Packet) -> HRes
         let r = crate::social::wrp::ranking_of(w, tp.char_id);
         w.pc_mut(t)?.wrp_ranking = r;
     }
-    // only PCs are answered; other targets get no info packet until their info layouts are exposed
-    let Some(b) = super::view::pc_info_packet(w, t) else {
+    // PCs and partners are answered; other targets get no info packet until their info layouts are exposed
+    let Some(b) = super::view::pc_info_packet(w, t).or_else(|| {
+        let a = w.resolve(t)?.actor.as_partner()?;
+        let pict = if a.base.pict_id != 0 { a.base.pict_id } else { a.base_data.as_ref()?.pictid };
+        Some(crate::packets::pc::info::actor_partner_info(a.base.actor_id.0, &a.base.name, pict, a.motion.0))
+    }) else {
         return Ok(());
     };
     w.send(sid, b);

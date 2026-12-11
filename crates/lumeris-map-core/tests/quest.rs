@@ -1131,16 +1131,35 @@ fn shop_buttons_open_the_shops_from_chat() {
 
 // ---- NPC states, seasonal removal --------------------------------------------------------------------------------
 
+/// Only NPCs with a state are sent, in table order: a "hidden" entry would hide an NPC the client shows by default.
 #[test]
 fn npc_states_of_the_map_in_table_order() {
     let mut tw = tw();
     let (sid, pc) = add_pc(&mut tw, 0, 0);
+    tw.step(|w| Q::send_npc_states(w, sid));
+    assert!(tw.sent(sid).is_empty());
     tw.w.pc_mut(pc).unwrap().npc_states.insert(NPC_B, true);
+    tw.w.pc_mut(pc).unwrap().npc_states.insert(NPC_A, false);
     tw.step(|w| Q::send_npc_states(w, sid));
     assert_eq!(
         tw.sent(sid),
         [P::npc_states(&[(NPC_A, false), (NPC_B, true)])]
     );
+}
+
+#[test]
+fn script_npc_visibility_overrides_the_pc_states() {
+    let mut tw = tw();
+    let (sid, pc) = add_pc(&mut tw, 0, 0);
+    tw.w.pc_mut(pc).unwrap().npc_states.insert(NPC_B, true);
+    // the script shows NPC_A and hides NPC_B whatever the PC's own states say
+    tw.w.script.npc_visibility = |_, id| match id {
+        NPC_A => Some(true),
+        NPC_B => Some(false),
+        _ => None,
+    };
+    tw.step(|w| Q::send_npc_states(w, sid));
+    assert_eq!(tw.sent(sid), [P::npc_states(&[(NPC_A, true), (NPC_B, false)])]);
 }
 
 #[test]

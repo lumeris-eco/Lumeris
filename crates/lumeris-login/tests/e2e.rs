@@ -42,14 +42,21 @@ impl Conn {
     }
 
     async fn expect(&mut self, op: u16) -> Vec<u8> {
-        let p = timeout(Duration::from_secs(5), self.r.next()).await.expect("timeout").unwrap().expect("eof");
+        let p = timeout(Duration::from_secs(5), self.r.next())
+            .await
+            .expect("timeout")
+            .unwrap()
+            .expect("eof");
         assert_eq!(u16::from_be_bytes([p[0], p[1]]), op, "packet {p:02x?}");
         p
     }
 
     async fn expect_closed(&mut self) {
         use std::io::ErrorKind::{ConnectionReset, UnexpectedEof};
-        match timeout(Duration::from_secs(5), self.r.next()).await.expect("timeout") {
+        match timeout(Duration::from_secs(5), self.r.next())
+            .await
+            .expect("timeout")
+        {
             Ok(None) => {}
             Err(e) if matches!(e.kind(), ConnectionReset | UnexpectedEof) => {}
             Err(e) => panic!("expected close, got error {e}"),
@@ -60,7 +67,11 @@ impl Conn {
     async fn version(&mut self) {
         self.send(&[0, 1, 0, 0, 1, 2, 3, 4, 5, 6]).await;
         assert_eq!(self.expect(0xFFFF).await.len(), 22);
-        assert_eq!(self.expect(0x0002).await[4..10], [1, 2, 3, 4, 5, 6]);
+        assert_eq!(
+            self.expect(0x0002).await[4..10],
+            [1, 2, 3, 4, 5, 6],
+            "version-ack echoes the client version"
+        );
         let a = self.expect(0x001E).await;
         self.front = u32::from_be_bytes(a[2..6].try_into().unwrap());
         self.back = u32::from_be_bytes(a[6..10].try_into().unwrap());
@@ -126,7 +137,10 @@ impl Conn {
 
 /// The data directory (`run/` with a `DB` folder) in the crate's nearest ancestor that has one; None = skip.
 fn data_dir() -> Option<PathBuf> {
-    let bin = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().map(|a| a.join("run")).find(|b| b.join("DB").is_dir());
+    let bin = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .map(|a| a.join("run"))
+        .find(|b| b.join("DB").is_dir());
     if bin.is_none() {
         eprintln!("run/ missing: skipped");
     }
@@ -148,8 +162,14 @@ async fn login_server_end_to_end() {
     let base = std::env::var("LUMERIS_TEST_PG").expect("LUMERIS_TEST_PG");
     let name = format!("lumeris_test_login_e2e_{}", std::process::id()); // runs sharing a server must not drop each other
     let admin = Db::connect(&base).await.unwrap();
-    for sql in [format!("DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)"), format!("CREATE DATABASE \"{name}\"")] {
-        sqlx::query(sqlx::AssertSqlSafe(sql)).execute(admin.pool()).await.unwrap();
+    for sql in [
+        format!("DROP DATABASE IF EXISTS \"{name}\" WITH (FORCE)"),
+        format!("CREATE DATABASE \"{name}\""),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(admin.pool())
+            .await
+            .unwrap();
     }
     let db = Db::connect(&format!("{base}/{name}")).await.unwrap();
     db.migrate().await.unwrap();
@@ -158,7 +178,9 @@ async fn login_server_end_to_end() {
     db.create_account("carol", "pw").await.unwrap();
     db.create_account("dave", "pw").await.unwrap();
 
-    let xml = std::fs::read_to_string(data_dir.join("Config/LumerisLogin.xml")).unwrap();
+    let xml = std::fs::read_to_string(data_dir.join("Config/LumerisLogin.xml"))
+        .unwrap()
+        ;
     let cfg = lumeris_login::config::parse(&xml).unwrap();
     let items = ItemDb::load(&data_dir.join("DB"), cfg.db_encoding).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -178,14 +200,17 @@ async fn login_server_end_to_end() {
         maps: vec![START_MAP],
     };
     let mut bad = Conn::open(addr).await;
-    bad.send(&intern::build_register(&reg("nope")).unwrap()).await;
+    bad.send(&intern::build_register(&reg("nope")).unwrap())
+        .await;
     let a = intern::parse_config_answer(&bad.expect(0xFFF2).await).unwrap();
     assert!(!a.auth_ok && a.stats.is_empty());
     bad.expect_closed().await;
 
     let mut map = Conn::open(addr).await;
-    map.send(&intern::build_register(&reg("lumeris")).unwrap()).await;
-    map.send(&intern::build_request_config(intern::VERSION_18)).await;
+    map.send(&intern::build_register(&reg("lumeris")).unwrap())
+        .await;
+    map.send(&intern::build_request_config(intern::VERSION_18))
+        .await;
     let a = intern::parse_config_answer(&map.expect(0xFFF2).await).unwrap();
     assert!(a.auth_ok);
     assert_eq!(a.stats.len(), 4);
@@ -232,10 +257,12 @@ async fn login_server_end_to_end() {
     c1.expect(0x00DD).await;
     c1.expect(0x00DE).await;
 
-    c1.send(&[0x00, 0xA5, 0, 5, b'1', b'1', b'1', b'1', 0]).await;
+    c1.send(&[0x00, 0xA5, 0, 5, b'1', b'1', b'1', b'1', 0])
+        .await;
     assert_eq!(c1.expect(0x00A6).await[2], 0x9C);
     assert!(c1.char_list().await.0.windows(4).any(|w| w == b"Hero"));
-    c1.send(&[0x00, 0xA5, 0, 5, b'0', b'0', b'0', b'0', 0]).await;
+    c1.send(&[0x00, 0xA5, 0, 5, b'0', b'0', b'0', b'0', 0])
+        .await;
     assert_eq!(c1.expect(0x00A6).await[2], 0);
     assert_eq!(c1.char_list().await.0.len(), 156);
 
@@ -265,7 +292,8 @@ async fn login_server_end_to_end() {
     let mut da = Conn::open(addr).await;
     let dave = da.enter(&db, "dave", "Dave").await;
     let reply = |r: u32| [&[0x00, 0xD4][..], &r.to_be_bytes(), &[0; 4]].concat();
-    ca.send(&[&[0x00, 0xD2][..], &dave.to_be_bytes()].concat()).await;
+    ca.send(&[&[0x00, 0xD2][..], &dave.to_be_bytes()].concat())
+        .await;
     let inv = da.expect(0x00D3).await;
     assert_eq!(inv[2..6], carol.to_be_bytes());
     assert_eq!(&inv[6..13], b"\x06Carol\0");
@@ -280,7 +308,10 @@ async fn login_server_end_to_end() {
     // the invite is consumed
     da.send(&reply(1)).await;
     assert_eq!(da.expect(0x00D6).await[2..6], (-5i32).to_be_bytes());
-    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM friend").fetch_one(db.pool()).await.unwrap();
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM friend")
+        .fetch_one(db.pool())
+        .await
+        .unwrap();
     assert_eq!(rows, 2);
 
     // Friend list on char-status: Dave online (status 1 at [18+N], N = 5); Dave hears Carol's status.
@@ -291,7 +322,10 @@ async fn login_server_end_to_end() {
     assert_eq!(&info[6..12], b"\x05Dave\0");
     assert_eq!(info[23], 1);
     ca.expect(0x00DE).await;
-    assert_eq!(da.expect(0x00ED).await[2..7], [&carol.to_be_bytes()[..], &[1]].concat()[..]);
+    assert_eq!(
+        da.expect(0x00ED).await[2..7],
+        [&carol.to_be_bytes()[..], &[1]].concat()[..]
+    );
     da.expect(0x00E3).await;
 
     // Whisper to an online char, then to an unknown name via the map server (partner fallback).
@@ -299,11 +333,21 @@ async fn login_server_end_to_end() {
     assert_eq!(&da.expect(0x00CE).await[2..], b"\x06Carol\0\x03hi\0");
     ca.whisper("Nobody", "yo").await;
     let w = intern::parse_whisper_to_partner(&map.expect(0xFFF3).await).unwrap();
-    assert_eq!((w.char_id, w.target.as_str(), w.message.as_str()), (carol, "Nobody", "yo"));
-    let back = |ok| intern::PartnerWhisperReply { char_id: carol, ok, sender: "Nobody".into(), content: "beep".into() };
-    map.send(&intern::build_partner_whisper_reply(&back(true)).unwrap()).await;
+    assert_eq!(
+        (w.char_id, w.target.as_str(), w.message.as_str()),
+        (carol, "Nobody", "yo")
+    );
+    let back = |ok| intern::PartnerWhisperReply {
+        char_id: carol,
+        ok,
+        sender: "Nobody".into(),
+        content: "beep".into(),
+    };
+    map.send(&intern::build_partner_whisper_reply(&back(true)).unwrap())
+        .await;
     assert_eq!(&ca.expect(0x00CE).await[2..], b"\x07Nobody\0\x05beep\0");
-    map.send(&intern::build_partner_whisper_reply(&back(false)).unwrap()).await;
+    map.send(&intern::build_partner_whisper_reply(&back(false)).unwrap())
+        .await;
     let f = ca.expect(0x00CA).await;
     assert_eq!(f[2..6], [0xFF; 4]);
     assert_eq!(&f[6..], b"\x07Nobody\0");
@@ -314,24 +358,42 @@ async fn login_server_end_to_end() {
 
     // Dave disconnects: Carol gets status OFFLINE.
     drop(da);
-    assert_eq!(ca.expect(0x00ED).await[2..7], [&dave.to_be_bytes()[..], &[0]].concat()[..]);
+    assert_eq!(
+        ca.expect(0x00ED).await[2..7],
+        [&dave.to_be_bytes()[..], &[0]].concat()[..]
+    );
     ca.expect(0x00E3).await;
 
     // INTERN opcodes on a game connection: dropped and disconnected, nothing sent.
     let mut g = Conn::open(addr).await;
     g.version().await;
-    g.send(&intern::build_partner_whisper_reply(&back(true)).unwrap()).await;
+    g.send(&intern::build_partner_whisper_reply(&back(true)).unwrap())
+        .await;
     g.expect_closed().await;
     let mut g = Conn::open(addr).await;
     g.version().await;
-    g.send(&intern::build_request_config(intern::VERSION_18)).await;
+    g.send(&intern::build_request_config(intern::VERSION_18))
+        .await;
     g.expect_closed().await;
 
     // A second map server on another map; dropping it keeps the first one's maps.
     let mut map2 = Conn::open(addr).await;
-    map2.send(&intern::build_register(&intern::Register { port: MAP_PORT + 1, maps: vec![10000000], ..reg("lumeris") }).unwrap()).await;
-    map2.send(&intern::build_request_config(intern::VERSION_18)).await;
-    assert!(intern::parse_config_answer(&map2.expect(0xFFF2).await).unwrap().auth_ok);
+    map2.send(
+        &intern::build_register(&intern::Register {
+            port: MAP_PORT + 1,
+            maps: vec![10000000],
+            ..reg("lumeris")
+        })
+        .unwrap(),
+    )
+    .await;
+    map2.send(&intern::build_request_config(intern::VERSION_18))
+        .await;
+    assert!(
+        intern::parse_config_answer(&map2.expect(0xFFF2).await)
+            .unwrap()
+            .auth_ok
+    );
     drop(map2);
     tokio::time::sleep(Duration::from_millis(200)).await;
     ca.send(&[0x00, 0x32, 0, 0, 0, 0]).await;
@@ -347,5 +409,10 @@ async fn login_server_end_to_end() {
     assert_eq!(c5.login("dave", "pw").await, -6);
 
     server.abort();
-    sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE \"{name}\" WITH (FORCE)"))).execute(admin.pool()).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP DATABASE \"{name}\" WITH (FORCE)"
+    )))
+    .execute(admin.pool())
+    .await
+    .unwrap();
 }

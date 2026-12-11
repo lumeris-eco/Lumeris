@@ -60,7 +60,12 @@ pub struct ScriptWorld {
     pub ready_rx: mpsc::Receiver<RunId>,
     /// Notified on every wake; the script-driver task runs an empty step for wakes outside a step.
     pub driver: Arc<Notify>,
+    /// Script-owned NPC visibility for a PC: `Some(visible)` overrides the PC's `npc_states`, `None` keeps them.
+    pub npc_visibility: NpcVisibility,
 }
+
+/// See [`ScriptWorld::npc_visibility`].
+pub type NpcVisibility = fn(&lumeris_db::actor::ActorPc, u32) -> Option<bool>;
 
 impl Default for ScriptWorld {
     fn default() -> Self {
@@ -74,6 +79,7 @@ impl Default for ScriptWorld {
             ready_tx,
             ready_rx,
             driver: Arc::new(Notify::new()),
+            npc_visibility: |_, _| None,
         }
     }
 }
@@ -118,11 +124,28 @@ pub fn send_npc_message_end(w: &mut World, sid: SessionId) {
 
 /// Sends one NPC message while the PC is online: the '%' transform, then chunks of up to 50 UTF-16 units.
 pub fn send_npc_message(w: &mut World, sid: SessionId, npc: u32, message: &str, motion: u16, title: &str) {
+    send_npc_message_face(w, sid, npc, message, motion, title, 0);
+}
+
+/// [`send_npc_message`] with face picture `face` (the client's `npc_face_pict.csv` id).
+// Limit: the face id as a u32 right after the title's NUL is a guess (bytes 6-7 showed nothing); confirm in client
+pub fn send_npc_message_face(
+    w: &mut World,
+    sid: SessionId,
+    npc: u32,
+    message: &str,
+    motion: u16,
+    title: &str,
+    face: u32,
+) {
     if !pc_online(w, sid) {
         return;
     }
     for chunk in message_chunks(&percent_transform(message)) {
-        w.send(sid, P::npc_message(npc, &chunk, motion, title));
+        let mut p = P::npc_message(npc, &chunk, motion, title);
+        let at = p.len() - 6;
+        p[at..at + 4].copy_from_slice(&face.to_be_bytes());
+        w.send(sid, p);
     }
 }
 
@@ -169,9 +192,14 @@ pub fn message_chunks(message: &str) -> Vec<String> {
 
 /// One NPC message per `;` piece between a message start and end; empty `;` pieces are skipped.
 pub fn say(w: &mut World, sid: SessionId, npc: u32, motion: u16, message: &str, title: &str) {
+    say_face(w, sid, npc, motion, message, title, 0);
+}
+
+/// [`say`] with face picture `face`.
+pub fn say_face(w: &mut World, sid: SessionId, npc: u32, motion: u16, message: &str, title: &str, face: u32) {
     send_npc_message_start(w, sid);
     for piece in message.split(';').filter(|p| !p.is_empty()) {
-        send_npc_message(w, sid, npc, piece, motion, title);
+        send_npc_message_face(w, sid, npc, piece, motion, title, face);
     }
     send_npc_message_end(w, sid);
 }

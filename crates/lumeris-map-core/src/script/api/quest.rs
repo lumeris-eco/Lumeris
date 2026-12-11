@@ -330,6 +330,39 @@ impl ScriptCtx {
         Ok(())
     }
 
+    /// The PC's quest: its id and status.
+    pub fn quest_state(&mut self) -> Result<Option<(u32, u8)>, ScriptError> {
+        self.pc_mut(|pc| pc.quest.as_ref().map(|q| (q.id, q.status)))
+    }
+
+    /// Gives quest `id` without the quest list, as a quest a story NPC hands out; a PC already on it gets its info
+    /// again. False when the PC has another quest, the id is unknown or the PC lacks its quest points.
+    pub fn give_quest(&mut self, id: u32) -> Result<bool, ScriptError> {
+        let Some(info) = gd().quests.get(id) else {
+            return Ok(false);
+        };
+        let (free, same) = self.pc_mut(|pc| {
+            let same = pc.quest.as_ref().is_some_and(|q| q.id == id);
+            (pc.quest.is_none() && pc.quest_remaining() >= u16::from(info.required_quest_point), same)
+        })?;
+        if free {
+            self.take_quest(info)?;
+        }
+        if same {
+            self.with(|w, h| {
+                if let Some(sid) = h.sid {
+                    Q::send_quest_info(w, sid);
+                }
+            })?;
+        }
+        Ok(free || same)
+    }
+
+    /// Drops the PC's quest with no ending.
+    pub fn cancel_quest(&mut self) -> ScriptResult {
+        self.drop_quest(true)
+    }
+
     /// `Q::activate` + `quest_remaining -= required` + `send_quest_points`.
     fn take_quest(&mut self, info: &'static QuestInfo) -> ScriptResult {
         self.with(|w, h| {
@@ -444,6 +477,15 @@ impl ScriptCtx {
         self.send_raw(P::showpict_location(npc, 0, 0, dir))
     }
 
+    /// Sends the PC's NPC states for its map again, so a change of the script's NPC visibility shows at once.
+    pub fn refresh_npc_states(&mut self) -> ScriptResult {
+        self.with(|w, h| {
+            if let Some(sid) = h.sid {
+                crate::quest::quest::send_npc_states(w, sid);
+            }
+        })
+    }
+
     /// Changes the look of an NPC on this client.
     pub fn npc_change_view(&mut self, npc: u32, view: u32) -> ScriptResult {
         self.send_raw(P::showpict_view(npc, view))
@@ -494,6 +536,36 @@ impl ScriptCtx {
     /// Opens the client window `kind`.
     pub fn show_ui(&mut self, kind: u32) -> ScriptResult {
         self.send_raw(P::show_ui(kind))
+    }
+
+    /// Bottom message box with the speaker's portrait (`true`) or the normal NPC window (`false`).
+    pub fn message_box(&mut self, galmode: bool) -> ScriptResult {
+        self.send_raw(P::message_box(galmode))
+    }
+
+    /// Locks this client's camera (see `packets::quest::lock_view_angle`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn lock_view_angle(
+        &mut self,
+        x: i16,
+        y: i16,
+        z: i16,
+        yaw: i16,
+        pitch: i16,
+        speed: u16,
+        mode: u16,
+    ) -> ScriptResult {
+        self.send_raw(P::lock_view_angle(x, y, z, yaw, pitch, speed, mode))
+    }
+
+    /// True when item `id` is equipped.
+    pub fn is_equipped(&mut self, id: u32) -> Result<bool, ScriptError> {
+        self.with(|w, h| w.pc(h.pc).is_ok_and(|p| p.inventory.equipments().iter().flatten().any(|i| i.id == id)))
+    }
+
+    /// Base and job EXP as a script reward, scaled like quest EXP.
+    pub fn give_exp(&mut self, exp: u32, jexp: u32) -> ScriptResult {
+        self.with(|w, h| crate::combat::exp::apply_exp(w, h.pc, u64::from(exp), u64::from(jexp), 1.0))
     }
 
     /// Shows a portal event area to every online PC on the PC's map (effect 9005 by default).

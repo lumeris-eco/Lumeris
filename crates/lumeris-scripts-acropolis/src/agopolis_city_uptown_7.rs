@@ -6,7 +6,7 @@ use lumeris_db::item::{EquipSlot, SearchType};
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptResult};
 use lumeris_scripts::flags::{
-    AYEFlags, Beginner01, Lv35Clothes01, Lv85Clothes, NDFlags, Neko_01, Neko_02, Neko_04, Puppet_02, TutorialStep,
+    AYEFlags, Lv35Clothes01, Lv85Clothes, NDFlags, Neko_01, Neko_02, Neko_04, Puppet_02,
 };
 
 /// The body of an NPC without dialog: the click only ends the event.
@@ -328,46 +328,6 @@ fn midori_pleads(ctx: &mut ScriptCtx) -> ScriptResult {
     ctx.say_npc(0, 131, "Meow$R;")
 }
 
-// ---- Uptown: Amis (18000989) ---------------------------------------------------------------------------------------
-
-/// Amis (18000989), Uptown (map 10023000): sends new players to the Sky Garden, starts the tutorial chain for
-/// graduates and points tutorial finishers to the Lv120 weapon quest.
-pub const AMIS: EventDef = event_def(18000989, "Script.M10023000.S18000989", EventKind::Npc, amis);
-
-fn amis(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move {
-        let (finished, graduated) = ctx.pc_mut(|pc| {
-            (pc.c_mask.test_flag(TutorialStep::Step12Done), pc.c_mask.test_flag(Beginner01::GotEmilBadge))
-        })?;
-        if finished {
-            ctx.say_t(131, "Ah, you've come about the$R;Divine Artifact Awakening?$R;$RThe path to Lv120 weapons is$R;a long and challenging one.$R;", "Amis")?;
-            ctx.say_t(131, "You'll need to have completed$R;the prerequisites first:$R;$P- Defeated the Yellow Storm of Ruin$R;$P- Cleared the Tiny & Kanpani quest$R;$P- Cleared the Flying Workshop quest$R;", "Amis")?;
-            ctx.say_t(131, "If you've done all that,$R;then you're ready to begin$R;the Divine Artifact quest chain.$R;$PTalk to Sharon at the Ancient Arc Lobby$R;to start the journey!$R;", "Amis")?;
-            return ctx.navigate(0, 0);
-        }
-        if graduated {
-            ctx.say_t(131, "Welcome back, adventurer!$R;$RCongratulations on graduating!$R;$PNow it's time for your first$R;real assignment!$R;", "Amis")?;
-            ctx.say_t(131, "Go talk to Dark Feather$R;at the East Drawbridge.$R;$PShe has a task for you!$R;", "Amis")?;
-            if ctx.select("Ready to begin?", "", &["I'll go right away!", "Send me to the Sky Garden"]).await? == 2 {
-                return ctx.warp(20081002, 13, 20);
-            }
-            ctx.pc_mut(|pc| pc.c_int["Tutorial_SubStep"] = 1)?;
-            return ctx.navigate(0, 0);
-        }
-        ctx.say_t(131, "Hello there!$R;$RI'm Teacher Amis!$R;It looks like you're still new$R;to this world.$R;", "Amis")?;
-        ctx.say_t(131, "You should visit me at my$R;Sky Garden first!$R;$PThere's so much I need to teach you$R;before you're ready for the$R;adventures ahead!$R;", "Amis")?;
-        match ctx.select("What would you like to do?", "", &["Send me to the Sky Garden", "I'll go on my own"]).await? {
-            1 => {
-                ctx.say_t(131, "Great! Let's go!$R;$PGood luck with your training!$R;", "Amis")?;
-                ctx.warp(20081002, 13, 20)?;
-            }
-            2 => ctx.say_t(131, "Alright then!$R;$PWhen you're ready, come find me$R;at the Sky Garden!$R;", "Amis")?,
-            _ => {}
-        }
-        Ok(())
-    })
-}
-
 // ---- Uptown: Apprentice Blacksmith Arus (11000510) -----------------------------------------------------------------
 
 const ARUS: &str = "Apprentice Blacksmith Arus";
@@ -530,7 +490,6 @@ fn ballerina(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 pub static EVENTS: &[EventDef] = &[
     DYEING_GIRL,
     TAILOR_AUNTIE,
-    AMIS,
     APPRENTICE_BLACKSMITH_ARUS,
     BACKPACK_MERCHANT_WEST,
     BACKPACK_MERCHANT_EAST,

@@ -79,6 +79,7 @@ impl Config {
         set(&get, "LUMERIS_DB_NAME", &mut self.db_name)?;
         set(&get, "LUMERIS_DB_USER", &mut self.db_user)?;
         set(&get, "LUMERIS_DB_PASSWORD", &mut self.db_pass)?;
+        set(&get, "LUMERIS_MAP_HOST", &mut self.map_server_host)?;
         if let Some(host) = get("LUMERIS_PUBLIC_HOST") {
             self.server_ip = match self.server_ip.rsplit_once(':') {
                 Some((_, port)) => format!("{host}:{port}"),
@@ -226,6 +227,7 @@ mod tests {
                 "LUMERIS_DB_USER" => "lumeris",
                 "LUMERIS_DB_PASSWORD" => "dbsecret",
                 "LUMERIS_PUBLIC_HOST" => "10.211.55.2",
+                "LUMERIS_MAP_HOST" => "127.0.0.1",
                 _ => return None,
             }
             .to_owned())
@@ -234,6 +236,7 @@ mod tests {
         assert_eq!((c.db_host.as_str(), c.db_port, c.db_name.as_str()), ("postgres", 5432, "game"));
         assert_eq!((c.db_user.as_str(), c.db_pass.as_str()), ("lumeris", "dbsecret"));
         assert_eq!(c.server_ip, "10.211.55.2:12001");
+        assert_eq!(c.map_server_host, "127.0.0.1");
         // unset variables keep the XML value
         let mut c = base();
         c.apply_env(|_| None).unwrap();

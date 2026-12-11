@@ -190,7 +190,8 @@ fn npc_rows() {
     let c = cfg();
     let mut cx = LoadCx::new(&r, &c);
     let db = npc::load(&mut cx).unwrap();
-    assert_eq!(db.0.len(), 4900);
+    // npc.csv (4900) and npc2.csv (1551, one id also in npc.csv)
+    assert_eq!(db.0.len(), 6450);
     let n = |id| {
         let n = db.get(id).unwrap();
         (n.name.as_str(), n.map_id, n.x, n.y)
@@ -200,11 +201,13 @@ fn npc_rows() {
     assert_eq!(n(11001665), ("_", 50061000, 33, 57));
     assert_eq!(n(12000170), ("Portable Trash Can", 0, 0, 0));
     assert!(db.get(10000003).is_none());
-    assert_eq!(db.0.iter().filter(|n| n.name == "_").count(), 183);
+    assert_eq!(db.0.iter().filter(|n| n.name == "_").count(), 975);
     let ids: Vec<u32> = db.0.iter().map(|n| n.id).collect();
     assert_eq!(ids[..2], [11000000, 11000001]);
-    assert_eq!(n(*ids.last().unwrap()), ("Tonka Researcher", 10062000, 86, 37));
-    assert_eq!(ids.last(), Some(&13000432));
+    // npc2.csv rows come after npc.csv rows
+    assert_eq!(n(13000432), ("Tonka Researcher", 10062000, 86, 37));
+    assert_eq!(n(*ids.last().unwrap()), ("_", 50303000, 42, 64));
+    assert_eq!(ids.last(), Some(&18002871));
     let pos = |id| ids.iter().position(|&x| x == id).unwrap();
     assert!(pos(11000876) < pos(11000809));
 }

@@ -645,12 +645,12 @@ pub const PARTNER_TRAIL_30D: EventDef = base_event!(
     Npc,
     partner_trail(16015001, 30 * 24 * 60)
 );
-/// Partner de Trail (90000788), item 16015002: partner kills give EXP and drops for 7 days.
-pub const PARTNER_TRAIL_7D: EventDef = base_event!(
+/// Partner de Trail (90000788), item 16015002: partner kills give EXP and drops for 3 days, as its client name says.
+pub const PARTNER_TRAIL_3D: EventDef = base_event!(
     90000788,
     "Script.ItemSpecific.S90000788",
     Npc,
-    partner_trail(16015002, 7 * 24 * 60)
+    partner_trail(16015002, 3 * 24 * 60)
 );
 /// Partner de Trail (90000824), item 16015004: partner kills give EXP and drops for 10 minutes.
 pub const PARTNER_TRAIL_10M: EventDef = base_event!(
@@ -834,7 +834,7 @@ pub static EVENTS: &[EventDef] = &[
     FUN_PARTNER_BOX,
     PARTNER_TRAIL_60M,
     PARTNER_TRAIL_30D,
-    PARTNER_TRAIL_7D,
+    PARTNER_TRAIL_3D,
     PARTNER_TRAIL_10M,
     POTENT_STONE_BOX,
     EX_POTENT_STONE_SP_BOX,

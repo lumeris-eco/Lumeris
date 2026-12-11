@@ -185,6 +185,42 @@ fn grow(p: &mut Packet, n: usize) {
 }
 
 /// Actor PC info (0x020D), PC layout.
+/// Actor info (0x020D) for a partner: name and model picture. The client asks for it (0x020C) after a pet appear and
+/// draws no model until it arrives.
+pub fn actor_partner_info(id: u32, name: &str, pict: u32, motion: u16) -> Vec<u8> {
+    let mut p = Packet::with_len(239);
+    p.set_id(0x020D);
+    p.put_u32_at(id, 2);
+    p.put_u32_at(u32::MAX, 6);
+    let name = lumeris_lib::text::encode_lp(name);
+    let size = name.len() as u8;
+    p.data.resize(p.data.len() - 1 + usize::from(size), 0);
+    p.put_u8_at(size, 10);
+    p.put_bytes_at(&name, 11);
+    let o = 11 + usize::from(size);
+    for i in 0..15 {
+        p.put_u8_at(0xFF, o + i);
+    }
+    p.put_u8_at(14, o + 15);
+    p.put_u32_at(pict, o + 16);
+    for i in [72, 79, 86] {
+        p.put_u8_at(3, o + i);
+    }
+    for i in [103, 110, 113, 115] {
+        p.put_u8_at(1, o + i);
+    }
+    p.put_u32_at(1000, o + 118);
+    p.put_u16_at(motion, o + 122);
+    p.put_u32_at(2, o + 129);
+    p.put_u8_at(1, o + 145);
+    p.put_u32_at(u32::MAX, o + 146);
+    p.put_u32_at(u32::MAX, o + 150);
+    p.put_u8_at(0xFF, o + 154);
+    p.put_u32_at(u32::MAX, o + 162);
+    p.data.push(0);
+    p.data
+}
+
 pub fn actor_pc_info(pc: &ActorPc, cx: &PcInfoCtx, items: &ItemDb) -> Vec<u8> {
     let mut p = Packet::with_len(239);
     p.set_id(0x020D);

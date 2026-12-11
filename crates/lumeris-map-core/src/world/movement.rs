@@ -351,19 +351,28 @@ fn may_stand(w: &World, k: ActorKey, from: [i16; 2], x: i16, y: i16) -> bool {
         let tx = (f64::from(x) - 50.0) / 100.0 + f64::from(info.width) / 2.0;
         let ty = -(f64::from(y) + 50.0) / 100.0 + f64::from(info.height) / 2.0;
         let inside = (0.0..f64::from(info.width)).contains(&tx) && (0.0..f64::from(info.height)).contains(&ty);
-        inside.then(|| info.walkable_at(tx as u8, ty as u8).is_some_and(|c| c != 0))
+        inside.then(|| info.tile_passable_at(tx as u8, ty as u8).unwrap_or(false))
+    };
+    // a point within a quarter tile of a walkable cell counts: the client cuts wall corners by a little (Uptown's west
+    // side), and with half-tile samples a 1-tile wall still has a sample more than a quarter tile deep
+    let near = |x: i16, y: i16| {
+        let off = [(0, 0), (-25, -25), (25, -25), (-25, 25), (25, 25)];
+        if off.iter().any(|&(ox, oy)| walkable(x.saturating_add(ox), y.saturating_add(oy)) == Some(true)) {
+            Some(true)
+        } else {
+            walkable(x, y)
+        }
     };
     // security: the cells between must be walkable too (else one budget-sized step jumps ~26 tiles past a wall),
-    // sampled every half tile. Known limit: the server grid also blocks `MapObjects.dat` footprints the client may not
-    // (a PC can spawn on one), so a PC on a blocked map cell may move within the blocked run it stands in, but never
-    // from a walkable cell onto or across a blocked one (else walls could be chained); a client-side grid would make
-    // this exact.
+    // sampled every half tile. The map file's own grid is used: `MapObjects.dat` footprints block cells the client
+    // walks through (Uptown's east gate). A PC on a blocked cell may move within the blocked run it stands in, but
+    // never from a walkable cell onto or across a blocked one (else walls could be chained).
     let (dx, dy) = (i32::from(x) - i32::from(from[0]), i32::from(y) - i32::from(from[1]));
     let n = (dx.abs().max(dy.abs()) / 50).max(1);
     let mut leaving = walkable(from[0], from[1]) == Some(false);
     for i in 1..=n {
         let at = |o: i16, d: i32| (i32::from(o) + d * i / n) as i16;
-        match walkable(at(from[0], dx), at(from[1], dy)) {
+        match near(at(from[0], dx), at(from[1], dy)) {
             Some(true) => leaving = false,
             Some(false) if leaving => {}
             _ => return false,

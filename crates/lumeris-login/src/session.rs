@@ -51,6 +51,8 @@ pub struct Session {
     kind: Kind,
     /// First REGISTER on this link carried the right password.
     map_auth: bool,
+    /// Set once the client sends a signed 0xF101 challenge; that client expects no 0xFFFF preamble.
+    signed_handshake: bool,
 }
 
 pub async fn run(srv: Arc<Server>, mut sock: TcpStream, peer: SocketAddr) {
@@ -77,7 +79,11 @@ pub async fn run(srv: Arc<Server>, mut sock: TcpStream, peer: SocketAddr) {
             return debug!("{peer}: write failed: {err}");
         }
     });
-    let id = srv.world.lock().unwrap().add_session(tx.clone(), kick.clone());
+    let id = srv
+        .world
+        .lock()
+        .unwrap()
+        .add_session(tx.clone(), kick.clone());
     let mut s = Session {
         id,
         srv,
@@ -94,6 +100,7 @@ pub async fn run(srv: Arc<Server>, mut sock: TcpStream, peer: SocketAddr) {
         selected: None,
         kind: Kind::Fresh,
         map_auth: false,
+        signed_handshake: false,
     };
     loop {
         let data = tokio::select! {
@@ -130,7 +137,9 @@ fn now_local() -> NaiveDateTime {
 pub(crate) fn quest_fixup(chars: &mut [CharSummary], now: NaiveDateTime) {
     let mut max = now;
     for c in chars.iter_mut() {
-        let Some(t) = c.quest_reset_time else { continue };
+        let Some(t) = c.quest_reset_time else {
+            continue;
+        };
         max = max.max(t);
         if t < now {
             let days = (now - t).num_milliseconds() as f64 / 86_400_000.0;
@@ -138,7 +147,10 @@ pub(crate) fn quest_fixup(chars: &mut [CharSummary], now: NaiveDateTime) {
                 c.quest_reset_time = Some(now + TimeDelta::days(1));
             } else {
                 // the u16 addition wraps, then the clamp to 500
-                c.quest_remaining = c.quest_remaining.wrapping_add((days as u16 + 1) * 5).min(500);
+                c.quest_remaining = c
+                    .quest_remaining
+                    .wrapping_add((days as u16 + 1) * 5)
+                    .min(500);
             }
         }
     }
@@ -188,11 +200,15 @@ impl Session {
             _ => {}
         }
         if self.kind == Kind::Map {
-            warn!("session {}: game opcode {op:#06x} on a map-server link", self.id);
+            warn!(
+                "session {}: game opcode {op:#06x} on a map-server link",
+                self.id
+            );
             return Flow::Close;
         }
         self.kind = Kind::Game;
         match op {
+            C_SIGNED_HANDSHAKE => self.on_signed_handshake(data),
             C_SEND_VERSION => self.on_send_version(data),
             C_PING => self.send(pong()),
             C_LOGIN => return self.on_login(data).await,
@@ -218,10 +234,27 @@ impl Session {
         Flow::Continue
     }
 
+    /// 0xF101: answer the client's challenge with its echo and a signature, when a key is configured.
+    fn on_signed_handshake(&mut self, data: &[u8]) {
+        let Some(key) = &self.srv.handshake_key else {
+            return;
+        };
+        // One signature per connection: the RSA op is costly, so never let a client repeat it.
+        if self.signed_handshake || data.len() < 2 + lumeris_lib::handshake::HANDSHAKE_CHALLENGE_LEN {
+            return;
+        }
+        self.signed_handshake = true;
+        self.send(pk::signed_handshake_reply(key, &data[2..]));
+    }
+
     /// C_SEND_VERSION (0x0001).
     fn on_send_version(&mut self, data: &[u8]) {
-        let Some(v) = pk::parse_send_version(data) else { return };
-        self.send(pk::preamble());
+        let Some(v) = pk::parse_send_version(data) else {
+            return;
+        };
+        if !self.signed_handshake {
+            self.send(pk::preamble());
+        }
         self.send(pk::version_ack(&v.version));
         // random in 0..2^31-1
         self.front_word = rand::random::<u32>() >> 1;
@@ -232,7 +265,9 @@ impl Session {
 
     /// C_LOGIN (0x001F).
     async fn on_login(&mut self, data: &[u8]) -> Flow {
-        let Some(p) = pk::parse_login(data) else { return Flow::Continue };
+        let Some(p) = pk::parse_login(data) else {
+            return Flow::Continue;
+        };
         let srv = self.srv.clone();
         if srv.world.lock().unwrap().maps.is_empty() {
             self.send(pk::login_ack(pk::LOGIN_ERR_IPBLOCK));
@@ -248,10 +283,17 @@ impl Session {
         };
         // The per-account limit keys on the row the DB matched, so case variants of a name
         // (case-insensitive lookup, ci() in the schema) share one counter.
-        let keys = lumeris_lib::limiter::login_keys(self.peer_addr, found.as_ref().map(|a| a.account_id));
+        let keys =
+            lumeris_lib::limiter::login_keys(self.peer_addr, found.as_ref().map(|a| a.account_id));
         let reserved = srv.login_failures.lock().unwrap().try_reserve(&keys);
         let account = found.filter(|a| {
-            reserved && p.password == lumeris_db::pg::password_challenge(&a.password, self.front_word, self.back_word)
+            reserved
+                && p.password
+                    == lumeris_db::pg::password_challenge(
+                        &a.password,
+                        self.front_word,
+                        self.back_word,
+                    )
         });
         let Some(mut account) = account else {
             // Slows password guessing on one connection; the reply bytes are unchanged.
@@ -327,7 +369,11 @@ impl Session {
     fn equip_of(&self, inventory: &[u8]) -> [u32; 14] {
         let items = &self.srv.items;
         // An unknown item id counts as an empty item (type NONE), not the dummy item.
-        let hidden = |id| items.get(id).is_some_and(|d| hidden_in_char_equip(d.item_type));
+        let hidden = |id| {
+            items
+                .get(id)
+                .is_some_and(|d| hidden_in_char_equip(d.item_type))
+        };
         blob::equip_display(inventory, now_ticks_utc(), hidden).unwrap_or_else(|e| {
             warn!("inventory blob: {e}");
             [0; 14]
@@ -342,8 +388,12 @@ impl Session {
 
     /// C_CHAR_CREATE (0x00A0).
     async fn on_char_create(&mut self, data: &[u8]) -> Flow {
-        let Some(p) = pk::parse_char_create(data) else { return Flow::Continue };
-        let Some(account_id) = self.account.as_ref().map(|a| a.account_id) else { return Flow::Continue };
+        let Some(p) = pk::parse_char_create(data) else {
+            return Flow::Continue;
+        };
+        let Some(account_id) = self.account.as_ref().map(|a| a.account_id) else {
+            return Flow::Continue;
+        };
         let srv = self.srv.clone();
         if !hair_ok(p.race, p.gender, p.hair_style, p.hair_color) {
             let account = self.account.as_mut().unwrap();
@@ -370,10 +420,14 @@ impl Session {
                 Ok(false) if self.chars.iter().any(|c| c.slot == p.slot) => pk::CREATE_ALREADY_SLOT,
                 Ok(false) => {
                     // Unknown race/gender is rejected only here, after the name/slot checks; no reply.
-                    let (Some(race), Some(gender)) = (PcRace::from_u8(p.race), PcGender::from_u8(p.gender)) else {
+                    let (Some(race), Some(gender)) =
+                        (PcRace::from_u8(p.race), PcGender::from_u8(p.gender))
+                    else {
                         return Flow::Continue;
                     };
-                    let Some(start) = srv.cfg.start_status.get(&race) else { return Flow::Continue };
+                    let Some(start) = srv.cfg.start_status.get(&race) else {
+                        return Flow::Continue;
+                    };
                     let nc = NewChar {
                         account_id,
                         name: p.name.clone(),
@@ -394,8 +448,14 @@ impl Session {
                         mag: start.mag,
                         start_items: Vec::new(),
                     };
-                    let Some(inv) = self.start_inventory(race, gender) else { return Flow::Continue };
-                    match srv.db.create_char(&nc, &inv, &blob::encode_new_warehouse()).await {
+                    let Some(inv) = self.start_inventory(race, gender) else {
+                        return Flow::Continue;
+                    };
+                    match srv
+                        .db
+                        .create_char(&nc, &inv, &blob::encode_new_warehouse())
+                        .await
+                    {
                         Ok(char_id) => {
                             self.chars.push(CharSummary {
                                 char_id,
@@ -439,10 +499,17 @@ impl Session {
     /// Inventory blob of the configured start items.
     fn start_inventory(&self, race: PcRace, gender: PcGender) -> Option<Vec<u8>> {
         let items = &self.srv.items;
-        let adds = self.srv.cfg.start_items.get(&(race, gender)).into_iter().flatten().map(|si| {
-            let d = items.get_or_dummy(si.item_id);
-            (si.slot, blob::new_item(d.id, d.durability, si.count as u16))
-        });
+        let adds = self
+            .srv
+            .cfg
+            .start_items
+            .get(&(race, gender))
+            .into_iter()
+            .flatten()
+            .map(|si| {
+                let d = items.get_or_dummy(si.item_id);
+                (si.slot, blob::new_item(d.id, d.durability, si.count as u16))
+            });
         let kind = |id| match items.get(id).map(|d| d.item_type) {
             Some(ItemType::BULLET | ItemType::ARROW) => AddKind::BulletArrow,
             Some(ItemType::CARD | ItemType::THROW) => AddKind::CardThrow,
@@ -459,9 +526,13 @@ impl Session {
 
     /// C_CHAR_DELETE (0x00A5).
     async fn on_char_delete(&mut self, data: &[u8]) {
-        let Some(p) = pk::parse_char_delete(data) else { return };
+        let Some(p) = pk::parse_char_delete(data) else {
+            return;
+        };
         let Some(account) = &self.account else { return };
-        let Some(i) = self.chars.iter().position(|c| c.slot == p.slot) else { return };
+        let Some(i) = self.chars.iter().position(|c| c.slot == p.slot) else {
+            return;
+        };
         let result = if account.delete_password.to_lowercase() == p.delete_password.to_lowercase() {
             match self.srv.db.delete_char(self.chars[i].char_id).await {
                 Ok(true) => {
@@ -481,20 +552,36 @@ impl Session {
 
     /// C_CHAR_SELECT (0x00A7).
     fn on_char_select(&mut self, data: &[u8]) {
-        let Some(slot) = pk::parse_char_select(data) else { return };
+        let Some(slot) = pk::parse_char_select(data) else {
+            return;
+        };
         if self.account.is_none() {
             return;
         }
-        let Some(c) = self.chars.iter().find(|c| c.slot == slot).cloned() else { return };
+        let Some(c) = self.chars.iter().find(|c| c.slot == slot).cloned() else {
+            return;
+        };
         self.send(pk::char_select_ack(c.map_id));
-        self.srv.world.lock().unwrap().session(self.id).unwrap().selected = Some(c.clone());
+        self.srv
+            .world
+            .lock()
+            .unwrap()
+            .session(self.id)
+            .unwrap()
+            .selected = Some(c.clone());
         self.selected = Some(c);
     }
 
     /// C_REQUEST_MAP_SERVER (0x0032).
     fn on_request_map_server(&self) {
         let Some(c) = &self.selected else { return };
-        let target = self.srv.world.lock().unwrap().map_server_for(c.map_id).map(|s| (s.ip.clone(), s.port));
+        let target = self
+            .srv
+            .world
+            .lock()
+            .unwrap()
+            .map_server_for(c.map_id)
+            .map(|s| (s.ip.clone(), s.port));
         match target {
             Some((ip, port)) => self.send(pk::send_to_map_server(1, &ip, port)),
             None => {
@@ -517,7 +604,14 @@ impl Session {
     /// C_WRP_REQUEST (0x0172).
     /// The list is cached for WRP_CACHE_TTL, since the request needs no login.
     async fn on_wrp_request(&self) {
-        let cached = self.srv.wrp_cache.lock().unwrap().as_ref().filter(|(t, _)| t.elapsed() < WRP_CACHE_TTL).map(|(_, p)| p.clone());
+        let cached = self
+            .srv
+            .wrp_cache
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|(t, _)| t.elapsed() < WRP_CACHE_TTL)
+            .map(|(_, p)| p.clone());
         if let Some(p) = cached {
             return self.send(p);
         }
@@ -550,7 +644,12 @@ impl Session {
             return Flow::Close;
         }
         self.map_auth = true;
-        let n = self.srv.world.lock().unwrap().register_maps(self.id, &r.host, r.port, &r.maps);
+        let n = self
+            .srv
+            .world
+            .lock()
+            .unwrap()
+            .register_maps(self.id, &r.host, r.port, &r.maps);
         info!("{n} maps registered for MapServer:{}:{}", r.host, r.port);
         Flow::Continue
     }
@@ -573,11 +672,23 @@ impl Session {
         }
         if version != intern::VERSION_18 {
             // A different version is only logged; the login server's own protocol version never changes.
-            warn!("map server reports protocol version {version}, login is ECO18 ({})", intern::VERSION_18);
+            warn!(
+                "map server reports protocol version {version}, login is ECO18 ({})",
+                intern::VERSION_18
+            );
         }
-        let stats = self.srv.cfg.start_status.iter().map(|(race, s)| (*race as u8, *s)).collect();
+        let stats = self
+            .srv
+            .cfg
+            .start_status
+            .iter()
+            .map(|(race, s)| (*race as u8, *s))
+            .collect();
         self.send(intern::build_config_answer(true, &stats));
-        info!("map server (session {}) is requesting configuration", self.id);
+        info!(
+            "map server (session {}) is requesting configuration",
+            self.id
+        );
         Flow::Continue
     }
 
@@ -608,17 +719,27 @@ mod tests {
     use chrono::NaiveDate;
 
     fn at(d: u32, h: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 1, d).unwrap().and_hms_opt(h, 0, 0).unwrap()
+        NaiveDate::from_ymd_opt(2026, 1, d)
+            .unwrap()
+            .and_hms_opt(h, 0, 0)
+            .unwrap()
     }
 
     #[test]
     fn quest_fixup_matches_expected() {
         let now = at(10, 12);
-        let c = |t, q| CharSummary { quest_reset_time: Some(t), quest_remaining: q, ..Default::default() };
+        let c = |t, q| CharSummary {
+            quest_reset_time: Some(t),
+            quest_remaining: q,
+            ..Default::default()
+        };
         let mut chars = vec![c(at(8, 0), 3), c(at(20, 0), 3), c(at(10, 11), 498)];
         quest_fixup(&mut chars, now);
         // 2.5 days late -> (2+1)*5; future -> unchanged; 1h late -> +5 then clamp 500
-        assert_eq!(chars.iter().map(|c| c.quest_remaining).collect::<Vec<_>>(), [18, 3, 500]);
+        assert_eq!(
+            chars.iter().map(|c| c.quest_remaining).collect::<Vec<_>>(),
+            [18, 3, 500]
+        );
         assert!(chars.iter().all(|c| c.quest_reset_time == Some(at(20, 0))));
     }
 

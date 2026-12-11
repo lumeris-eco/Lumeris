@@ -424,6 +424,9 @@ pub fn apply(objects: &[(u32, Vec<MapObjectRaw>)], maps: &mut HashMap<u32, MapIn
                     && (0..h).contains(&y)
                     && let Some(c) = info.walkable.get_mut((y * w + x) as usize)
                 {
+                    if *c != 0 {
+                        info.object_cells.insert((y * w + x) as u16);
+                    }
                     *c = 0;
                 }
             }
@@ -589,5 +592,8 @@ mod tests {
         let bridge = MapObjectRaw { name: "a_hasi_b".into(), x: 2, y: 2, ..obj(1, 1, 0, 0, 0) };
         apply(&[(1, vec![rock, bridge]), (9, vec![])], &mut maps);
         assert_eq!(&*maps[&1].walkable, [0, 0, 2, 0, 0, 2, 2, 2, 2]);
+        // the map file's own grid still passes the footprint cells
+        assert_eq!(maps[&1].tile_passable_at(0, 0), Some(true));
+        assert_eq!(maps[&1].tile_passable_at(3, 0), None);
     }
 }

@@ -22,10 +22,9 @@ async fn start() -> Option<TestServer> {
 #[test]
 fn registry_holds_every_event() {
     let r = lumeris_map_core::script::Registry::build(&[EVENTS]);
-    assert_eq!(EVENTS.len(), 18);
+    assert_eq!(EVENTS.len(), 17);
     assert_eq!(r.get(TEACHER).unwrap().name, "Script.M30091004.S11000981");
     assert_eq!(r.get(11000091).unwrap().name, "Script.M10015002.S11000091");
-    assert_eq!(r.get(18001784).unwrap().name, "Script.M10015000.S18001784");
 }
 
 #[tokio::test]

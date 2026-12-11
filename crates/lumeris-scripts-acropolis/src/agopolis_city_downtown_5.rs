@@ -610,45 +610,6 @@ fn shabotan_alma(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     })
 }
 
-// ---- Lower Town: Rokey (18001777) ---------------------------------------------------------------------------------
-
-const ROKEY: &str = "Rokey";
-
-/// Rokey (18001777), Lower Town (map 10024000): tutorial step four in front of the Soul Storage; explains borrowing
-/// a soul on the first talk and finishes the step on the next.
-pub const ROKEY_ALMA: EventDef = event_def(18001777, "Script.M10024000.S18001777", EventKind::Npc, rokey_alma);
-
-fn rokey_alma(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move {
-        let (prev, done, sub) = ctx.pc_mut(|pc| {
-            (
-                pc.c_mask.test_flag(TutorialStep::Step3Done),
-                pc.c_mask.test_flag(TutorialStep::Step4Done),
-                pc.c_int[SUB_STEP],
-            )
-        })?;
-        if done {
-            return ctx.say_t(131, "Having friends around$R;makes everything more fun!$R;", ROKEY);
-        }
-        // security: the step advances only after step three, so a lesson cannot be skipped
-        if !prev {
-            return ctx.say_t(131, "This is the Soul Storage!$R;", ROKEY);
-        }
-        if sub < 2 {
-            ctx.say_t(131, "Hi! I'm Rokey!$R;$RTeacher Amis sent you?$R;$PThis is the Soul Storage.$R;", ROKEY)?;
-            ctx.say_t(131, "Inside, you can borrow the soul$R;of another adventurer$R;and fight alongside it!$R;$PCompanions make hard fights$R;much easier.$R;", ROKEY)?;
-            ctx.pc_mut(|pc| pc.c_int[SUB_STEP] = 2)?;
-            return ctx.say_t(131, "Take a look inside, then$R;talk to me again!$R;", ROKEY);
-        }
-        ctx.say_t(131, "See? Friends are great!$R;$PGo report to Teacher Amis!$R;", ROKEY)?;
-        ctx.pc_mut(|pc| {
-            pc.c_mask.set_flag(TutorialStep::Step4Done, true);
-            pc.c_int[SUB_STEP] = 0;
-        })?;
-        ctx.navigate(0, 0)
-    })
-}
-
 // ---- Lower Town: Sherry (11000077) ---------------------------------------------------------------------------------
 
 const SHERRY: &str = "Sherry";
@@ -919,7 +880,6 @@ pub static EVENTS: &[EventDef] = &[
     PLATINUM,
     PRIEST_SENIOR,
     RECYCLE_DEVICE,
-    ROKEY_ALMA,
     SALAMANDER_ALMA,
     SEIRA,
     SHABOTAN_ALMA,

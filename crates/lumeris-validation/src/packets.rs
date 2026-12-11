@@ -3,7 +3,8 @@
 
 use lumeris_lib::Packet;
 pub use lumeris_lib::handshake::{
-    C_PING, C_SEND_VERSION, login_allowed, parse_send_version, pong, preamble, version_ack,
+    C_PING, C_SEND_VERSION, C_SIGNED_HANDSHAKE, VALIDATION_ACK_VERSION, login_allowed,
+    parse_send_version, pong, preamble, signed_handshake_reply, version_ack,
 };
 
 // Client -> server.
@@ -77,11 +78,20 @@ mod tests {
     #[test]
     fn shared_handshake_bytes() {
         let cs = "FF FF E8 6A 6A CA DC E8 06 05 2B 29 F8 96 2F 86 7C AB 2A 57 AD 30"; // fixed preamble
-        let want: Vec<u8> = cs.split(' ').map(|h| u8::from_str_radix(h, 16).unwrap()).collect();
+        let want: Vec<u8> = cs
+            .split(' ')
+            .map(|h| u8::from_str_radix(h, 16).unwrap())
+            .collect();
         assert_eq!(preamble(), want);
         // 10 bytes: result OK as u16 at 2, then the 6 version bytes at 4
-        assert_eq!(version_ack(&[1, 2, 3, 4, 5, 6]), [0x00, 0x02, 0, 0, 1, 2, 3, 4, 5, 6]);
-        assert_eq!(login_allowed(0x0102_0304, 0x7A0B_0C0D), [0x00, 0x1E, 1, 2, 3, 4, 0x7A, 0x0B, 0x0C, 0x0D]);
+        assert_eq!(
+            version_ack(&[1, 2, 3, 4, 5, 6]),
+            [0x00, 0x02, 0, 0, 1, 2, 3, 4, 5, 6]
+        );
+        assert_eq!(
+            login_allowed(0x0102_0304, 0x7A0B_0C0D),
+            [0x00, 0x1E, 1, 2, 3, 4, 0x7A, 0x0B, 0x0C, 0x0D]
+        );
         assert_eq!(pong(), [0x00, 0x0B, 0, 0, 0, 0]);
     }
 
@@ -90,7 +100,12 @@ mod tests {
         let mut want = vec![0x00, 0x20, 0, 0, 0, 0];
         want.resize(19, 0);
         assert_eq!(login_ack(LOGIN_OK), want);
-        for (r, b) in [(LOGIN_ERR_BADPASS, 0xFD), (LOGIN_ERR_BFALOCK, 0xFC), (LOGIN_ERR_IPBLOCK, 0xFA), (GHLOGIN_ERR_101, 0xF5)] {
+        for (r, b) in [
+            (LOGIN_ERR_BADPASS, 0xFD),
+            (LOGIN_ERR_BFALOCK, 0xFC),
+            (LOGIN_ERR_IPBLOCK, 0xFA),
+            (GHLOGIN_ERR_101, 0xF5),
+        ] {
             let p = login_ack(r);
             assert_eq!((p.len(), &p[2..6]), (19, &[0xFF, 0xFF, 0xFF, b][..]));
         }
@@ -113,6 +128,9 @@ mod tests {
         want.extend_from_slice(b"T1,1,1,\0");
         assert_eq!(server_list_send("Eco", "T1,1,1,"), want);
         // UTF-8, byte lengths
-        assert_eq!(server_list_send("é", ""), [0x00, 0x33, 3, 0xC3, 0xA9, 0, 1, 0]);
+        assert_eq!(
+            server_list_send("é", ""),
+            [0x00, 0x33, 3, 0xC3, 0xA9, 0, 1, 0]
+        );
     }
 }

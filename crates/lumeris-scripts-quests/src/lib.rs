@@ -2,6 +2,7 @@
 
 use lumeris_map_core::script::EventDef;
 
+pub mod amis_tutorial;
 pub mod beginner_quest_10018001_istoh_cape_1;
 pub mod beginner_quest_10018003_istoh_cape_1;
 pub mod beginner_quest_10018101_istoh_cape_1;
@@ -43,6 +44,8 @@ pub mod seasonal_events_valentine_1;
 
 /// The event tables of this crate, in load order.
 pub static SETS: &[&[EventDef]] = &[
+    amis_tutorial::EVENTS,
+    amis_tutorial::LESSON_NPCS,
     beginner_quest_10018001_istoh_cape_1::EVENTS,
     beginner_quest_10018003_istoh_cape_1::EVENTS,
     beginner_quest_10018101_istoh_cape_1::EVENTS,

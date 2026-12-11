@@ -65,6 +65,7 @@ const EXPECTED: &[(&str, u32, u32, u32, u32)] = &[
     ("DB/RingFame.xml", 40, 40, 0, 0),
     ("DB/Quests", 813, 759, 54, 0),
     ("DB/npc.csv", 4900, 4900, 0, 0),
+    ("DB/npc2.csv", 1551, 1551, 1, 0),
     ("DB/naviinfo.csv", 1708, 1574, 89, 0),
     ("DB/navirequire.csv", 6, 6, 0, 0),
     ("DB/ShopDB.xml", 349, 349, 0, 0),

@@ -110,6 +110,31 @@ pub fn show_ui(kind: u32) -> Vec<u8> {
     p.data
 }
 
+/// Message box mode (0x0606, the show-UI packet with UI type 0): `galmode` switches NPC lines to the bottom box
+/// with the speaker's portrait, false back to the normal window.
+pub fn message_box(galmode: bool) -> Vec<u8> {
+    let mut p = pkt(0x0606, 19);
+    p.put_u32_at(u32::from(galmode), 2);
+    p.put_u8_at(1, 18);
+    p.data
+}
+
+/// Camera lock (0x0619), 23 bytes: camera position (16-bit map units and height), yaw and pitch in degrees, move
+/// speed and a mode word.
+// Limit: the field meaning is unconfirmed; check the values in the client
+#[allow(clippy::too_many_arguments)]
+pub fn lock_view_angle(x: i16, y: i16, z: i16, yaw: i16, pitch: i16, speed: u16, mode: u16) -> Vec<u8> {
+    let mut p = pkt(0x0619, 23);
+    p.put_i16_at(x, 2);
+    p.put_i16_at(y, 4);
+    p.put_i16_at(z, 6);
+    p.put_i16_at(yaw, 8);
+    p.put_i16_at(pitch, 10);
+    p.put_u16_at(speed, 12);
+    p.put_u16_at(mode, 14);
+    p.data
+}
+
 /// Set event area (0x0C80), 27 bytes.
 pub fn set_event_area(event: u32, sx: u32, sy: u32, ex: u32, ey: u32, effect: u32) -> Vec<u8> {
     let mut p = pkt(0x0C80, 27);
