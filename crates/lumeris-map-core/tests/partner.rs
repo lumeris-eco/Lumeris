@@ -838,6 +838,24 @@ fn partner_possession_one_position_per_item() {
     assert_eq!(t.w.pc(pc).unwrap().possession_partner_item_slot.len(), 1);
 }
 
+/// A never-summoned partner item in a possession position is loaded once: recalcs while the load runs start no
+/// second load (each would create another partner record).
+#[test]
+fn possession_prefetch_runs_once_per_item() {
+    let mut t = world();
+    let (sid, pc) = t.add_pc(FIXTURE_MAP, 50, 50);
+    give(&mut t.w, pc, ContainerType::RightHand, new_item(SWORD));
+    let slot = give(&mut t.w, pc, ContainerType::Body, new_item(PARTNER_ITEM));
+    let mut p = hex("17 A2");
+    p.extend_from_slice(&slot.to_be_bytes());
+    p.push(lumeris_db::global::PossessionPosition::RightHand as u8);
+    t.packet(sid, &p).unwrap();
+    for _ in 0..5 {
+        t.step(|w| partner::possession::recalc_possession_bonus(w, pc));
+    }
+    assert_eq!(t.w.partner.loading.len(), 1);
+}
+
 /// A partner death injures (without an active no-injury boost), costs PET durability and unequips the PET item;
 /// an active no-injury boost spares the injury and the durability.
 #[test]

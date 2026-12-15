@@ -892,14 +892,15 @@ pub(crate) fn prefetch(w: &mut World, pc: ActorKey, item: &lumeris_db::item::Ite
         None
     };
     let (slot, item_id) = (item.slot, item.id);
+    if !w.partner.loading.insert((pc, slot, item_id)) {
+        return;
+    }
     let dbq = w.db.clone();
     w.spawn.db_then(
         move |db| {
             Box::pin(async move {
                 dbq.barrier().await;
                 let apid = match &data {
-                    // Limit: two recalcs before this completes create two rows (one stays unused); a pending set
-                    // would avoid it if it ever matters
                     Some(d) => db.create_partner(&lumeris_db::persist::PartnerRow::new_for_item(d)).await.ok()?,
                     None => apid,
                 };
@@ -907,6 +908,7 @@ pub(crate) fn prefetch(w: &mut World, pc: ActorKey, item: &lumeris_db::item::Ite
             })
         },
         move |w: &mut World, r: Option<(u32, lumeris_db::persist::PartnerRecord)>| {
+            w.partner.loading.remove(&(pc, slot, item_id));
             if let Some((apid, rec)) = r {
                 partner_loaded(w, pc, slot, item_id, apid, rec);
             }

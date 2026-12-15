@@ -1,6 +1,6 @@
 //! Pets, partners, possession and golems.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use chrono::NaiveDateTime;
@@ -42,6 +42,9 @@ pub struct PartnerWorld {
     /// Write-through cache of partner records by apid: every save updates it and queues `save_partner`; a miss is
     /// loaded with `db_then`. Entries of a PC's partner items are dropped at logout.
     pub store: HashMap<u32, PartnerRecord>,
+    /// Prefetches in flight, by (owner, item slot, item id): a repeat waits for the first, so one item never
+    /// creates more than one record.
+    pub loading: HashSet<(ActorKey, u32, u32)>,
 }
 
 /// Partner per-actor state.
