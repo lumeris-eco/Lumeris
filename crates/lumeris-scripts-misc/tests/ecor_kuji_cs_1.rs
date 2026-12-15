@@ -90,6 +90,28 @@ async fn eco_heart_gives_ten_keys() {
     s.stop().await;
 }
 
+/// The Platinum Set opens into its items, four coupons and a Rocket Booster whose rental starts on its first equip.
+#[tokio::test]
+async fn platinum_set_opens() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "rk_platinum").await;
+    let k = a.key(&s);
+    give(&s, k, 16003503, 1);
+    s.step(|w| w.pc_mut(k).unwrap().base.t_int[lumeris_map_core::script::USED_ITEM] = 16003503);
+    a.activate(&s, 90000210).await;
+    s.step(|w| {
+        assert_eq!(count(w, k, 16003503), 0);
+        assert_eq!(count(w, k, 16002800), 4);
+        assert_eq!(count(w, k, 16000102), 1);
+        let booster = w.pc(k).unwrap().inventory.get_item_by(16002900, lumeris_db::item::SearchType::ItemId).cloned();
+        assert!(booster.is_some_and(|b| !b.rental));
+    });
+    s.stop().await;
+}
+
 /// A draw takes one ticket.
 #[tokio::test]
 async fn lottery_draw_takes_ticket() {

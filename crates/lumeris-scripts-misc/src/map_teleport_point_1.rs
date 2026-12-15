@@ -14,7 +14,7 @@ use lumeris_map_core::script::runner::portal_event;
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptFn, ScriptResult};
 use lumeris_map_core::timed::tasks::secs_of_day;
 use lumeris_scripts::flags::{
-    AYSD, Beginner01, Emojie00, FallenTitantia, Job2X_12, Knights, Neko_01, Neko_03, Neko_04,
+    AYSD, Beginner01, Crusade_Pluto, Emojie00, FallenTitantia, Job2X_12, Knights, Neko_01, Neko_03, Neko_04,
     Neko_05, Neko_06, Obake, Puppet_Fish, TravelFGarden, Wsj,
 };
 
@@ -335,66 +335,104 @@ fn lift_5f(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 // ---- Ruirus Snowfield: Frozen Tunnel (10000182) -------------------------------------------------------------------
 
 const DIMENSIONAL_STABILIZER: u32 = 10014651;
+/// Private Dungeon Maker items (item.csv); the first one held is used.
+pub const PRIVATE_DUNGEON_MAKERS: [u32; 3] = [20050133, 20050597, 20051476];
 
 /// Portal (10000182), Ruirus Snowfield (map 10002000): leads to Frozen Tunnel B1F, or with a Dimensional Stabilizer
-/// to map 50146000.
+/// to map 50146000, or with a Private Dungeon Maker to a private copy of it.
 pub const FROZEN_TUNNEL: EventDef = scripted_portal(10000182, "Script.P10000182", frozen_tunnel);
 
 fn frozen_tunnel(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move {
-        if ctx.count_item(DIMENSIONAL_STABILIZER)? >= 1 {
-            ctx.say_npc(0, 0, "Use the Dimensional Stabilizer?$R;")?;
-            match ctx.select("Use it?", "", &["Use", "Don't use"]).await? {
-                1 => {
-                    ctx.take_item(DIMENSIONAL_STABILIZER, 1)?;
-                    ctx.warp(50146000, 11, 67)?;
-                }
-                2 => ctx.warp(20010000, 63, 12)?,
-                _ => {}
-            }
-            return Ok(());
-        }
-        ctx.warp(20010000, 63, 12)
-    })
+    Box::pin(dimension_entry(ctx, (50146000, 11, 67), (20010000, 63, 12)))
 }
 
 /// Portal (10000691), Ion City Lower (map 10066000): leads to Southern Dungeon B1F, or with a Dimensional Stabilizer
-/// to map 50149000.
+/// to map 50149000, or with a Private Dungeon Maker to a private copy of it.
 pub const SOUTHERN_DUNGEON_WEST: EventDef =
     scripted_portal(10000691, "Script.P10000691", southern_dungeon_west);
 
 /// Portal (10000693), Ion City Lower (map 10066000): leads to Southern Dungeon B1F, or with a Dimensional Stabilizer
-/// to map 50149000.
+/// to map 50149000, or with a Private Dungeon Maker to a private copy of it.
 pub const SOUTHERN_DUNGEON_EAST: EventDef =
     scripted_portal(10000693, "Script.P10000693", southern_dungeon_east);
 
 fn southern_dungeon_west(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(southern_dungeon(ctx, 101))
+    Box::pin(dimension_entry(ctx, (50149000, 126, 53), (20020000, 101, 249)))
 }
 
 fn southern_dungeon_east(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(southern_dungeon(ctx, 154))
+    Box::pin(dimension_entry(ctx, (50149000, 126, 53), (20020000, 154, 249)))
 }
 
-/// Offers the Dimensional Stabilizer warp to map 50149000; otherwise warps to Southern Dungeon B1F at `(x, 249)`.
-async fn southern_dungeon(ctx: &mut ScriptCtx, x: u8) -> ScriptResult {
-    if ctx.count_item(DIMENSIONAL_STABILIZER)? >= 1 {
-        ctx.say_npc(0, 0, "Use the Dimensional Stabilizer?$R;")?;
-        match ctx.select("Use it?", "", &["Use", "Don't use"]).await? {
-            1 => {
-                // security: the stabilizer can leave the bag while the menu is open; without it the dialog ends
-                if ctx.count_item(DIMENSIONAL_STABILIZER)? < 1 {
-                    return Ok(());
-                }
-                ctx.take_item(DIMENSIONAL_STABILIZER, 1)?;
-                ctx.warp(50149000, 126, 53)?;
-            }
-            2 => ctx.warp(20020000, x, 249)?,
-            _ => {}
+/// The first Private Dungeon Maker the PC holds.
+fn held_maker(ctx: &mut ScriptCtx) -> Result<Option<u32>, ScriptError> {
+    for id in PRIVATE_DUNGEON_MAKERS {
+        if ctx.count_item(id)? >= 1 {
+            return Ok(Some(id));
         }
-        return Ok(());
     }
-    ctx.warp(20020000, x, 249)
+    Ok(None)
+}
+
+#[derive(Clone, Copy)]
+enum DimensionPick {
+    Stabilizer,
+    Private,
+    Plain,
+}
+
+/// Dimension dungeon entry: a Dimensional Stabilizer leads to the shared PD- map `rift`, a Private Dungeon Maker to
+/// the private copy of it for the PC and its party (one maker per person, also to join a party member's copy, see
+/// http://manchi.extrem.ne.jp/ecohp/econline.gungho.jp/gamedata/facility/dimensiondungeon.html); without either, or
+/// on "Don't use", the PC goes to the plain dungeon cell `plain`.
+async fn dimension_entry(ctx: &mut ScriptCtx, rift: (u32, u8, u8), plain: (u32, u8, u8)) -> ScriptResult {
+    let stabilizer = ctx.count_item(DIMENSIONAL_STABILIZER)? >= 1;
+    let maker = held_maker(ctx)?.is_some();
+    let opts: Vec<(&str, DimensionPick)> = match (stabilizer, maker) {
+        (false, false) => return ctx.warp(plain.0, plain.1, plain.2),
+        (true, false) => {
+            ctx.say_npc(0, 0, "Use the Dimensional Stabilizer?$R;")?;
+            vec![("Use", DimensionPick::Stabilizer), ("Don't use", DimensionPick::Plain)]
+        }
+        _ => {
+            // guess: the prompt and option wording when a Private Dungeon Maker is held
+            ctx.say_npc(0, 0, "A dimensional fault leads deeper.$R;Use an item to enter it?$R;")?;
+            let mut v = Vec::new();
+            if stabilizer {
+                v.push(("Dimensional Stabilizer", DimensionPick::Stabilizer));
+            }
+            v.push(("Private Dungeon Maker", DimensionPick::Private));
+            v.push(("Don't use", DimensionPick::Plain));
+            v
+        }
+    };
+    let labels: Vec<&str> = opts.iter().map(|o| o.0).collect();
+    let r = ctx.select("Use it?", "", &labels).await?;
+    let Some(&(_, pick)) = usize::from(r).checked_sub(1).and_then(|i| opts.get(i)) else {
+        return Ok(());
+    };
+    match pick {
+        DimensionPick::Stabilizer => {
+            // security: the stabilizer can leave the bag while the menu is open; without it the dialog ends
+            if ctx.count_item(DIMENSIONAL_STABILIZER)? < 1 {
+                return Ok(());
+            }
+            ctx.take_item(DIMENSIONAL_STABILIZER, 1)?;
+            ctx.warp(rift.0, rift.1, rift.2)
+        }
+        DimensionPick::Private => {
+            // security: the maker is checked again after the menu, and only taken once the copy exists
+            let Some(item) = held_maker(ctx)? else { return Ok(()) };
+            // guess: a collapsing private dungeon puts its players at the plain dungeon entrance
+            let map = ctx.private_dungeon(rift.0, plain.0, plain.1, plain.2)?;
+            if map == 0 {
+                return Ok(());
+            }
+            ctx.take_item(item, 1)?;
+            ctx.warp(map, rift.1, rift.2)
+        }
+        DimensionPick::Plain => ctx.warp(plain.0, plain.1, plain.2),
+    }
 }
 
 // ---- Guild Palace 4F/5F doors (10000214..10000235) -----------------------------------------------------------------
@@ -1003,28 +1041,234 @@ pub const SEALED_CHAPEL_DOOR: EventDef = event_def(
 );
 
 fn sealed_chapel_door(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move { crest_paper_door(ctx, "It's sealed$R;", "OTZ$R;", 20123000, 16, 1).await })
+}
+
+/// A door sealed with a crest: asks to burn one Crest Paper, then warps to tile `(x, y)` of `map`; a GM passes
+/// without one.
+async fn crest_paper_door(ctx: &mut ScriptCtx, sealed: &str, otz: &str, map: u32, x: u8, y: u8) -> ScriptResult {
+    ctx.say(131, sealed)?;
+    if ctx.select("Use 'Crest Paper'?", "", &["Use", "Don't use"]).await? != 1 {
+        return Ok(());
+    }
+    if gm_level(ctx)? >= 100 {
+        ctx.say(131, "Why does a GM need 'Crest Paper'!$R;")?;
+        ctx.say(131, otz)?;
+        return ctx.warp(map, x, y);
+    }
+    if ctx.count_item(CREST_PAPER)? >= 1 {
+        ctx.take_item(CREST_PAPER, 1)?;
+        ctx.play_sound(2218, false, 100, 50)?;
+        ctx.say(131, "Burned the 'Crest Paper'$R;")?;
+        return ctx.warp(map, x, y);
+    }
+    ctx.say(131, "No 'Crest Paper'$R;")
+}
+
+// ---- Undead Imperial City doors (10000838, 10000851, 10000853, 10000877, 10000879) ---------------------------------
+
+/// Gate (10000838), Undead Imperial City (map 10069000): leads into the castle (map 20129000).
+pub const UNDEAD_CASTLE_GATE: EventDef = event_def(10000838, "Script.P10000838", EventKind::Npc, undead_castle_gate);
+// the reference also rolls a sound with a 1-in-4 check that can never hit, so no sound plays
+warp_fn!(undead_castle_gate, 20129000, 8, 43);
+
+/// Door (10000851), Undead Imperial City (map 10069000): the outside door of the King's Bedroom stays shut; a GM
+/// passes. Players enter the bedroom from the Audience Chamber.
+pub const KINGS_BEDROOM_DOOR: EventDef = event_def(10000851, "Script.P10000851", EventKind::Npc, kings_bedroom_door);
+
+fn kings_bedroom_door(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if gm_level(ctx)? >= 100 {
+            ctx.say(131, "It was changed because it's admin mode$R;")?;
+            return ctx.warp(20112000, 9, 15);
+        }
+        ctx.say(131, "The door is tightly closed$R;")
+    })
+}
+
+/// Sealed door (10000853), Undead Imperial City (map 10069000): burns a Crest Paper to open the Saint Room.
+pub const SAINT_ROOM_DOOR: EventDef = event_def(10000853, "Script.P10000853", EventKind::Npc, saint_room_door);
+
+fn saint_room_door(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move { crest_paper_door(ctx, "It's sealed...$R;", "OTZ!$R;", 20125000, 24, 47).await })
+}
+
+/// Sealed door (10000877), Magistrate's Chamber (map 20106000): burns a Crest Paper to open the way down to the
+/// Prison.
+pub const PRISON_DOOR: EventDef = event_def(10000877, "Script.P10000877", EventKind::Npc, prison_door);
+
+fn prison_door(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move { crest_paper_door(ctx, "It's sealed$R;", "OTZ!$R;", 20105000, 3, 32).await })
+}
+
+/// Sealed door (10000879), Palace 1F (map 20108000): burns a Crest Paper to open Akaz's Room; a GM picks the normal
+/// room or the quest room.
+pub const AKAZ_ROOM_DOOR: EventDef = event_def(10000879, "Script.P10000879", EventKind::Npc, akaz_room_door);
+
+fn akaz_room_door(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        if gm_level(ctx)? >= 100 {
+            return match ctx
+                .select("Admin mode", "", &["Akaz's Room (Normal)", "Akaz's Room (Quest)", "Forget it"])
+                .await?
+            {
+                1 => ctx.warp(20120000, 8, 26),
+                2 => ctx.warp(50001000, 8, 26),
+                _ => Ok(()),
+            };
+        }
         ctx.say(131, "It's sealed$R;")?;
-        if ctx
-            .select("Use 'Crest Paper'?", "", &["Use", "Don't use"])
-            .await?
-            != 1
-        {
+        if ctx.select("Use 'Crest Paper'?", "", &["Use", "Don't use"]).await? != 1 {
             return Ok(());
         }
-        if gm_level(ctx)? >= 100 {
-            ctx.say(131, "Why does a GM need 'Crest Paper'!$R;")?;
-            ctx.say(131, "OTZ$R;")?;
-            return ctx.warp(20123000, 16, 1);
+        if ctx.count_item(CREST_PAPER)? == 0 {
+            return ctx.say(131, "No 'Crest Paper'$R;");
         }
-        if ctx.count_item(CREST_PAPER)? >= 1 {
-            ctx.take_item(CREST_PAPER, 1)?;
-            ctx.play_sound(2218, false, 100, 50)?;
-            ctx.say(131, "Burned the 'Crest Paper'$R;")?;
-            return ctx.warp(20123000, 16, 1);
-        }
-        ctx.say(131, "No 'Crest Paper'$R;")
+        ctx.take_item(CREST_PAPER, 1)?;
+        ctx.play_sound(2218, false, 100, 50)?;
+        ctx.say(131, "Burned the 'Crest Paper'$R;")?;
+        ctx.play_sound(2444, false, 100, 50)?;
+        // not yet done: during the Fareast quest the original sends a non-possessing PC to the quest copy of the
+        // room; the reference leaves that branch out
+        ctx.warp(20120000, 8, 26)
     })
+}
+
+// ---- Border doors (10000665, 10000810) ------------------------------------------------------------------------------
+
+/// Border (10000665), Southern Cape (map 10046000): leads to Demon's Sleeping Rock after the Iron South border check.
+pub const SOUTH_BORDER: EventDef = event_def(10000665, "Script.P10000665", EventKind::Npc, south_border);
+
+fn south_border(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        if gm_level(ctx)? >= 100
+            || has_skill_706(ctx)?
+            || ctx.pc_mut(|pc| pc.c_mask.test_flag(Knights::SouthBorderCheckDone))?
+        {
+            return ctx.warp(10061000, 145, 3);
+        }
+        ctx.say(131, "You cannot enter$R;$RPlease accept Ion Saus$R;Border guard immigration check$R;")
+    })
+}
+
+/// Border (10000810), Eastern Cape (map 10018100): leads to Moo Moo Plains after the Far East border check.
+pub const EAST_BORDER: EventDef = event_def(10000810, "Script.P10000810", EventKind::Npc, east_border);
+
+fn east_border(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        if gm_level(ctx)? >= 100
+            || has_skill_706(ctx)?
+            || ctx.pc_mut(|pc| pc.c_mask.test_flag(Knights::EastBorderCheckDone))?
+        {
+            return ctx.warp(10056000, 4, 81);
+        }
+        ctx.say(131, "You cannot enter$R;Please accept Faist$R;Border guard immigration check.$R;")
+    })
+}
+
+// ---- Mystery Faction HQ stairs (10000817) ----------------------------------------------------------------------------
+
+/// Stairs (10000817), Mystery Faction HQ (map 30131001): down to Neutral Island or Saint Island; during the pirate
+/// quests (10031402, 10031403) Pirate Island replaces Neutral Island.
+pub const MYSTERY_HQ_STAIRS: EventDef = event_def(10000817, "Script.P10000817", EventKind::Npc, mystery_hq_stairs);
+
+fn mystery_hq_stairs(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        const NEUTRAL: (u32, u8, u8) = (10054100, 224, 86);
+        const PIRATE: (u32, u8, u8) = (10054100, 123, 77);
+        const SAINT: (u32, u8, u8) = (10054000, 72, 140);
+        let dest = if gm_level(ctx)? >= 100 {
+            let opts = ["Go to Neutral Island", "Go to Pirate Island", "Go to Saint Island", "Don't go"];
+            match ctx.select("Administrator management mode", "", &opts).await? {
+                1 => NEUTRAL,
+                2 => PIRATE,
+                3 => SAINT,
+                _ => return Ok(()),
+            }
+        } else {
+            ctx.say(131, "There's a staircase leading down...$R;")?;
+            let pirate = ctx.pc_mut(|pc| pc.quest.as_ref().is_some_and(|q| matches!(q.id, 10031402 | 10031403)))?;
+            let (first, label) = if pirate { (PIRATE, "Go to Pirate Island") } else { (NEUTRAL, "Go to Neutral Island") };
+            match ctx.select("What to do?", "", &[label, "Go to Saint Island", "Don't go"]).await? {
+                1 => first,
+                2 => SAINT,
+                _ => return Ok(()),
+            }
+        };
+        ctx.warp(dest.0, dest.1, dest.2)
+    })
+}
+
+// ---- Jade trap (10000832) ------------------------------------------------------------------------------------------
+
+const JADE: u32 = 10013002;
+const PURPLE_GOLD_ORB: u32 = 10012600;
+
+/// Trap (10000832), East Dungeon forest: the 'Jade' sends its holder to the elves' secret base (Primeval Forest); a
+/// 'Purple-Gold Orb' holder who agreed to help Prosana may go to Hades Jungle; anyone else is sent back.
+pub const JADE_TRAP: EventDef = event_def(10000832, "Script.P10000832", EventKind::Npc, jade_trap);
+
+fn jade_trap(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        if gm_level(ctx)? >= 100 {
+            let opts = ["Go to the elves' secret base", "Go to the retired colonel", "Go to Hades Jungle"];
+            return match ctx.select("Administrator management mode", "", &opts).await? {
+                1 => jade_glows(ctx).await,
+                2 => thrown_back(ctx).await,
+                3 => to_hades_jungle(ctx).await,
+                _ => Ok(()),
+            };
+        }
+        if ctx.count_item(JADE)? >= 1 {
+            return jade_glows(ctx).await;
+        }
+        let helping = ctx.pc_mut(|pc| pc.c_mask.test_flag(Crusade_Pluto::AgreedToHelp))?;
+        if ctx.count_item(PURPLE_GOLD_ORB)? >= 1 && helping {
+            ctx.say_npc(0, 131, "…!?$R;I seemed to hear Prosana's voice$R;")?;
+            ctx.say_npc_t(0, 131, "Can you help defeat the betraying subjects$Rin Hades Jungle?$R;", "Prosana")?;
+            return match ctx.select("Go to Hades Jungle?", "", &["Go to Hades Jungle", "I don't want to go"]).await? {
+                1 => to_hades_jungle(ctx).await,
+                2 => {
+                    ctx.say_npc_t(0, 131, "Okay,$RI respect your decision.$R;", "Prosana")?;
+                    end_crusade(ctx)
+                }
+                _ => Ok(()),
+            };
+        }
+        thrown_back(ctx).await
+    })
+}
+
+async fn jade_glows(ctx: &mut ScriptCtx) -> ScriptResult {
+    ctx.show_effect(4081)?;
+    ctx.say_npc(0, 131, "The 'Jade' is glowing$R;")?;
+    ctx.warp(20092000, 168, 33)
+}
+
+async fn thrown_back(ctx: &mut ScriptCtx) -> ScriptResult {
+    ctx.say_npc(0, 131, "Unqualified people, get out$R;")?;
+    ctx.warp(20090000, 35, 67)
+}
+
+/// Clears both Prosana answers and takes the orb (a GM may have none).
+fn end_crusade(ctx: &mut ScriptCtx) -> ScriptResult {
+    ctx.pc_mut(|pc| {
+        pc.c_mask.set_flag(Crusade_Pluto::AgreedToHelp, false);
+        pc.c_mask.set_flag(Crusade_Pluto::RefusedToHelp, false);
+    })?;
+    if ctx.count_item(PURPLE_GOLD_ORB)? >= 1 {
+        ctx.take_item(PURPLE_GOLD_ORB, 1)?;
+    }
+    Ok(())
+}
+
+async fn to_hades_jungle(ctx: &mut ScriptCtx) -> ScriptResult {
+    ctx.show_effect(4023)?;
+    if ctx.count_item(PURPLE_GOLD_ORB)? >= 1 {
+        ctx.say_npc(0, 131, "The 'Purple-Gold Orb' shattered$R;")?;
+    }
+    end_crusade(ctx)?;
+    ctx.warp(20092001, 168, 33)
 }
 
 // ---- Mystery Faction Fortress (10000978) --------------------------------------------------------------------------
@@ -3044,6 +3288,15 @@ pub static EVENTS: &[EventDef] = &[
     AL_SHAR_EXIT_24,
     TO_10005000,
     FORGOTTEN_COURTYARD,
+    UNDEAD_CASTLE_GATE,
+    KINGS_BEDROOM_DOOR,
+    SAINT_ROOM_DOOR,
+    PRISON_DOOR,
+    AKAZ_ROOM_DOOR,
+    SOUTH_BORDER,
+    EAST_BORDER,
+    MYSTERY_HQ_STAIRS,
+    JADE_TRAP,
     event_def(10000104, "Script.P10000104", EventKind::Npc, theater_door),
     event_def(10000105, "Script.P10000105", EventKind::Npc, theater_door),
     event_def(10000106, "Script.P10000106", EventKind::Npc, theater_door),

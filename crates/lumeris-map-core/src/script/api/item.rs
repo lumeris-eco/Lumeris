@@ -38,6 +38,18 @@ pub(crate) fn take_exact(w: &mut crate::world::World, pc: lumeris_db::ids::Actor
 }
 
 impl ScriptCtx {
+    /// Whether item transform condition flag `flag` (item_transform.csv column 3) is unlocked on this character.
+    pub fn item_transform_unlocked(&mut self, flag: u16) -> Result<bool, ScriptError> {
+        let key = item::handlers::transform_flag_key(flag);
+        self.pc_mut(|pc| pc.c_int[key.as_str()] != 0)
+    }
+
+    /// Unlocks item transform condition flag `flag` on this character for good (a persisted `c_int`).
+    pub fn unlock_item_transform(&mut self, flag: u16) -> ScriptResult {
+        let key = item::handlers::transform_flag_key(flag);
+        self.pc_mut(|pc| pc.c_int.0.insert(key, 1)).map(drop)
+    }
+
     /// Adds the given item to the PC (`add_item` with its packets).
     pub fn give_item_obj(&mut self, it: Item) -> Result<(), ScriptError> {
         self.with(|w, h| item::add_item(w, h.pc, it, true, true))
@@ -62,6 +74,66 @@ impl ScriptCtx {
         Ok(())
     }
 
+    /// Storage Extension: takes one `item` and adds one extension (+20 warehouse slots) to the account in one step;
+    /// an open warehouse window is refreshed. `Ok(None)`, with nothing taken, once 10 are used; `Err` without the
+    /// item. Returns the new count.
+    pub fn extend_warehouse(&mut self, item: u32) -> Result<Option<i32>, ScriptError> {
+        self.with(|w, h| {
+            let pc = w.pc(h.pc).map_err(|_| ScriptError::PcGone)?;
+            if pc.a_int[item::WARE_EXTENSION_KEY] >= item::WARE_EXTENSION_MAX {
+                return Ok(None);
+            }
+            if !take_exact(w, h.pc, item, 1) {
+                return Err(ScriptError::Msg(format!("not enough of item {item}")));
+            }
+            let pc = w.pc_mut(h.pc).map_err(|_| ScriptError::PcGone)?;
+            pc.a_int[item::WARE_EXTENSION_KEY] += 1;
+            let n = pc.a_int[item::WARE_EXTENSION_KEY];
+            if let Some(sid) = h.sid
+                && let Some(place) = w.sessions.get(&sid).and_then(|s| s.item_window.warehouse).map(|(_, p)| p)
+                && place != lumeris_db::item::WarehousePlace::Current
+            {
+                item::window::ware::send_ware_items(w, sid, place);
+            }
+            Ok(Some(n))
+        })?
+    }
+
+    /// BODY items whose potential enhance roll can be reset (potential, not released, roll recorded): slot and name.
+    pub fn potential_reset_list(&mut self) -> Result<Vec<(u32, String)>, ScriptError> {
+        self.pc_mut(|pc| {
+            let t = &gd().items.items;
+            pc.inventory
+                .get_container(ContainerType::Body)
+                .iter()
+                .filter(|i| i.can_reset_potential())
+                .map(|i| match i.base_data(t).name.as_str() {
+                    // an empty menu option rejects the whole menu
+                    "" => (i.slot, i.id.to_string()),
+                    n => (i.slot, n.to_string()),
+                })
+                .collect()
+        })
+    }
+
+    /// Takes one `cost` item and resets the potential roll of the BODY item in `slot`, in one step. False, with
+    /// nothing taken, when the item is not resettable (see `potential_reset_list`) or no `cost` item is held.
+    pub fn reset_potential(&mut self, slot: u32, cost: u32) -> Result<bool, ScriptError> {
+        self.with(|w, h| {
+            let able = w.pc(h.pc).is_ok_and(|p| {
+                p.inventory.get_container(ContainerType::Body).iter().any(|i| i.slot == slot && i.can_reset_potential())
+            });
+            if !able || !take_exact(w, h.pc, cost, 1) {
+                return false;
+            }
+            let done = w.pc_mut(h.pc).ok().and_then(|p| p.inventory.get_item_mut(slot)).is_some_and(Item::reset_potential);
+            if done {
+                item::send_item_info(w, h.pc, slot, true);
+            }
+            done
+        })
+    }
+
     /// Takes `n` from inventory slot `slot` with `delete_item(slot, n, true)`. security: `Err` when the slot holds
     /// fewer than `n`, like `take_item`.
     pub fn take_item_by_slot(&mut self, slot: u32, n: u16) -> ScriptResult {
@@ -81,12 +153,24 @@ impl ScriptCtx {
     /// false when a take is short (first stack, as `take_item`) or the gives do not fit the body bag after the
     /// takes (the `check_inventory` rule). An id listed twice needs the sum in its first stack.
     pub fn exchange(&mut self, take: &[(u32, u16)], give: &[(u32, u16)]) -> Result<bool, ScriptError> {
+        self.exchange_rental(take, give, &[])
+    }
+
+    /// `exchange`, plus `rental` (id, count, minutes) given as rental items whose time starts now.
+    pub fn exchange_rental(
+        &mut self,
+        take: &[(u32, u16)],
+        give: &[(u32, u16)],
+        rental: &[(u32, u16, i32)],
+    ) -> Result<bool, ScriptError> {
         let db = &gd().items.items;
-        let (mut wt, mut vol) = (0i64, 0i64);
-        for &(id, n) in give {
+        let (mut wt, mut vol, mut slots) = (0i64, 0i64, 0usize);
+        for (id, n) in give.iter().copied().chain(rental.iter().map(|&(id, n, _)| (id, n))) {
             let d = db.get(id).ok_or_else(|| ScriptError::Msg("unknown item id".into()))?;
             wt += i64::from(d.weight) * i64::from(n);
             vol += i64::from(d.volume) * i64::from(n);
+            // `add_new` makes one entry for a stackable item and one per piece otherwise
+            slots += if db.new_item(id, true).stackable(db) { 1 } else { usize::from(n) };
         }
         self.with(|w, h| {
             let Ok(pc) = w.pc(h.pc) else { return false };
@@ -104,7 +188,7 @@ impl ScriptCtx {
             let b = ContainerType::Body;
             if i64::from(inv.payload(b)) + wt >= i64::from(inv.max_payload(b))
                 || i64::from(inv.volume(b)) + vol >= i64::from(inv.max_volume(b))
-                || inv.get_container(b).len() >= 100
+                || inv.get_container(b).len() + slots > 100
             {
                 return false;
             }
@@ -114,6 +198,9 @@ impl ScriptCtx {
             }
             for &(id, n) in give {
                 add_new(w, h.pc, id, n, 0, 0);
+            }
+            for &(id, n, min) in rental {
+                add_new(w, h.pc, id, n, 0, min);
             }
             item::send_items(w, h.pc);
             true

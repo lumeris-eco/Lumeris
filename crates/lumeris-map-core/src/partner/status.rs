@@ -206,14 +206,6 @@ fn rel(t: &[i32; 10], r: u8) -> i32 {
     t[usize::from(r).min(9)]
 }
 
-fn food_bonus(p: &ActorPartner) -> f32 {
-    if p.reliability_up_rate <= 100 {
-        1.0
-    } else {
-        f32::from(p.reliability_up_rate) / 100.0
-    }
-}
-
 fn lv_rate(p: &ActorPartner) -> f32 {
     (i32::from(p.level().clamp(1, 110)) - 1) as f32 / 109.0
 }
@@ -313,7 +305,6 @@ fn calc_equip_bonus(p: &mut ActorPartner, items: &ItemDb) -> bool {
 pub fn calc_hpmpsp(p: &mut ActorPartner, owner: Option<Owner>) {
     let Some(d) = p.base_data.clone() else { return };
     let lr = lv_rate(p);
-    let fb = food_bonus(p);
     let r = usize::from(p.reliability);
     let (rhm, rhf, rmm, rmf) = if r <= 9 {
         (RHM[r], RHF[r], RMM[r], RMF[r])
@@ -321,8 +312,7 @@ pub fn calc_hpmpsp(p: &mut ActorPartner, owner: Option<Owner>) {
         (1.0, 0, 1.0, 0)
     };
     let interp = |fin: u32, init: u32| fin.wrapping_sub(init) as f32 * lr + init as f32;
-    let hp_base =
-        ((interp(d.fin.hp, d.init.hp) + hp(i32::from(p.perk2)) as f32) * fb) as i64 as u32;
+    let hp_base = (interp(d.fin.hp, d.init.hp) + hp(i32::from(p.perk2)) as f32) as i64 as u32;
     let s = &p.base.status;
     let pos = |v: i32| v.max(0) as u32;
     let mut max_hp = ((hp_base as f32 * rhm) as i64 as u32)
@@ -430,7 +420,6 @@ fn calc_stats(p: &mut ActorPartner, owner: Option<Owner>) {
     s.mp_recover_bs = cp(l32(f.mp_rec, i.mp_rec)) as i16;
     s.sp_recover_bs = cp(l32(f.sp_rec, i.sp_rec)) as i16;
 
-    let fb = food_bonus(p);
     let r = p.reliability;
     let sys_atk = system(p, Sys::Atk) as u16;
     let sys_matk = system(p, Sys::Matk) as u16;
@@ -444,11 +433,10 @@ fn calc_stats(p: &mut ActorPartner, owner: Option<Owner>) {
     let ra = rel(&RA, r) as f32;
     let i3 = |a: u16, b: i16, c: i16| (i32::from(a) + i32::from(b) + i32::from(c)) as f32;
     let atk = |bs: u16, item: i16, skill: i16, rate_item: i16, rate_skill: i16| {
-        cp(i3(bs, item, skill)
-            * (f32::from(rate_item) / 100.0)
-            * (f32::from(rate_skill) / 100.0)
-            * fb
-            + ra)
+        cp(
+            i3(bs, item, skill) * (f32::from(rate_item) / 100.0) * (f32::from(rate_skill) / 100.0)
+                + ra,
+        )
         .wrapping_add(sys_atk)
     };
     s.min_atk1 = atk(
@@ -494,11 +482,10 @@ fn calc_stats(p: &mut ActorPartner, owner: Option<Owner>) {
         s.max_atk3_rate_skill,
     );
     let matk = |bs: u16, item: i16, skill: i16, rate_item: i16, rate_skill: i16| {
-        cp(i3(bs, item, skill)
-            * (f32::from(rate_item) / 100.0)
-            * (f32::from(rate_skill) / 100.0)
-            * fb
-            + ra)
+        cp(
+            i3(bs, item, skill) * (f32::from(rate_item) / 100.0) * (f32::from(rate_skill) / 100.0)
+                + ra,
+        )
         .wrapping_add(sys_matk)
     };
     s.min_matk = matk(
@@ -517,56 +504,54 @@ fn calc_stats(p: &mut ActorPartner, owner: Option<Owner>) {
     );
 
     let rd = rel(&RD, r) as f32;
-    s.def = cp(i3(s.def_bs, s.def_skill, 0) * fb + pdef);
+    s.def = cp(i3(s.def_bs, s.def_skill, 0) + pdef);
     let i4 = |a: i16, b: i16, c: i16, d: i16| {
         (i32::from(a) + i32::from(b) + i32::from(c) + i32::from(d)) as f32
     };
-    s.def_add = cp(i4(s.def_add_bs, s.def_item, s.def_add_item, s.def_add_skill) * fb + rd) as i16;
-    s.mdef = cp(i3(s.mdef_bs, s.mdef_skill, 0) * fb + pmdef);
+    s.def_add = cp(i4(s.def_add_bs, s.def_item, s.def_add_item, s.def_add_skill) + rd) as i16;
+    s.mdef = cp(i3(s.mdef_bs, s.mdef_skill, 0) + pmdef);
     s.mdef_add = cp(i4(
         s.mdef_add_bs,
         s.mdef_item,
         s.mdef_add_item,
         s.mdef_add_skill,
-    ) * fb
-        + rd) as i16;
+    ) + rd) as i16;
     let cap = if p.rebirth { 90 } else { 40 };
     s.def = s.def.min(cap);
     s.mdef = s.mdef.min(cap);
 
     let (rs, rl) = (rel(&RS, r) as f32, rel(&RL, r) as f32);
-    s.hit_melee = cp(i3(s.hit_melee_bs, s.hit_melee_item, s.hit_melee_skill) * fb + rs)
+    s.hit_melee = cp(i3(s.hit_melee_bs, s.hit_melee_item, s.hit_melee_skill) + rs)
         .wrapping_add(sys_shit)
         .min(700);
-    s.hit_ranged = cp(i3(s.hit_ranged_bs, s.hit_ranged_item, s.hit_ranged_skill) * fb + rl)
+    s.hit_ranged = cp(i3(s.hit_ranged_bs, s.hit_ranged_item, s.hit_ranged_skill) + rl)
         .wrapping_add(sys_shit)
         .min(700);
-    s.hit_magic = cp(i3(s.hit_magic_bs, s.hit_magic_item, s.hit_magic_skill) * fb + rs)
+    s.hit_magic = cp(i3(s.hit_magic_bs, s.hit_magic_item, s.hit_magic_skill) + rs)
         .wrapping_add(sys_shit)
         .min(700);
-    s.hit_critical = cp(i3(s.hit_critical_bs, s.hit_critical_item, s.hit_critical_skill) * fb + rl)
+    s.hit_critical = cp(i3(s.hit_critical_bs, s.hit_critical_item, s.hit_critical_skill) + rl)
         .wrapping_add(sys_lhit)
         .min(700);
-    s.avoid_melee = cp(i3(s.avoid_melee_bs, s.avoid_melee_item, s.avoid_melee_skill) * fb + rd)
+    s.avoid_melee = cp(i3(s.avoid_melee_bs, s.avoid_melee_item, s.avoid_melee_skill) + rd)
         .wrapping_add(sys_savd)
         .min(600);
-    s.avoid_ranged = cp(i3(s.avoid_ranged_bs, s.avoid_ranged_item, s.avoid_ranged_skill) * fb + rd)
+    s.avoid_ranged = cp(i3(s.avoid_ranged_bs, s.avoid_ranged_item, s.avoid_ranged_skill) + rd)
         .wrapping_add(sys_savd)
         .min(600);
-    s.avoid_magic = cp(i3(s.avoid_magic_bs, s.avoid_magic_item, s.avoid_magic_skill) * fb + rd)
+    s.avoid_magic = cp(i3(s.avoid_magic_bs, s.avoid_magic_item, s.avoid_magic_skill) + rd)
         .wrapping_add(sys_lavd)
         .min(600);
     s.avoid_critical = cp(i3(
         s.avoid_critical_bs,
         s.avoid_critical_item,
         s.avoid_critical_skill,
-    ) * fb
-        + rd)
+    ) + rd)
     .wrapping_add(sys_lavd);
 
     let i3s = |a: i16, b: i16, c: i16| (i32::from(a) + i32::from(b) + i32::from(c)) as f32;
-    s.aspd = (cp(i3s(s.aspd_bs, s.aspd_item, s.aspd_skill) * fb) as i16).clamp(1, 775);
-    s.cspd = (cp(i3s(s.cspd_bs, s.cspd_item, s.cspd_skill) * fb) as i16).clamp(1, 775);
+    s.aspd = (cp(i3s(s.aspd_bs, s.aspd_item, s.aspd_skill)) as i16).clamp(1, 775);
+    s.cspd = (cp(i3s(s.cspd_bs, s.cspd_item, s.cspd_skill)) as i16).clamp(1, 775);
     recovers(p);
 
     let scale = |s: &mut lumeris_db::status::Status, m: f32, rec: bool| {
@@ -703,7 +688,7 @@ pub fn exp_pct(exp: u64, bexp: u64, next: u64) -> u32 {
     if next == bexp {
         return 0;
     }
-    (exp.wrapping_sub(bexp) as f32 / next.wrapping_sub(bexp) as f32 * 1000.0) as i64 as u32
+    ((exp.saturating_sub(bexp) as f32 / next.saturating_sub(bexp) as f32 * 1000.0) as u32).min(999)
 }
 
 #[cfg(test)]

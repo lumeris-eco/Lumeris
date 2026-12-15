@@ -156,23 +156,114 @@ pub fn record_world_win(w: &mut World, f: Faction, now: NaiveDateTime) {
     announce_all(w, "The World-vs-World victor has been crowned! A world bonus is active.");
 }
 
-/// Exp and quest factors of the PC's faction (the army factors of `calc_exp_rate` / `calc_quest_rate`): additive,
-/// champion +0.05 EXP / +0.5 quest, world winner +0.10 EXP / +0.1 quest.
-pub fn army_bonus(w: &World, pc: &ActorPc, now: NaiveDateTime) -> (f32, f32) {
+/// The one bonus a winner gets; the live game picked one per period ("one of the following each month").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArmyBonus {
+    Exp,
+    Quest,
+    Trust,
+}
+
+impl ArmyBonus {
+    /// The client's army bonus bit: 0 EXP, 1 NC point time, 2 trust, 3 quest reward.
+    fn bit(self) -> u32 {
+        match self {
+            ArmyBonus::Exp => 1,
+            ArmyBonus::Trust => 4,
+            ArmyBonus::Quest => 8,
+        }
+    }
+}
+
+/// A fixed pseudo-random pick per period, so the next period's bonus is known in advance and never stored.
+fn pick(n: i64, choices: &[ArmyBonus]) -> ArmyBonus {
+    // splitmix64 finalizer: consecutive periods land on well-mixed values
+    let mut h = (n as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^= h >> 31;
+    choices[(h % choices.len() as u64) as usize]
+}
+
+/// The monthly champion's bonus for a month: quest reward, EXP or trust.
+pub fn month_bonus(year: i32, month: u32) -> ArmyBonus {
+    pick(i64::from(year) * 12 + i64::from(month), &[ArmyBonus::Quest, ArmyBonus::Exp, ArmyBonus::Trust])
+}
+
+/// The World-vs-World winner's bonus for the week of `now`: EXP or quest reward.
+pub fn week_bonus(now: NaiveDateTime) -> ArmyBonus {
+    pick(i64::from(now.date().num_days_from_ce() / 7), &[ArmyBonus::Exp, ArmyBonus::Quest])
+}
+
+/// Exp, quest and trust factors of the PC's faction. The champion's one bonus: quest x1.5 (the 2012 live window),
+/// EXP +5 %, trust x1.5; the world winner's: EXP +10 % or quest x1.1. Additive when both apply.
+pub fn army_bonus(w: &World, pc: &ActorPc, now: NaiveDateTime) -> (f32, f32, f32) {
     let f = faction_of(pc);
-    let (mut exp, mut quest) = (1.0f32, 1.0f32);
+    let (mut exp, mut quest, mut trust) = (1.0f32, 1.0f32, 1.0f32);
     if f == Faction::None {
-        return (exp, quest);
+        return (exp, quest, trust);
     }
     if champion_bonus_active(w, now) && current_champion(w) == f {
-        exp += 0.05;
-        quest += 0.5;
+        match month_bonus(now.year(), now.month()) {
+            ArmyBonus::Exp => exp += 0.05,
+            ArmyBonus::Quest => quest += 0.5,
+            ArmyBonus::Trust => trust += 0.5,
+        }
     }
     if world_bonus_active(w, now) && current_world_winner(w) == f {
-        exp += 0.10;
-        quest += 0.1;
+        match week_bonus(now) {
+            ArmyBonus::Exp => exp += 0.10,
+            _ => quest += 0.1,
+        }
     }
-    (exp, quest)
+    (exp, quest, trust)
+}
+
+/// `army_bonus` of a PC by key; no bonus when it is gone.
+pub fn army_bonus_of(w: &World, k: lumeris_db::ids::ActorKey, now: NaiveDateTime) -> (f32, f32, f32) {
+    w.pc(k).map_or((1.0, 1.0, 1.0), |p| army_bonus(w, p, now))
+}
+
+/// Drill total of the whole world that unlocks the world (drill) bonus; the live window showed "x / 1500000 P".
+pub const WORLD_POINTS_GOAL: u32 = 1_500_000;
+
+fn index(f: Faction) -> u8 {
+    FACTIONS.iter().position(|&x| x == f).map_or(0, |i| i as u8 + 1)
+}
+
+/// The faction power window: this month's standings, the world's drill total against its goal, and the army
+/// bonuses (next: the faction leading this month; in effect: the active champion).
+pub fn faction_power(w: &World, pc: &ActorPc, now: NaiveDateTime) -> crate::packets::pc::FactionPower {
+    let (y, m) = (now.year(), now.month());
+    let mut power = FACTIONS.map(|f| season_points(w, f, y, m).max(0) as u32);
+    let total = power.iter().fold(0u32, |a, &x| a.saturating_add(x));
+    let leader = season_champion(w, y, m);
+    if total == 0 {
+        power = [1; 4]; // the client divides by the sum: an empty season shows four equal shares
+    }
+    let (ny, nm) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+    let bonus = |on: bool, b: ArmyBonus| if on { b.bit() } else { 0 };
+    crate::packets::pc::FactionPower {
+        power,
+        points: total,
+        points_max: WORLD_POINTS_GOAL,
+        faction: index(faction_of(pc)),
+        army_next: bonus(leader != Faction::None, month_bonus(ny, nm)),
+        drill_next: 0,
+        army_now: bonus(champion_bonus_active(w, now) && current_champion(w) != Faction::None, month_bonus(y, m)),
+        drill_now: 0,
+        world: 0,
+        best: u32::from(index(leader)),
+    }
+}
+
+/// Handles the faction power request (0x1B80, no payload) with the window (0x1B81).
+pub fn on_faction_power_open(w: &mut World, sid: crate::ids::SessionId, _p: &mut lumeris_lib::Packet) -> HResult {
+    let now = chrono::Local::now().naive_local();
+    let k = w.session_pc(sid)?;
+    let pkt = crate::packets::pc::faction_power(&faction_power(w, w.pc(k)?, now));
+    w.send(sid, pkt);
+    Ok(())
 }
 
 /// Hourly task that runs the month rollover once per month through `KA_last_month` (period 3600000 ms, due
@@ -202,4 +293,29 @@ pub fn monthly_rollover(w: &mut World, now: NaiveDateTime) {
     promote_monthly_champion(w, py, pm, now);
     w.server_vars.strs.insert("KA_last_month".into(), tag);
     save(w);
+}
+
+#[cfg(test)]
+mod tests {
+
+    #[test]
+    fn faction_power_packet_layout() {
+        let f = crate::packets::pc::FactionPower {
+            power: [1, 2, 3, 4],
+            points: 5,
+            points_max: 6,
+            faction: 2,
+            army_next: 9,
+            drill_next: 0,
+            army_now: 9,
+            drill_now: 0,
+            world: 0,
+            best: 4,
+        };
+        let p = crate::packets::pc::faction_power(&f);
+        assert_eq!(p.len(), 62);
+        assert_eq!(&p[..7], &[0x1B, 0x81, 4, 0, 0, 0, 1]);
+        assert_eq!(p[2 + 1 + 16 + 8], 2, "faction byte after the points");
+        assert_eq!(&p[52..], &[2, 0, 0, 0, 0, 2, 0, 0, 0, 0]);
+    }
 }

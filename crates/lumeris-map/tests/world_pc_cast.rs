@@ -433,3 +433,24 @@ async fn support_skill_needs_a_live_target_in_reach() {
     t.advance(5000).await;
     assert!(t.w.actor(dead).expect("dead").buff.test(BuffFlag::TurningPurple), "the revive offer lands");
 }
+
+/// An offensive skill of the master on a mob engages its partner like a normal attack: the mob becomes the
+/// partner's target.
+#[tokio::test(start_paused = true)]
+async fn offensive_skill_engages_the_partner() {
+    let Some((mut t, sid, pc, mob)) = setup(&[2177]) else { return };
+    let mut ap = lumeris_db::actor::ActorPartner::default();
+    (ap.owner, ap.ai_mode) = (Some(pc), 1);
+    let mut a = Actor::Partner(Box::new(ap));
+    (a.map_id, a.x, a.y, a.hp, a.max_hp) = (FIXTURE_MAP, 10050, 10150, 1000, 1000);
+    let partner = insert_actor(&mut t.w, a, HandlerKind::Partner);
+    register_actor(&mut t.w, partner, FIXTURE_MAP);
+    let partner = current_key(&t.w, partner).expect("partner");
+    t.w.pc_mut(pc).expect("pc").partner = Some(partner);
+    let mob_id = t.w.actor(mob).expect("mob").actor_id.0;
+    t.w.rng_test = lumeris_map_core::world::rng::RngTest { script: std::iter::repeat_n(0, 64).collect(), ..Default::default() };
+    t.packet(sid, &cast_packet(2177, mob_id, 1)).expect("cast");
+    assert_eq!(t.w.pc(pc).expect("pc").partner_target, None);
+    t.advance(1600).await;
+    assert_eq!(t.w.pc(pc).expect("pc").partner_target, Some(mob));
+}

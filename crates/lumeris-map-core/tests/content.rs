@@ -47,7 +47,8 @@ fn at(s: &str) -> NaiveDateTime {
 fn dem_vectors() {
     assert_eq!(pk::dem_cost_limit(5, 10), hex("1E 5A 00 05 00 0A"));
     assert_eq!(pk::dem_cost_limit_update(pk::CL_NOT_ENOUGH_EP, 5, 10, 3), hex("1E 5D FE 00 05 00 0A 00 03"));
-    assert_eq!(pk::dem_demic_header(20), hex("1E 46 00 14 00 09 01 C0 00 D0 00 00"));
+    assert_eq!(pk::dem_demic_header(20, false, false), hex("1E 46 00 14 00 00 01 C0 00 D0 00 00"));
+    assert_eq!(pk::dem_demic_header(20, true, true), hex("1E 46 00 14 01 01 01 C0 00 D0 00 00"));
     assert_eq!(pk::dem_demic_initialized(0, pk::DEMIC_OK, 255, 12), hex("1E 4D 00 00 00 0D"));
     assert_eq!(pk::dem_demic_confirm_result(1, pk::DEMIC_OK), hex("1E 4F 01 00"));
     assert_eq!(pk::dem_form_change(1), hex("1E 7E 01"));
@@ -444,7 +445,7 @@ fn defwar_set_and_persist() {
     assert_eq!(defwar::encode(&back), s);
 }
 
-/// Knight Army: the monthly champion gets the additive `army_bonus`.
+/// Knight Army: the monthly champion gets that month's one bonus.
 #[test]
 fn knight_army_bonus() {
     let mut t = tw();
@@ -456,8 +457,17 @@ fn knight_army_bonus() {
     assert_eq!(knight_army::current_champion(&t.w), Faction::East);
     t.w.pc_mut(k).expect("pc").c_mask.set_value("Knights", 0x80, true);
     let pc = t.w.pc(k).expect("pc").clone();
-    assert_eq!(knight_army::army_bonus(&t.w, &pc, now), (1.05, 1.5));
-    assert_eq!(knight_army::army_bonus(&t.w, &pc, at("2027-01-01 00:00:00")), (1.0, 1.0));
+    let want = match knight_army::month_bonus(2026, 12) {
+        knight_army::ArmyBonus::Exp => (1.05, 1.0, 1.0),
+        knight_army::ArmyBonus::Quest => (1.0, 1.5, 1.0),
+        knight_army::ArmyBonus::Trust => (1.0, 1.0, 1.5),
+    };
+    assert_eq!(knight_army::army_bonus(&t.w, &pc, now), want);
+    assert_eq!(knight_army::army_bonus(&t.w, &pc, at("2027-01-01 00:00:00")), (1.0, 1.0, 1.0));
+    // every kind comes up over a year of months
+    let kinds: std::collections::HashSet<_> =
+        (1..=12).map(|m| format!("{:?}", knight_army::month_bonus(2027, m))).collect();
+    assert_eq!(kinds.len(), 3);
 }
 
 // ---- daily dungeon ----
@@ -620,4 +630,76 @@ fn demic_initialize_removes_chip_skill() {
     let pc = t.w.pc(k).expect("pc");
     assert!(pc.inventory.demic()[0].1.chips.is_empty());
     assert!(!pc.skills.contains_key(&CHIP_SKILL));
+}
+
+/// `add_cl` refuses a non-DEM, levels a DEM up by the EP rule and clamps the CL at the max.
+#[test]
+fn add_cl_clamp_and_level_up() {
+    use lumeris_map_core::content::dem::{MAX_CL, add_cl};
+    let mut t = tw();
+    let (_, k) = add(&mut t);
+    assert_eq!(add_cl(&mut t.w, k, 4), 0);
+    let p = t.w.pc_mut(k).expect("pc");
+    p.race = PcRace::Dem;
+    p.cl = 125;
+    p.set_level(30);
+    assert_eq!(add_cl(&mut t.w, k, 4), 4);
+    assert_eq!(t.w.pc(k).expect("pc").cl, 129);
+    assert_eq!(t.w.pc(k).expect("pc").level(), 31);
+    t.w.pc_mut(k).expect("pc").cl = MAX_CL - 1;
+    assert_eq!(add_cl(&mut t.w, k, 5), 1);
+    assert_eq!(t.w.pc(k).expect("pc").cl, MAX_CL);
+    assert_eq!(t.w.pc(k).expect("pc").level(), 110);
+    assert_eq!(add_cl(&mut t.w, k, 1), 0);
+}
+
+/// A running DEMIC customise window makes a page reset free, even with 0 EP; without it the reset is refused.
+#[test]
+fn demic_initialize_free_while_customise_runs() {
+    use lumeris_map_core::timed::boost;
+    let mut t = tw();
+    let (sid, k) = add(&mut t);
+    let pc = t.w.pc_mut(k).expect("pc");
+    pc.ep = 0;
+    lumeris_map_core::content::dem::ensure_pages(pc, false);
+    pc.inventory.demic_mut()[0].1.chips.push(lumeris_db::item::PlacedChip { chip_id: 1, x: 4, y: 4 });
+    t.w.sessions.get_mut(&sid).expect("s").content.demic = true;
+    t.packet(sid, &hex("1E 4C 00")).expect("ok");
+    assert_eq!(t.w.pc(k).expect("pc").inventory.demic()[0].1.chips.len(), 1, "0 EP: refused");
+    boost::give_demic_free(&mut t.w, k, 16006431, 60, chrono::Local::now().naive_local());
+    t.packet(sid, &hex("1E 4C 00")).expect("ok");
+    let pc = t.w.pc(k).expect("pc");
+    assert!(pc.inventory.demic()[0].1.chips.is_empty());
+    assert_eq!(pc.ep, 0);
+}
+
+/// Cost Limit Addition alpha: page 6 is a full grid at CL 0 while open, and its chips (with their chip skill) come
+/// off once the window has ended.
+#[test]
+fn demic_alpha_page_opens_and_returns_chips() {
+    use lumeris_map_core::content::dem;
+    use lumeris_map_core::timed::boost;
+    let mut t = tw();
+    let (_, k) = add(&mut t);
+    let now = chrono::Local::now().naive_local();
+    let pc = t.w.pc_mut(k).expect("pc");
+    (pc.race, pc.cl) = (PcRace::Dem, 0);
+    let data = lumeris_db::data::gd().econ.chips.by_chip_id(1).expect("chip");
+    let chip = lumeris_db::item::PlacedChip { chip_id: 1, x: 7, y: 7 };
+    dem::ensure_pages(pc, false);
+    assert!(!dem::insert_chip(pc, dem::ALPHA_PAGE, chip, data, false), "closed: no page");
+    boost::give_cost_limit(&mut t.w, k, 16006100, false, 60, now);
+    let pc = t.w.pc_mut(k).expect("pc");
+    dem::ensure_pages(pc, false);
+    assert!(dem::insert_chip(pc, dem::ALPHA_PAGE, chip, data, false), "open: every cell");
+    assert!(!dem::insert_chip(pc, dem::BETA_PAGE, chip, data, false), "beta stays closed");
+    let skill = std::sync::Arc::new(lumeris_db::skill::SkillData { id: CHIP_SKILL, ..Default::default() });
+    let s = lumeris_db::skill::Skill { data: skill, level: 1, no_save: true, ..Default::default() };
+    t.w.pc_mut(k).expect("pc").skills.insert(CHIP_SKILL, s);
+    dem::return_expired_pages(&mut t.w, k, now + chrono::TimeDelta::minutes(59));
+    assert!(t.w.pc(k).expect("pc").skills.contains_key(&CHIP_SKILL), "still open: nothing returned");
+    dem::return_expired_pages(&mut t.w, k, now + chrono::TimeDelta::minutes(61));
+    let page = t.w.pc(k).expect("pc").inventory.demic().iter().find(|(p, _)| *p == dem::ALPHA_PAGE).expect("page").1.chips.len();
+    assert_eq!(page, 0);
+    assert!(!t.w.pc(k).expect("pc").skills.contains_key(&CHIP_SKILL), "the chip skill went with the chip");
 }

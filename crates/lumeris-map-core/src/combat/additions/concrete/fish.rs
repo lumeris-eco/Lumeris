@@ -2,7 +2,7 @@
 
 use lumeris_db::buff::BuffFlag;
 use lumeris_db::data::gd;
-use lumeris_db::econ::fish::{bait_color, is_rare_bait, pick_weighted};
+use lumeris_db::econ::fish::{Fish, bait_color, is_rare_bait};
 use lumeris_db::ids::ActorKey;
 use lumeris_db::item::{EquipSlot, SearchType};
 use lumeris_db::skill::Skill;
@@ -10,10 +10,16 @@ use lumeris_db::skill::Skill;
 use super::{FlagBeh, any_impl, new_buff, remove_self};
 use crate::combat::additions::{AdditionCore, Behavior, Buff, Class};
 use crate::ids::SessionId;
+use crate::timed::boost::{ADDITIONAL_NEEDLE, PIRATE_SONAR};
 use crate::world::World;
 
 /// イブルフィッシュ "Evil Fish", the monster that sometimes bites instead of a fish.
 const EVIL_FISH: u32 = 10060202;
+/// The fishing treasure chests (freshwater, seawater, muddy water) of FishList.xml.
+const CHESTS: std::ops::RangeInclusive<u32> = 10104700..=10104702;
+/// guess: no source gives the Pirate Sonar chest rate; x20 on the chest weight (5 of 645 -> 100 of 740) matches the
+/// reported 20-50 chests an hour with the fast rod, worm bait and the Additional Needle.
+const SONAR_CHEST_MULT: u32 = 20;
 
 /// A fishing session in `water_group`, ticking every `period` ms.
 pub fn fish(skill: Option<Skill>, lifetime: i32, period: i32, water_group: impl Into<String>) -> Buff {
@@ -43,17 +49,33 @@ pub fn fishing_result(is_succeed: u8, item_id: u32) -> Vec<u8> {
     p
 }
 
+/// The draw weight of `f`: a treasure chest weighs [`SONAR_CHEST_MULT`] times more under the Pirate Sonar.
+fn weight(f: &Fish, sonar: bool) -> u32 {
+    if sonar && CHESTS.contains(&f.item_id) { f.rate.saturating_mul(SONAR_CHEST_MULT) } else { f.rate }
+}
+
+/// The fish whose cumulative [`weight`] first exceeds `roll`, else the pool's last fish.
+pub fn pick_fish<'a>(pool: &[&'a Fish], roll: u32, sonar: bool) -> Option<&'a Fish> {
+    let mut acc = 0u32;
+    let hit = pool.iter().copied().find(|f| {
+        acc = acc.saturating_add(weight(f, sonar));
+        roll < acc
+    });
+    hit.or(pool.last().copied())
+}
+
 /// A random fish of `group` for the bait's colour and rarity. RNG: `rnd(0, total)` only when the group exists and
 /// the pool has weight.
 // intentional: the inclusive `rnd` can return `total`, which falls through to the pool's last fish.
-fn random_fish(w: &mut World, group: &str, bait: u32) -> Option<(u32, u16)> {
-    let (pool, total) = gd().econ.fish.candidates(group, bait_color(bait), is_rare_bait(bait))?;
+fn random_fish(w: &mut World, group: &str, bait: u32, sonar: bool) -> Option<(u32, u16)> {
+    let (pool, _) = gd().econ.fish.candidates(group, bait_color(bait), is_rare_bait(bait))?;
+    let total = pool.iter().fold(0u32, |a, f| a.saturating_add(weight(f, sonar)));
     let total = i32::try_from(total).unwrap_or(i32::MAX);
     if pool.is_empty() || total <= 0 {
         return None;
     }
     let ran = w.rnd(0, total);
-    let f = pick_weighted(&pool, ran.cast_unsigned()).or(pool.last().copied())?;
+    let f = pick_fish(&pool, ran.cast_unsigned(), sonar)?;
     Some((f.item_id, f.count))
 }
 
@@ -118,6 +140,8 @@ impl Behavior for FishBeh {
         let Some(sid) = w.session_of(a) else { return };
         let Ok(pc) = w.pc(a) else { return };
         let bait_id = pc.equiped_bait_id;
+        let now = chrono::Local::now().naive_local();
+        let (sonar, needle) = (PIRATE_SONAR.is_active(pc, now), ADDITIONAL_NEEDLE.is_active(pc, now));
         let bait = pc.inventory.get_item_by(bait_id, SearchType::ItemId).map(|i| i.id);
         if pc.inventory.equipment(EquipSlot::RightHand).is_none() {
             remove_self(w, a, c, end_handler);
@@ -132,7 +156,8 @@ impl Behavior for FishBeh {
         let mut evil = false;
         let (succeed, item_id) = if w.rnd(0, 100) > 90 {
             // lose
-            if w.rnd(0, 60) == 2 {
+            // the draw stays under the Pirate Sonar so the RNG order does not change
+            if w.rnd(0, 60) == 2 && !sonar {
                 let Ok(pc) = w.pc(a) else { return };
                 let (map, x, y) = (pc.map_id, pc.x, pc.y);
                 if w.maps.contains_key(&map) && gd().mobs.contains(EVIL_FISH) {
@@ -143,8 +168,9 @@ impl Behavior for FishBeh {
             }
             (0, 0)
         } else {
-            match random_fish(w, &self.water_group, bait_id) {
+            match random_fish(w, &self.water_group, bait_id, sonar) {
                 Some((id, count)) => {
+                    let count = if needle { count.saturating_mul(2) } else { count };
                     let items = &gd().items.items;
                     let mut item = items.new_item(id, true);
                     if count > 1 && item.stackable(items) {
@@ -163,4 +189,23 @@ impl Behavior for FishBeh {
         }
     }
     any_impl!();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Pirate Sonar multiplies only the chest weight; without it the pick is the plain cumulative weight.
+    #[test]
+    fn sonar_raises_only_the_chest_weight() {
+        let chest = Fish { item_id: 10104700, rate: 5, count: 1, ..Fish::default() };
+        let carp = Fish { item_id: 10105800, rate: 10, count: 1, ..Fish::default() };
+        let pool = [&chest, &carp];
+        let pick = |roll, sonar| pick_fish(&pool, roll, sonar).map(|f| f.item_id);
+        assert_eq!(pick(4, false), Some(10104700));
+        assert_eq!(pick(5, false), Some(10105800));
+        assert_eq!(pick(99, true), Some(10104700));
+        assert_eq!(pick(100, true), Some(10105800));
+        assert_eq!(pick(500, true), Some(10105800));
+    }
 }

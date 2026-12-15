@@ -6,7 +6,10 @@ use lumeris_map_core::script::EventDef;
 use crate::random_portal as p;
 
 /// Every data-only portal, in load order.
-pub static PORTALS: [EventDef; 1266] = [
+pub static PORTALS: [EventDef; 1268] = [
+    // Downtown north door <-> Soul Storage: tile events of the client maps, missing from the reference data
+    p(10002261, "Script.P10002261", 30230000, 46, 84, 49, 85),
+    p(10002262, "Script.P10002262", 10024000, 120, 47, 121, 48),
     p(10002169, "Script.P10002169", 20211000, 96, 42, 96, 42),
     p(10002164, "Script.P10002164", 20210000, 22, 1, 22, 1),
     p(10002167, "Script.P10002167", 20211000, 22, 248, 22, 248),

@@ -48,10 +48,12 @@ pub fn dem_parts() -> Vec<u8> {
 }
 
 /// DEMIC header (0x1E46), 12 bytes.
-pub fn dem_demic_header(cl: i16) -> Vec<u8> {
+pub fn dem_demic_header(cl: i16, alpha: bool, beta: bool) -> Vec<u8> {
     let mut d = pkt(0x1E46, 12);
     put(&mut d, 2, &cl.to_be_bytes());
-    put(&mut d, 4, &9u16.to_be_bytes());
+    // the client reads one byte each at 4 and 5: page alpha (6) and page beta (7) are open; bytes 6..12 are unread
+    d[4] = u8::from(alpha);
+    d[5] = u8::from(beta);
     put(&mut d, 6, &0x01C0u16.to_be_bytes());
     put(&mut d, 8, &0x00D0u16.to_be_bytes());
     d

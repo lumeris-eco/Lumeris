@@ -225,3 +225,19 @@ impl Db {
         Ok(MIGRATOR.run(&self.pool).await?)
     }
 }
+
+/// Drops database `name`, ending its connections. A role without the right to signal server processes cannot end an autovacuum
+/// worker (42501), so that refusal is retried until the worker leaves (at most ~10 s). For test databases.
+pub async fn drop_database(admin: &PgPool, name: &str) -> std::result::Result<(), sqlx::Error> {
+    let sql = format!("DROP DATABASE \"{name}\" WITH (FORCE)");
+    let mut tries = 0;
+    loop {
+        match sqlx::query(sqlx::AssertSqlSafe(sql.clone())).execute(admin).await {
+            Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("42501") && tries < 100 => {
+                tries += 1;
+                sqlx::query("SELECT pg_sleep(0.1)").execute(admin).await?;
+            }
+            r => return r.map(|_| ()),
+        }
+    }
+}

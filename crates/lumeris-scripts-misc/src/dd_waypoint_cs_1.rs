@@ -7,8 +7,8 @@ use lumeris_db::item::types::EquipSlot;
 use lumeris_map_core::content::dungeon;
 use lumeris_map_core::partner::now;
 use lumeris_map_core::script::registry::{EventKind, event_def};
-use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptResult};
-use lumeris_map_core::timed::boost::{CAST_SPEED, NO_INJURY, STAT, TRUST};
+use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptResult, USED_ITEM};
+use lumeris_map_core::timed::boost::{CAST_SPEED, NO_INJURY, TRUST, stat_window};
 use lumeris_scripts::{base_event, bases};
 
 // ---- Daily Dungeon Masters ----------------------------------------------------------------------------------------
@@ -134,9 +134,9 @@ async fn exp_stock(ctx: &mut ScriptCtx, item: u32, job: bool, msg: &'static str)
     if msg.is_empty() { Ok(()) } else { ctx.say_t(0, msg, "") }
 }
 
-/// One stat boost at a time; `calls` starts the window once per stat the item raises, each with its panel.
+/// One boost per stat window at a time; `calls` starts the window once per stat the item raises, each with its panel.
 async fn stat_boost(ctx: &mut ScriptCtx, item: u32, calls: u8, minutes: u32, msg: &'static str) -> ScriptResult {
-    if ctx.pc_mut(|pc| STAT.is_active(pc, now()))? {
+    if ctx.pc_mut(|pc| stat_window(item).is_active(pc, now()))? {
         return ctx.say_t(0, STAT_BUSY, "");
     }
     ctx.take_item(item, 1)?;
@@ -147,10 +147,17 @@ async fn stat_boost(ctx: &mut ScriptCtx, item: u32, calls: u8, minutes: u32, msg
     ctx.say_t(0, msg, "")
 }
 
-async fn cast_speed(ctx: &mut ScriptCtx, item: u32, rate: u32, msg: &'static str) -> ScriptResult {
+/// The used item (`USED_ITEM`) when it is one of `items` (variants sharing the event), else the first.
+fn used_of(ctx: &mut ScriptCtx, items: &[u32]) -> Result<u32, lumeris_map_core::script::ScriptError> {
+    let used = ctx.pc_mut(|pc| pc.base.t_int[USED_ITEM] as u32)?;
+    Ok(if items.contains(&used) { used } else { items[0] })
+}
+
+async fn cast_speed(ctx: &mut ScriptCtx, items: &[u32], rate: u32, msg: &'static str) -> ScriptResult {
     if ctx.pc_mut(|pc| CAST_SPEED.is_active(pc, now()))? {
         return ctx.say_t(0, CAST_BUSY, "");
     }
+    let item = used_of(ctx, items)?;
     ctx.take_item(item, 1)?;
     ctx.give_cast_speed_boost(item, rate, 60)?;
     boost_fx(ctx)?;
@@ -158,7 +165,8 @@ async fn cast_speed(ctx: &mut ScriptCtx, item: u32, rate: u32, msg: &'static str
 }
 
 /// `resource` 0 is HP, 1 MP, 2 SP.
-async fn field_regen(ctx: &mut ScriptCtx, item: u32, resource: i32, msg: &'static str) -> ScriptResult {
+async fn field_regen(ctx: &mut ScriptCtx, items: &[u32], resource: i32, msg: &'static str) -> ScriptResult {
+    let item = used_of(ctx, items)?;
     ctx.take_item(item, 1)?;
     ctx.give_field_regen(item, resource, 30)?;
     boost_fx(ctx)?;
@@ -439,41 +447,62 @@ pub const JOB_EXP_STOCK_5000: EventDef = base_event!(
     exp_stock(16014800, true, "Gained 5000 Job EXP!")
 );
 
-/// Quick Cast Potion (90000228), item 16001200: cast speed +30% for 60 minutes.
+/// Quick Cast Potion (90000228), items 16001200 and ◎16001206: cast speed +30% for 60 minutes.
 pub const QUICK_CAST: EventDef = base_event!(
     90000228,
     ACE_ITEMS,
     Item,
-    cast_speed(16001200, 30, "Casting speed increased by 30% for 60 minutes!")
+    cast_speed(&[16001200, 16001206], 30, "Casting speed increased by 30% for 60 minutes!")
 );
-/// Super Quick Cast Potion (90000380), item 16001203: cast speed +50% for 60 minutes.
+/// ~Quick Cast Potion (90000766), item 16001205: the same as the Quick Cast Potion.
+pub const QUICK_CAST_PLUS: EventDef = base_event!(
+    90000766,
+    ACE_ITEMS,
+    Item,
+    cast_speed(&[16001205], 30, "Casting speed increased by 30% for 60 minutes!")
+);
+/// Super Quick Cast Potion (90000380), items 16001203 and ◎16001208: cast speed +50% for 60 minutes.
 pub const SUPER_QUICK_CAST: EventDef = base_event!(
     90000380,
     ACE_ITEMS,
     Item,
-    cast_speed(16001203, 50, "Casting speed increased by 50% for 60 minutes!")
+    cast_speed(&[16001203, 16001208], 50, "Casting speed increased by 50% for 60 minutes!")
 );
 
-/// Overflowing Stamina (90000259), item 16002200: HP regenerates in the field for 30 minutes.
+/// Overflowing Stamina (90000259), items 16002200 and ◎16002203: HP regenerates in the field for 30 minutes.
 pub const HP_REGEN: EventDef = base_event!(
     90000259,
     ACE_ITEMS,
     Item,
-    field_regen(16002200, 0, "HP now recovers naturally for 30 minutes!")
+    field_regen(&[16002200, 16002203], 0, "HP now recovers naturally for 30 minutes!")
 );
-/// Overflowing Magic (90000261), item 16002300: MP regenerates in the field for 30 minutes.
+/// ~Overflowing Stamina (90000767), item 16002202: the same as Overflowing Stamina.
+pub const HP_REGEN_PLUS: EventDef = base_event!(
+    90000767,
+    ACE_ITEMS,
+    Item,
+    field_regen(&[16002202], 0, "HP now recovers naturally for 30 minutes!")
+);
+/// Overflowing Magic (90000261), items 16002300 and ◎16002303: MP regenerates in the field for 30 minutes.
 pub const MP_REGEN: EventDef = base_event!(
     90000261,
     ACE_ITEMS,
     Item,
-    field_regen(16002300, 1, "MP now recovers naturally for 30 minutes!")
+    field_regen(&[16002300, 16002303], 1, "MP now recovers naturally for 30 minutes!")
+);
+/// ~Overflowing Magic (90000768), item 16002302: the same as Overflowing Magic.
+pub const MP_REGEN_PLUS: EventDef = base_event!(
+    90000768,
+    ACE_ITEMS,
+    Item,
+    field_regen(&[16002302], 1, "MP now recovers naturally for 30 minutes!")
 );
 /// Overflowing Spirit (90000263), item 16002400: SP regenerates in the field for 30 minutes.
 pub const SP_REGEN: EventDef = base_event!(
     90000263,
     ACE_ITEMS,
     Item,
-    field_regen(16002400, 2, "SP now recovers naturally for 30 minutes!")
+    field_regen(&[16002400, 16002403], 2, "SP now recovers naturally for 30 minutes!")
 );
 
 /// Equipment Enhancement Reset (90000268), item 16002700: clears the enhance and refine values of one equipped item.
@@ -652,18 +681,29 @@ pub const PASSIVE_CUBE_BOX_1: EventDef = base_event!(
     )
 );
 
-/// Partner No-Injury 10 minutes (90000660), item 16021503: a knocked-out partner takes no injury for 10 minutes.
+/// Partner No-Injury (90000660): items 16021500, ◎16021502 (60 minutes) and 16021503 (10 minutes) share the event;
+/// a knocked-out partner takes no injury while it runs.
 pub const NO_INJURY_10M: EventDef = event_def(90000660, ACE_ITEMS, EventKind::Item, no_injury);
+/// ∽Partner No-Injury (90000787), item 16021501: the same, 60 minutes.
+pub const NO_INJURY_60M: EventDef = event_def(90000787, ACE_ITEMS, EventKind::Item, no_injury);
+
+/// The No-Injury items and their minutes.
+const NO_INJURY_ITEMS: [(u32, u32); 4] = [(16021500, 60), (16021501, 60), (16021502, 60), (16021503, 10)];
 
 fn no_injury(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
         if ctx.pc_mut(|pc| NO_INJURY.is_active(pc, now()))? {
             return ctx.say_t(0, NO_INJURY_BUSY, "");
         }
-        ctx.take_item(16021503, 1)?;
-        ctx.give_no_injury_boost(16021503, 10)?;
+        let used = ctx.pc_mut(|pc| pc.base.t_int[USED_ITEM] as u32)?;
+        let Some(&(item, minutes)) = NO_INJURY_ITEMS.iter().find(|i| i.0 == used) else {
+            return Ok(());
+        };
+        // security: the take fails without the item, so the effect is never free
+        ctx.take_item(item, 1)?;
+        ctx.give_no_injury_boost(item, minutes)?;
         boost_fx(ctx)?;
-        ctx.say_t(0, "Your partner will not be injured for 10 minutes!", "")
+        ctx.say_t(0, &format!("Your partner will not be injured for {minutes} minutes!"), "")
     })
 }
 
@@ -793,9 +833,12 @@ pub static EVENTS: &[EventDef] = &[
     EXP_STOCK_5000,
     JOB_EXP_STOCK_5000,
     QUICK_CAST,
+    QUICK_CAST_PLUS,
     SUPER_QUICK_CAST,
     HP_REGEN,
+    HP_REGEN_PLUS,
     MP_REGEN,
+    MP_REGEN_PLUS,
     SP_REGEN,
     ENHANCE_RESET,
     MAX_HP_BOOST,
@@ -806,6 +849,7 @@ pub static EVENTS: &[EventDef] = &[
     ACT_CUBE_BOX_2,
     PASSIVE_CUBE_BOX_1,
     NO_INJURY_10M,
+    NO_INJURY_60M,
     PRIVATE_DUNGEON,
     KUJI_1,
     KUJI_2,

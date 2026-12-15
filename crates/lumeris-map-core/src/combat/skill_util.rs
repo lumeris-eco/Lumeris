@@ -123,6 +123,11 @@ fn mob_ai_mask(w: &World, k: ActorKey) -> i32 {
     (hooks().ai.mode_mask)(w, k).unwrap_or(0)
 }
 
+/// True for a defence-war symbol mob (the object players defend; SYMBOL_TRASH, its wreck, is not one).
+pub fn is_symbol_mob(w: &World, k: ActorKey) -> bool {
+    mob_ai_mask(w, k) & ai_flag::SYMBOL != 0
+}
+
 /// The AI master of a mob.
 fn mob_master(w: &World, k: ActorKey) -> Option<ActorKey> {
     (hooks().ai.state)(w, k).and_then(|s| s.master)
@@ -343,7 +348,8 @@ pub fn check_valid_attack_target(w: &World, s: ActorKey, d: ActorKey) -> bool {
                 _ => false,
             }
         }
-        ActorType::Partner | ActorType::Golem => dt == ActorType::Mob,
+        // partners and golems act for a PC, so the PC rule on symbols applies to them too
+        ActorType::Partner | ActorType::Golem => dt == ActorType::Mob && !is_symbol_mob(w, d),
         _ => false,
     }
 }

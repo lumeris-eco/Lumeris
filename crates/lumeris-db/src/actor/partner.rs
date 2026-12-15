@@ -60,6 +60,9 @@ pub struct ActorPartner {
     pub ai_reactions_2: BTreeMap<u8, u16>,
     pub ai_intervals_2: BTreeMap<u8, u16>,
     pub ai_states_2: BTreeMap<u8, bool>,
+    /// The player's (HP %, target) of the rows whose condition cube takes them (`ActCube::free`), per sheet.
+    pub ai_free: BTreeMap<u8, (u8, u8)>,
+    pub ai_free_2: BTreeMap<u8, (u8, u8)>,
     /// Active AI mode and the basic AI modes of both sets.
     pub ai_mode: u8,
     pub basic_ai_mode: u8,
@@ -142,6 +145,8 @@ impl Default for ActorPartner {
             ai_reactions_2: BTreeMap::new(),
             ai_intervals_2: BTreeMap::new(),
             ai_states_2: BTreeMap::new(),
+            ai_free: BTreeMap::new(),
+            ai_free_2: BTreeMap::new(),
             ai_mode: 0,
             basic_ai_mode: 0,
             basic_ai_mode_2: 0,

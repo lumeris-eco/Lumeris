@@ -13,8 +13,8 @@ use lumeris_map_core::pc::info::send_announce;
 use lumeris_map_core::quest::quest::{event_mob_killed, quest_mob_killed};
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::timers::TimerKey;
-use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
-use lumeris_map_core::timed::boost::{EP, STAT};
+use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult, USED_ITEM};
+use lumeris_map_core::timed::boost::{EP, stat_window};
 use lumeris_map_core::timed::{CapacityBoost, ExpBoost};
 use lumeris_map_core::world::spatial::get_actors_area;
 use lumeris_scripts::base_event;
@@ -128,8 +128,21 @@ pub const NECROMANCER_COSTUME_SET: EventDef =
     base_event!(85100050, "Script.RKUJI", Item, voucher("Full Necromancer Costume Set", 22110100));
 /// ECO Heart (85002045), item 22000103: trades the heart for ten Time Space Key E.
 pub const ECO_HEART: EventDef = base_event!(85002045, "Script.RKUJI", Item, key_pack(22000103));
-/// Time Space Key E pack (90000210), item 16000301: trades the pack for ten Time Space Key E.
-pub const TIME_SPACE_KEY_PACK: EventDef = base_event!(90000210, "Script.RKUJI", Item, key_pack(16000301));
+/// Shared pack event (90000210): a recommended set opens into its contents (item_engine_26.rs); the Time Space Key E
+/// pack 16000301 gives ten keys; any other pack does nothing.
+pub const TIME_SPACE_KEY_PACK: EventDef = base_event!(90000210, "Script.RKUJI", Item, shared_pack());
+
+async fn shared_pack(ctx: &mut ScriptCtx) -> ScriptResult {
+    let used = ctx.pc_mut(|pc| pc.base.t_int[USED_ITEM] as u32)?;
+    if crate::item_engine_26::open_recommend_set(ctx, used).await? {
+        return Ok(());
+    }
+    // another pack on this event (no known contents) must not use up a Warp Key pack it happens to share a bag with
+    if used != 16000301 {
+        return Ok(());
+    }
+    key_pack(ctx, 16000301).await
+}
 
 // ---- EX Lottery Exchanger (12004117) ----------------------------------------------------------------------------
 
@@ -266,7 +279,7 @@ fn lv30_exp_boost(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         if !lv30_ok(ctx)? {
             return Ok(());
         }
-        if ctx.pc_mut(|pc| ExpBoost::base_active(pc, now()) || ExpBoost::job_active(pc, now()))? {
+        if ctx.pc_mut(|pc| ExpBoost::base_active(pc, now()))? {
             return ctx.say_t(0, "An [EXP Boost] effect is already active.$RYou can't use another until it ends.", "");
         }
         ctx.take_item(16000105, 1)?;
@@ -364,6 +377,10 @@ fn lv30_max_hp(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         if !lv30_ok(ctx)? {
             return Ok(());
         }
+        // each stat boost item runs in its own window (`stat_window`), so only the same kind is refused
+        if ctx.pc_mut(|pc| stat_window(16000601).is_active(pc, now()))? {
+            return ctx.say_t(0, STAT_BUSY, "");
+        }
         ctx.take_item(16000601, 1)?;
         ctx.give_max_hp_boost(16000601, 60)?;
         boosted(ctx, "Max HP increased by 150 for 60 minutes!")
@@ -378,6 +395,10 @@ fn lv30_max_mp(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         if !lv30_ok(ctx)? {
             return Ok(());
         }
+        // each stat boost item runs in its own window (`stat_window`), so only the same kind is refused
+        if ctx.pc_mut(|pc| stat_window(16000701).is_active(pc, now()))? {
+            return ctx.say_t(0, STAT_BUSY, "");
+        }
         ctx.take_item(16000701, 1)?;
         ctx.give_max_mp_boost(16000701, 60)?;
         boosted(ctx, "Max MP increased by 100 for 60 minutes!")
@@ -391,6 +412,10 @@ fn lv30_max_sp(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
         if !lv30_ok(ctx)? {
             return Ok(());
+        }
+        // each stat boost item runs in its own window (`stat_window`), so only the same kind is refused
+        if ctx.pc_mut(|pc| stat_window(16000801).is_active(pc, now()))? {
+            return ctx.say_t(0, STAT_BUSY, "");
         }
         ctx.take_item(16000801, 1)?;
         ctx.give_max_sp_boost(16000801, 60)?;
@@ -415,13 +440,13 @@ fn lv30_capacity(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     })
 }
 
-/// A level 30 stat book: one stat window, started once per stat named on the item (the deltas come from the item
+/// A level 30 stat book: its own stat window (`stat_window`), started once per stat named on the item (the deltas come from the item
 /// row, so the second start only restarts the same window and panel).
 async fn lv30_stat_book(ctx: &mut ScriptCtx, item: u32, msg: &'static str) -> ScriptResult {
     if !lv30_ok(ctx)? {
         return Ok(());
     }
-    if ctx.pc_mut(|pc| STAT.is_active(pc, now()))? {
+    if ctx.pc_mut(|pc| stat_window(item).is_active(pc, now()))? {
         return ctx.say_t(0, STAT_BUSY, "");
     }
     ctx.take_item(item, 1)?;

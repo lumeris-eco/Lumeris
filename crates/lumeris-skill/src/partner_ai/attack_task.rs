@@ -91,6 +91,11 @@ impl PartnerAiState {
             w.deactivate_task(me);
             return;
         }
+        if lumeris_map_core::combat::skill_util::is_symbol_mob(w, d) {
+            self.hate.remove(&d_id);
+            w.deactivate_task(me);
+            return;
+        }
         let kb = self.killer_bonus(w, d);
         let mut arg = SkillArg::default();
         // the killer bonus is added and reverted around the swing

@@ -30,6 +30,8 @@ pub struct ActCube {
     pub parameter1: i32,
     pub parameter2: i32,
     // the third parameter column is validated but not kept
+    /// 任意設定フラグ: the player sets the HP % and the target of the row instead of `parameter1` / `parameter2`.
+    pub free: bool,
 }
 
 impl ActCube {
@@ -123,6 +125,7 @@ fn cube_row(p: &[&str]) -> Result<ActCube, String> {
     let parameter1 = num(p, n - 5)?;
     let parameter2 = num(p, n - 4)?;
     num::<i32>(p, n - 3)?; // third parameter: validated, not kept
+    let free = try_num::<i32>(p, n - 2).is_some_and(|f| f == 1);
     let desc = find_description_index(p, 17, end);
     // column 17 is read whenever desc > 17 (also for the fallback 18), so a missing column is a row error there
     let rebirth = if desc > 17 {
@@ -145,5 +148,6 @@ fn cube_row(p: &[&str]) -> Result<ActCube, String> {
         action_id,
         parameter1,
         parameter2,
+        free,
     })
 }

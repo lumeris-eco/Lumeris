@@ -12,7 +12,11 @@ pub struct PartnerFood {
     pub next_feed_time: u32,
     pub rank_exp: u32,
     pub reliability_up_rate: u16,
-    // not kept: partner rank min/max and system id (validated only)
+    /// partner ranks that may eat it
+    pub rank_min: u8,
+    pub rank_max: u8,
+    /// partner system it is for, 0 = any
+    pub system_id: u8,
 }
 
 /// `partner_food.csv`: rows as in `s_rows` with the `"" / "null" -> "0"` pass, first id wins.
@@ -20,12 +24,18 @@ pub fn parse_food(file: &str, text: &str) -> (Table<u32, PartnerFood>, LoadStat)
     let mut t = Table::default();
     let mut st = s_rows(file, text, true, |p| {
         let item_id = num(p, 0)?;
-        for i in 1..=3 {
-            num::<u8>(p, i)?;
-        }
+        let (rank_min, rank_max, system_id) = (num(p, 1)?, num(p, 2)?, num(p, 3)?);
         // minutes → seconds; the u32 multiply wraps
         let next_feed_time = num::<u32>(p, 4)?.wrapping_mul(60);
-        let f = PartnerFood { item_id, next_feed_time, rank_exp: num(p, 5)?, reliability_up_rate: num(p, 6)? };
+        let f = PartnerFood {
+            item_id,
+            next_feed_time,
+            rank_exp: num(p, 5)?,
+            reliability_up_rate: num(p, 6)?,
+            rank_min,
+            rank_max,
+            system_id,
+        };
         Ok(t.insert(item_id, f, Dup::FirstWins))
     });
     st.keys = t.len() as u32;
@@ -121,6 +131,11 @@ pub struct PartnerMotion {
     pub id: u8,
     pub master_motion: u32,
     pub partner_motion: u32,
+    /// Where the partner stands first (85 = a cell beside the master, 0 = where it is).
+    pub position: u8,
+    /// Facings in 45° steps clockwise from the direction the master looks at the partner.
+    pub partner_dir: u8,
+    pub master_dir: u8,
 }
 
 /// `partner_motion_together.csv`: rows as in `s_rows`, no normalisation, appended per partner item id in file order.
@@ -128,7 +143,14 @@ pub fn parse_motions(file: &str, text: &str) -> (Table<u32, Vec<PartnerMotion>>,
     let mut t: Table<u32, Vec<PartnerMotion>> = Table::default();
     let mut st = s_rows(file, text, false, |p| {
         let item: u32 = num(p, 0)?;
-        let m = PartnerMotion { id: num(p, 1)?, master_motion: num(p, 6)?, partner_motion: num(p, 4)? };
+        let m = PartnerMotion {
+            id: num(p, 1)?,
+            master_motion: num(p, 6)?,
+            partner_motion: num(p, 4)?,
+            position: num(p, 2)?,
+            partner_dir: num(p, 3)?,
+            master_dir: num(p, 5)?,
+        };
         t.entry_or_default(item).push(m);
         Ok(true)
     });
@@ -148,5 +170,14 @@ mod tests {
         let e = t.get(&1).unwrap();
         assert_eq!((e.category.as_str(), e.buff_type.as_str()), ("phys", "atk"));
         assert_eq!([e.cast_time, e.delay, e.single_cd, e.mp, e.sp], [-1; 5]);
+    }
+
+    /// The joint motion row keeps the stand position and both facings.
+    #[test]
+    fn motion_layout_columns() {
+        let (t, _) = parse_motions("x", "10158800,0,85,2,9000,1,2048,note,\n");
+        let m = &t.get(&10158800).unwrap()[0];
+        assert_eq!((m.partner_motion, m.master_motion), (9000, 2048));
+        assert_eq!((m.position, m.partner_dir, m.master_dir), (85, 2, 1));
     }
 }

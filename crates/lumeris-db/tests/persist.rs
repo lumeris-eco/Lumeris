@@ -135,7 +135,7 @@ impl TestDb {
     }
     async fn finish(self) {
         self.db.pool().close().await;
-        sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE \"{}\" WITH (FORCE)", self.name))).execute(&self.admin).await.unwrap();
+        lumeris_db::pg::drop_database(&self.admin, &self.name).await.unwrap();
     }
     /// A fresh account with one char; returns (account_id, char_id).
     async fn new_char(&self, name: &str) -> (u32, u32) {
@@ -601,7 +601,7 @@ async fn partner_round_trip() {
 
     let full = PartnerRecord {
         row: PartnerRow { apid, rb: true, texp: u64::MAX, rankexp: 5, injured: true, injury_start: Some(dt(2026, 1, 1, 0, 0, 0)), custom_ai2: true, ai_slot_count: 7, ..row.clone() },
-        equips: vec![PartnerEquipRow { kind: 3, item_id: 9, count: 2 }, PartnerEquipRow { kind: 1, item_id: 8, count: 1 }, PartnerEquipRow { kind: 3, item_id: 7, count: 3 }],
+        equips: vec![PartnerEquipRow { kind: 3, item_id: 9, count: 2, item: None }, PartnerEquipRow { kind: 1, item_id: 8, count: 1, item: Some(vec![1, 2, 3]) }, PartnerEquipRow { kind: 3, item_id: 7, count: 3, item: None }],
         cubes: vec![(2, 5), (1, 6), (4, 65535)],
         ai: vec![(1, 0, 3), (4, 1, 1), (8, 255, 2)],
     };

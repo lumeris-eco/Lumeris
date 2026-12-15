@@ -81,6 +81,15 @@ impl ScriptCtx {
         self.send_self(tpk::list_ui())
     }
 
+    /// Posts the PC's heart on the tamaire list for 7 days with `comment`.
+    pub fn post_tamaire_lending(&mut self, comment: &str) -> Result<(), ScriptError> {
+        self.with(|w, h| {
+            if let Some(s) = h.sid {
+                social::tamaire::post_lending(w, s, comment);
+            }
+        })
+    }
+
     /// Opens the pprotect list window.
     pub fn open_pprotect_list(&mut self) -> Result<(), ScriptError> {
         self.send_self(ppk::initi())

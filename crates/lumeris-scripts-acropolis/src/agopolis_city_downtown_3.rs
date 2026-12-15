@@ -2,7 +2,7 @@
 //! Dr. Everything, the Famous Old Lady and the DEM daily EP claim.
 
 use futures::future::BoxFuture;
-use lumeris_db::global::PcRace;
+use lumeris_db::global::{PcJob, PcRace};
 use lumeris_db::item::EquipSlot;
 use lumeris_map_core::pc::today;
 use lumeris_map_core::script::registry::{EventKind, event_def};
@@ -161,11 +161,49 @@ pub const CELLAR_WEST_BOARD_2: EventDef =
 
 const JOKER: u32 = 18000394;
 
-/// Joker's Big Brother (18000394), Downtown (map 10024000): small talk.
+/// Unemployed Book: Free Travel, the book of the "Free Travel" tutorial (event 90000450 in item_engine_23.rs).
+const FREE_TRAVEL_BOOK: u32 = 10048018;
+/// Character variable shared with item_engine_23.rs: bits 0-2 are the three NPCs the book was opened near; bit 3 marks
+/// the tutorial finished.
+const FREE_TRAVEL: &str = "FreeTravelBook";
+const FREE_TRAVEL_DONE: i32 = 0b1000;
+/// Navi steps of the tutorial (naviinfo.csv): use the book before him, report to him.
+const NAVI_USE_BOOK: u32 = 10000650;
+const NAVI_REPORT: u32 = 10000670;
+
+/// Joker's Big Brother (18000394), Downtown (map 10024000): the "Free Travel" tutorial for a Novice who keeps no job
+/// (http://colorfulacronia.blogspot.com/2012/10/tutorial-guides-entry-4a.html), otherwise small talk.
 pub const CLOWN_BRO: EventDef = event_def(JOKER, "Script.M10024000.S18000394", EventKind::Npc, clown_bro);
 
 fn clown_bro(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        let (novice, state) = ctx.pc_mut(|pc| (pc.job == PcJob::NOVICE, pc.c_int[FREE_TRAVEL]))?;
+        let has_book = ctx.count_item(FREE_TRAVEL_BOOK)? > 0;
+        let done = state & FREE_TRAVEL_DONE != 0;
+        if has_book && done {
+            // security: a second book (e.g. kept in the warehouse) is taken back, so the rewards come once
+            ctx.take_item(FREE_TRAVEL_BOOK, 1)?;
+            ctx.pc_mut(|pc| pc.c_int[FREE_TRAVEL] = FREE_TRAVEL_DONE)?;
+            // guess: the text
+            return ctx.say_npc_t(JOKER, 131, "You've already seen the town.$R;I'll take that book back.$R;", "Joker's Big Brother");
+        }
+        if has_book && !novice {
+            // the book goes back to him once the player takes a job
+            ctx.take_item(FREE_TRAVEL_BOOK, 1)?;
+            ctx.pc_mut(|pc| pc.c_int[FREE_TRAVEL] = 0)?;
+            // guess: the text
+            return ctx.say_npc_t(JOKER, 131, "Oh, you found a job!$R;Then you won't need that book anymore.$R;I'll take it back.$R;", "Joker's Big Brother");
+        }
+        if has_book && state & 0b111 == 0b111 {
+            return free_travel_report(ctx);
+        }
+        if has_book {
+            // guess: the text
+            return ctx.say_npc_t(JOKER, 131, "Open that book near me,$R;near the Beginner's Guide on the East Bridge,$R;and near a Guild Merchant here in Downtown.$R;Then come back to me.$R;", "Joker's Big Brother");
+        }
+        if novice && !done {
+            return free_travel_offer(ctx).await;
+        }
         ctx.say_npc_t(JOKER, 131, "Yo! Welcome, welcome!$R;$RWelcome to my little corner$R;of Lower Town.$R;$PI'm just hanging around here,$R;watching the world go by.$R;", "Joker's Big Brother")?;
         match ctx.select("What's up?", "", &["Who are you?", "Just passing by", "Goodbye"]).await? {
             1 => ctx.say_npc_t(JOKER, 131, "Me? I'm just a guy$R;who likes a good joke.$R;$RPeople call me$R;Joker's Big Brother.$R;$PMaybe one day I'll have$R;a story worth telling.$R;", "Joker's Big Brother"),
@@ -174,6 +212,36 @@ fn clown_bro(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             _ => Ok(()),
         }
     })
+}
+
+/// A Novice who keeps no job gets the Unemployed Book.
+async fn free_travel_offer(ctx: &mut ScriptCtx) -> ScriptResult {
+    // guess: the texts; the sources only give the choice to stay without a job
+    ctx.say_npc_t(JOKER, 131, "Hey, newcomer!$R;Thinking about which job to take?$R;", "Joker's Big Brother")?;
+    if ctx.select("Change job?", "", &["I'll look for a job", "I'll stay as I am"]).await? != 2 {
+        return ctx.say_npc_t(JOKER, 131, "Good luck finding the right one!$R;", "Joker's Big Brother");
+    }
+    ctx.say_npc_t(JOKER, 131, "Free as the wind, huh? I like that!$R;$PTake this book and see the town.$R;Open it near me, near the Beginner's Guide$R;on the East Bridge, and near a Guild Merchant$R;here in Downtown.$R;", "Joker's Big Brother")?;
+    ctx.pc_mut(|pc| pc.c_int[FREE_TRAVEL] = 0)?;
+    // gift: a tutorial item, handed only while none is held; he takes it back at the report or on a job change
+    ctx.give_item(FREE_TRAVEL_BOOK, 1, 0, 0)?;
+    ctx.open_navi(NAVI_USE_BOOK, 1)?;
+    ctx.navi_quest_mark_up(NAVI_USE_BOOK)
+}
+
+/// The report: he takes the book back and hands the rewards, once per character.
+fn free_travel_report(ctx: &mut ScriptCtx) -> ScriptResult {
+    ctx.take_item(FREE_TRAVEL_BOOK, 1)?;
+    ctx.pc_mut(|pc| pc.c_int[FREE_TRAVEL] = FREE_TRAVEL_DONE)?;
+    // Base EXP Enhancer 50 (Beginner)
+    ctx.give_item(16000106, 1, 0, 0)?;
+    // Tiny's Secret Storage Technique (Beginner)
+    ctx.give_item(16001106, 1, 0, 0)?;
+    // guess: the navi reward, Item Drop Enhancer (Beginner), is handed here as no navi reward step exists
+    ctx.give_item(16000203, 1, 0, 0)?;
+    ctx.navi_quest_completed_up(NAVI_REPORT)?;
+    // guess: the text
+    ctx.say_npc_t(JOKER, 131, "You saw the whole town, huh?$R;Without a job you can go anywhere$R;and talk to anyone. That's freedom!$R;$PHere, a little something for the road.$R;", "Joker's Big Brother")
 }
 
 // ---- Crybaby Boy (11000086) ---------------------------------------------------------------------------------------

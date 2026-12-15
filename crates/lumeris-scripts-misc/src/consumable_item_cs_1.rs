@@ -413,10 +413,10 @@ async fn ep_boost(ctx: &mut ScriptCtx, item: u32, alt: u32, rate: u32, minutes: 
     ctx.give_ep_boost(item, rate, minutes)
 }
 
-/// EP Boost 100 (90000288), item use: +100 % greeting EP for 60 minutes.
+/// EP Boost 100 (90000288), item use: +100 % greeting and quest EP for 60 minutes.
 pub const EP_BOOST_60M: EventDef =
     base_event!(90000288, "Script.ItemSpecific.S90000288", Npc, ep_boost(16006200, 16006202, 100, 60));
-/// EP Boost 100, 30 days (90000289), item use: +100 % greeting EP for 30 days.
+/// EP Boost 100, 30 days (90000289), item use: +100 % greeting and quest EP for 30 days.
 pub const EP_BOOST_30D: EventDef =
     base_event!(90000289, "Script.ItemSpecific.S90000289", Npc, ep_boost(16006220, 16006220, 100, 30 * 24 * 60));
 
@@ -493,7 +493,7 @@ async fn exp_boost(ctx: &mut ScriptCtx, item: u32, alt: u32, rate: u32, minutes:
         let now = lumeris_map_core::partner::now();
         (
             !pc.rebirth() && pc.level() < 100,
-            boost::ExpBoost::base_active(pc, now) || boost::ExpBoost::job_active(pc, now),
+            boost::ExpBoost::base_active(pc, now),
         )
     })?;
     if h150 && low {

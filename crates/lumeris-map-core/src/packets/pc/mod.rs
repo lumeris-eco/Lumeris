@@ -664,6 +664,40 @@ pub fn recycle_window(percent: u16, pcount: u32) -> Vec<u8> {
     p.data
 }
 
+/// Faction power window (0x1B81, "Military Gauge"). Arrays are a count byte then big-endian values.
+pub struct FactionPower {
+    /// Season power of East, West, South, North; their sum must not be 0 (the client divides by it).
+    pub power: [u32; 4],
+    pub points: u32,
+    pub points_max: u32,
+    /// The PC's faction, 1-based (0 = none: the army sections stay hidden).
+    pub faction: u8,
+    /// Army bonus and exercises bonus bits: next-period panel, then the panel in effect.
+    pub army_next: u32,
+    pub drill_next: u32,
+    pub army_now: u32,
+    pub drill_now: u32,
+    /// World index (`% 5`); 0 hides the world-bonus section.
+    pub world: u32,
+    /// "Faction of the Week", 1-based (`% 5`).
+    pub best: u32,
+}
+
+pub fn faction_power(f: &FactionPower) -> Vec<u8> {
+    let mut v = 0x1B81u16.to_be_bytes().to_vec();
+    v.push(4);
+    f.power.iter().for_each(|x| v.extend(x.to_be_bytes()));
+    v.extend(f.points.to_be_bytes());
+    v.extend(f.points_max.to_be_bytes());
+    v.push(f.faction);
+    for x in [f.army_next, f.drill_next, f.army_now, f.drill_now, f.world, f.best] {
+        v.extend(x.to_be_bytes());
+    }
+    // world bonus values (x0.01 %), two columns of two: none on a single world
+    v.extend([2, 0, 0, 0, 0, 2, 0, 0, 0, 0]);
+    v
+}
+
 /// Recycle delivery window (0x2274).
 pub fn recycle_delivery_window(a: u16, b: u32, c: u16, d: u16) -> Vec<u8> {
     let mut p = pk(0x2274, 12);
@@ -715,5 +749,16 @@ pub fn exemotion_unlock(lists: [u32; 5]) -> Vec<u8> {
     for (i, v) in lists.into_iter().enumerate() {
         p.put_u32_at(v, 3 + 4 * i);
     }
+    p.data
+}
+
+/// Elekitel Lab card window (0x060A): `u32 1@2` (0 closes), `u32 points@6`, `u32 cap@10`, class name string @14.
+/// The client draws CLASS from the string, NAME from its own character, then `POINT: points` and `/ cap`.
+pub fn lab_card(points: u32, cap: u32, class: &str) -> Vec<u8> {
+    let mut p = pk(0x060A, 14);
+    p.put_u32_at(1, 2);
+    p.put_u32_at(points, 6);
+    p.put_u32_at(cap, 10);
+    p.put_string_at(class, 14);
     p.data
 }

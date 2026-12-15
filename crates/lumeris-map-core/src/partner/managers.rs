@@ -63,7 +63,7 @@ pub fn partner_trail_give(w: &mut World, pc: ActorKey, item_id: u32, minutes: u3
     );
     let secs = partner_trail_remaining(w, pc);
     if let Some(sid) = w.session_of(pc) {
-        crate::item::send_item_boost_panel(w, sid, item_id, secs);
+        crate::item::send_item_boost_panel(w, sid, crate::timed::boost::PARTNER_TRAIL_SLOT, item_id, secs);
     }
 }
 
@@ -87,7 +87,26 @@ pub fn god_possession_start(w: &mut World, pc: ActorKey, item_id: u32, minutes: 
         super::add_other(w, pc, "GodPossession", u64::from(secs).saturating_mul(1000).min(i32::MAX as u64));
     }
     if let Some(sid) = w.session_of(pc) {
-        w.send(sid, pk::item_boost_panel(item_id, secs));
+        // the possession icon and timer come from 0x09EF, not the item boost panel
+        w.send(sid, pk::godsoul(item_id, secs));
+        w.send(sid, pk::godsoul_partner(id, item_id));
+    }
+}
+
+/// Map loaded: the client drops the possession panel and the partner visual on every map change, so a running god
+/// possession sends both again (and re-arms its buff if it is gone).
+pub fn god_possession_resend(w: &mut World, pc: ActorKey) {
+    let Ok(p) = w.pc(pc) else { return };
+    let secs = remaining(&p.t_str["GodPossessionExpiry"]);
+    let (item_id, id) = (p.t_int["GodPossessionItem"] as u32, p.actor_id.0);
+    if secs == 0 {
+        return;
+    }
+    if !crate::combat::additions::has(w, pc, "GodPossession") {
+        super::add_other(w, pc, "GodPossession", u64::from(secs).saturating_mul(1000).min(i32::MAX as u64));
+    }
+    if let Some(sid) = w.session_of(pc) {
+        w.send(sid, pk::godsoul(item_id, secs));
         w.send(sid, pk::godsoul_partner(id, item_id));
     }
 }
@@ -103,7 +122,7 @@ pub fn god_possession_cancel(w: &mut World, pc: ActorKey) {
     p.t_int.remove("GodPossessionItem");
     let id = p.actor_id.0;
     if let Some(sid) = w.session_of(pc) {
-        w.send(sid, pk::item_boost_panel(0, 0));
+        w.send(sid, pk::godsoul(0, 0));
         w.send(sid, pk::godsoul_partner(id, 0));
     }
 }

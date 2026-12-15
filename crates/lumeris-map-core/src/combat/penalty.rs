@@ -19,12 +19,17 @@ fn should(lv: u8, ty: LevelType, rate: f32) -> u64 {
     cast_u64_f32(exp_for_level(lv + 1, ty).wrapping_sub(exp_for_level(lv, ty)) as f32 * rate)
 }
 
-/// The exp loss of a death; on a Dominion map also the level and stat points.
+/// The exp loss of a death; on a Dominion map also the level and stat points (none while the Hyper Mana Guardian
+/// window runs).
 ///
 /// RNG: dominion level-down only, one `rnd(0, had.len() - 1)` per stat point taken back.
 pub fn death_penalty(w: &mut World, pc: ActorKey) {
     let Ok(p) = w.pc(pc) else { return };
     let dominion = on_flag_map(w, p, MapFlags::DOMINION);
+    // Hyper Mana Guardian: no Dominion death penalty while its window runs, for every race
+    if dominion && crate::timed::boost::MANA_GUARDIAN.is_active(p, chrono::Local::now().naive_local()) {
+        return;
+    }
     let startup = w.startup.get(&(p.race as u8)).cloned();
     let sid = sid_of(w, pc);
     let c = cfg();

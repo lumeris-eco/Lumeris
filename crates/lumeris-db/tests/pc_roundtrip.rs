@@ -234,7 +234,7 @@ async fn pc_roundtrip() {
     assert_eq!((s2.row.dir, s2.row.gold, s2.row.lv, s2.stamps[1]), (6, 123_456_789, 42, 5));
 
     db.pool().close().await;
-    sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE \"{name}\" WITH (FORCE)"))).execute(&admin).await.unwrap();
+    lumeris_db::pg::drop_database(&admin, &name).await.unwrap();
 }
 
 // ---- fictitious actors ---------------------------------------------------------------------------

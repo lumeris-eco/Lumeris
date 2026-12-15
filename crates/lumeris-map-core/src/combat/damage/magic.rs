@@ -397,6 +397,7 @@ fn reduce_target(w: &World, s: ActorKey, t: ActorKey, mut damage: i32, matk_bonu
         // intentional, client-visible: `damage * 1.0 - rate` subtracts the rate itself once more
         damage = numcast::cast_i32_f32(damage as f32 * 1.0 - r);
     }
+    damage = crate::timed::boost::wind_guardian_cut(w, t, damage);
     if has(w, t, "Assumptio") {
         damage = numcast::cast_i32_f32((damage as f32 / 3.0) * 2.0);
     }

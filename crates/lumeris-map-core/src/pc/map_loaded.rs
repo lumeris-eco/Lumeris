@@ -87,6 +87,7 @@ pub fn on_map_loaded(w: &mut World, sid: SessionId, _p: &mut Packet) -> HResult 
     quest::navi::send_current_steps(w, sid); // navigation target markers
     send_stamp(w, sid);
     social::tamaire::send_tamaire(w, sid);
+    social::tamaire::reward_lender(w, sid);
     send_title_list(w, sid);
     send_wrp_ranking(w, sid);
     grant_map_skills(w, k, map)?;

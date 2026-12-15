@@ -64,6 +64,7 @@ pub fn apply_damage(w: &mut World, s: ActorKey, d: ActorKey, damage: i32, double
         Actor::Mob(m) if !m.another => 1,
         Actor::Pet(_) => 2,
         Actor::Pc(_) => 3,
+        Actor::Partner(_) => 4,
         _ => 0,
     }) else {
         return;
@@ -75,6 +76,11 @@ pub fn apply_damage(w: &mut World, s: ActorKey, d: ActorKey, damage: i32, double
         if double_hate {
             (hooks().ai.on_attacked)(w, d, attacker, damage.wrapping_mul(2));
         }
+    }
+    if d_kind == 4 && damage >= 0 {
+        // the partner AI decides from its mode whether it fights back
+        let attacker = possession_host_pc(w, s).unwrap_or(s);
+        crate::partner::partner_on_attacked(w, d, attacker, damage);
     }
     if d_kind == 3 && w.pc(d).is_ok_and(|p| p.online) {
         crate::partner::possession::possession_prepare_cancel(w, d, true);

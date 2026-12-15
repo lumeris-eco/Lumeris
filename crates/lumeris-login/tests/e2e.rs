@@ -409,10 +409,5 @@ async fn login_server_end_to_end() {
     assert_eq!(c5.login("dave", "pw").await, -6);
 
     server.abort();
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "DROP DATABASE \"{name}\" WITH (FORCE)"
-    )))
-    .execute(admin.pool())
-    .await
-    .unwrap();
+    lumeris_db::pg::drop_database(admin.pool(), &name).await.unwrap();
 }

@@ -1,11 +1,11 @@
-//! Script API for NPC motions, healing, revival, jumps and equipment upkeep.
+//! Script API for NPC motions, healing, HP and status ailments, the head mushroom, revival, jumps and equipment upkeep.
 
 use lumeris_db::data::gd;
 use lumeris_db::item::types::EquipSlot;
 
 use crate::item;
 use crate::packets::world::actor::chat_motion_speed;
-use crate::script::ctx::{ScriptCtx, ScriptError};
+use crate::script::ctx::{ScriptCtx, ScriptError, ScriptResult};
 
 impl ScriptCtx {
     /// Plays `motion` on NPC `npc_id` for this PC's client only.
@@ -31,6 +31,51 @@ impl ScriptCtx {
             crate::combat::skill::hpmpsp(w, h.pc);
             Ok(())
         })?
+    }
+
+    /// Sets the PC's HP to `hp` (at most its max HP) and sends the update to everyone who sees it.
+    pub fn set_hp(&mut self, hp: u32) -> Result<(), ScriptError> {
+        self.with(|w, h| {
+            let Ok(p) = w.pc_mut(h.pc) else { return Err(ScriptError::PcGone) };
+            p.base.hp = hp.min(p.base.max_hp);
+            crate::combat::skill::hpmpsp(w, h.pc);
+            Ok(())
+        })?
+    }
+
+    /// Poisons the PC for `ms` ms (the poison status: lower attack, HP drain); status resistance shortens it.
+    pub fn poison(&mut self, ms: i32) -> ScriptResult {
+        self.with(|w, h| {
+            let b = crate::combat::additions::concrete::poison(w, None, h.pc, ms);
+            crate::combat::additions::apply(w, h.pc, b);
+        })
+    }
+
+    /// Paralyses the PC for `ms` ms; status resistance shortens it.
+    pub fn paralyse(&mut self, ms: i32) -> ScriptResult {
+        self.with(|w, h| {
+            let b = crate::combat::additions::concrete::paralyse(w, None, h.pc, ms);
+            crate::combat::additions::apply(w, h.pc, b);
+        })
+    }
+
+    /// Slows the PC's movement for `ms` ms (slow foot); status resistance shortens it.
+    pub fn slow_foot(&mut self, ms: i32) -> ScriptResult {
+        self.with(|w, h| {
+            let b = crate::combat::additions::concrete::slow_foot(w, None, h.pc, ms);
+            crate::combat::additions::apply(w, h.pc, b);
+        })
+    }
+
+    /// Grows a mushroom on the PC's head for `ms` ms, seen by everyone around; a running one restarts.
+    pub fn head_mushroom(&mut self, ms: i32) -> ScriptResult {
+        self.with(|w, h| crate::combat::additions::apply(w, h.pc, crate::combat::additions::concrete::mushroom(ms)))
+    }
+
+    /// Gives the PC the hot spring status for `minutes`; a running one restarts with the new length.
+    pub fn hot_spring(&mut self, minutes: u32) -> ScriptResult {
+        let ms = i32::try_from(u64::from(minutes) * 60_000).unwrap_or(i32::MAX - 1);
+        self.with(|w, h| crate::combat::additions::apply(w, h.pc, crate::combat::additions::concrete::hot_spring(ms)))
     }
 
     /// Revives the PC at revive-skill `level`; level 0 does nothing.

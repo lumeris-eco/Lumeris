@@ -23,8 +23,19 @@ const TICKET: u32 = 10_000_000;
 const SEED: u32 = 70_000;
 const PRODUCT_A: u32 = 500;
 const PRODUCT_B: u32 = 501;
+const HP_UP: u32 = 16000600;
+const MP_UP: u32 = 16000700;
+const STR_BOOK: u32 = 16001806;
+const MAG_BOOK: u32 = 16001906;
 
 /// Game data (fixture + one movie at 20:00 on the fixture map + a farm book) once per binary.
+/// The boost panel with its icon slot (each boost window has its own).
+fn slotted(slot: u32, item: u32, secs: u32) -> Vec<u8> {
+    let mut p = P::item_boost_panel(item, secs);
+    p[2..6].copy_from_slice(&slot.to_be_bytes());
+    p
+}
+
 fn tw() -> TestWorld {
     static INIT: Once = Once::new();
     INIT.call_once(|| {
@@ -42,6 +53,24 @@ fn tw() -> TestWorld {
         // Book rows 0, 1, 2 are Vegetable, Fruit, Grain; seed type 0 is Grain.
         let book = format!("0,a,b,c,0,0,0,0,x,x,x,x,900\n1,a,b,c,0,0,0,0,x,x,x,x,901\n2,a,b,c,0,0,0,0,x,x,x,x,{PRODUCT_A},x,x,x,x,{PRODUCT_B}");
         gd.econ.crops = parse_farm(Some(&seeds), Some(&book)).0;
+        // 171-field item rows, (column, value) pairs: 41 max HP, 42 max MP, 47 STR, 48 MAG, 49 VIT, 52 INT
+        let rows: Vec<String> = [
+            (HP_UP, &[(41, 150)][..]),
+            (MP_UP, &[(42, 100)]),
+            (STR_BOOK, &[(47, 7), (49, 7)]),
+            (MAG_BOOK, &[(48, 7), (52, 8)]),
+        ]
+        .iter()
+        .map(|&(id, cols)| {
+            let mut f = vec!["0".to_string(); 171];
+            (f[0], f[5]) = (id.to_string(), "USE".into());
+            for &(c, v) in cols {
+                f[c - 1] = v.to_string();
+            }
+            f.join(",")
+        })
+        .collect();
+        gd.items.items.add_csv("t.csv", &rows.join("\n"), &Default::default());
         lumeris_db::data::install(gd);
     });
     TestWorld::new()
@@ -218,7 +247,11 @@ fn exp_factor() {
     assert_eq!(ExpBoost::base_factor(&p, now), 1.0);
     start_window(&mut p.c_str, B::EXP_BASE.expiry, now, 60);
     assert_eq!(ExpBoost::base_factor(&p, now), 1.5f32);
-    assert_eq!(ExpBoost::job_factor(&p, now), 1.0);
+    // the EXP boost raises job EXP too, and a job EXP boost adds to it
+    assert_eq!(ExpBoost::job_factor(&p, now), 1.5f32);
+    p.c_int["ExpBoostJobRate"] = 50;
+    start_window(&mut p.c_str, B::EXP_JOB.expiry, now, 60);
+    assert_eq!(ExpBoost::job_factor(&p, now), 2.0f32);
 }
 
 #[test]
@@ -239,8 +272,14 @@ fn ep_boost_greeting_gain() {
         let mut p = pc();
         start_window(&mut p.c_str, B::EP.expiry, now, 60);
         p.c_int["EPBoostRate"] = rate;
-        let f = EPBoost::factor(&p, now);
-        assert_eq!(f64::from(10.0f32 * (1.0 + f)).round_ties_even() as i32, gain, "rate {rate}");
+        assert_eq!(EPBoost::gain(&p, 10, now), gain, "rate {rate}");
+    }
+    // quest completion: 3 EP, doubled by EP Increase 100, 0 % leaves it at 3
+    for (rate, gain) in [(0, 3), (50, 4), (100, 6)] {
+        let mut p = pc();
+        start_window(&mut p.c_str, B::EP.expiry, now, 60);
+        p.c_int["EPBoostRate"] = rate;
+        assert_eq!(EPBoost::gain(&p, 3, now), gain, "rate {rate}");
     }
 }
 
@@ -280,15 +319,61 @@ fn h1_give_exp_boost() {
     t.sent(sid);
     t.step(|w| B::give_exp_boost(w, k, 16000100, 50, 60, at("2026-12-03 12:00:00.300")));
     let p = t.w.pc(k).unwrap();
-    for (exp, rate, item) in [
-        ("ExpBoostBaseExpiry", "ExpBoostBaseRate", "ExpBoostBaseItem"),
-        ("ExpBoostJobExpiry", "ExpBoostJobRate", "ExpBoostJobItem"),
-    ] {
-        assert_eq!(p.c_str[exp], "2026-12-03 13:00:00");
-        assert_eq!(p.c_int[rate], 50);
-        assert_eq!(p.c_int[item], 16000100);
-    }
-    assert_eq!(t.sent(sid), [P::item_boost_panel(16000100, 3599)]);
+    assert_eq!(p.c_str["ExpBoostBaseExpiry"], "2026-12-03 13:00:00");
+    assert_eq!(p.c_int["ExpBoostBaseRate"], 50);
+    assert_eq!(p.c_int["ExpBoostBaseItem"], 16000100);
+    // the job window stays free for a job EXP boost
+    assert_eq!(p.c_str["ExpBoostJobExpiry"], "");
+    assert_eq!(t.sent(sid), [slotted(1, 16000100, 3599)]);
+}
+
+/// Customize Anywhere extends a running window from its end, starts an expired one from now, and has its own slot.
+#[test]
+fn give_customize_anywhere_extends() {
+    let mut t = tw();
+    let (sid, k) = t.add_pc(FIXTURE_MAP, 0, 0);
+    t.sent(sid);
+    t.step(|w| B::give_customize_anywhere(w, k, 16006003, 60, at("2026-12-03 12:00:00")));
+    assert_eq!(t.sent(sid), [slotted(27, 16006003, 3600)]);
+    t.step(|w| B::give_customize_anywhere(w, k, 16006002, 420, at("2026-12-03 12:30:00")));
+    let p = t.w.pc(k).unwrap();
+    assert_eq!(p.c_str["CustomizeAnywhereExpiry"], "2026-12-03 20:00:00");
+    assert_eq!(p.c_int["CustomizeAnywhereItem"], 16006002);
+    assert_eq!(t.sent(sid), [slotted(27, 16006002, 27000)]);
+    t.step(|w| B::give_customize_anywhere(w, k, 16006003, 60, at("2026-12-04 00:00:00")));
+    assert_eq!(t.w.pc(k).unwrap().c_str["CustomizeAnywhereExpiry"], "2026-12-04 01:00:00");
+    assert!(B::CUSTOMIZE_ANYWHERE.is_active(t.w.pc(k).unwrap(), at("2026-12-04 00:59:59")));
+}
+
+/// The two fishing windows run side by side, each in its own icon slot.
+#[test]
+fn give_fishing_boosts() {
+    let mut t = tw();
+    let (sid, k) = t.add_pc(FIXTURE_MAP, 0, 0);
+    t.sent(sid);
+    t.step(|w| B::give_fishing_boost(w, k, 16015900, false, 60, at("2026-12-03 12:00:00")));
+    t.step(|w| B::give_fishing_boost(w, k, 16016000, true, 60, at("2026-12-03 12:00:00")));
+    assert_eq!(t.sent(sid), [slotted(28, 16015900, 3600), slotted(29, 16016000, 3600)]);
+    let p = t.w.pc(k).unwrap();
+    assert!(B::PIRATE_SONAR.is_active(p, at("2026-12-03 13:00:00")));
+    assert!(!B::ADDITIONAL_NEEDLE.is_active(p, at("2026-12-03 13:00:01")));
+}
+
+/// The Abyss Jewels share one window (a second replaces the first), and logout clears it.
+#[test]
+fn am_jewel_one_window_cleared_at_logout() {
+    let mut t = tw();
+    let (sid, k) = t.add_pc(FIXTURE_MAP, 0, 0);
+    t.sent(sid);
+    t.step(|w| B::give_am_boost(w, k, 10151200, 20, 60, at("2026-12-03 12:00:00")));
+    t.step(|w| B::give_am_boost(w, k, 10151400, 100, 60, at("2026-12-03 12:30:00")));
+    assert_eq!(t.sent(sid), [slotted(32, 10151200, 3600), slotted(32, 10151400, 3600)]);
+    assert_eq!(B::AmBoost::factor(t.w.pc(k).unwrap(), at("2026-12-03 13:20:00")), 2.0);
+    let p = t.w.pc_mut(k).unwrap();
+    B::clear_am_boost(p);
+    assert_eq!(B::AmBoost::factor(p, at("2026-12-03 12:31:00")), 1.0);
+    assert_eq!(p.add_am(100), 100);
+    assert_eq!(p.add_am(u32::MAX), lumeris_db::actor::pc::AM_CAP);
 }
 
 #[test]
@@ -298,7 +383,7 @@ fn h2_give_ep_double_boost() {
     t.sent(sid);
     t.step(|w| B::give_ep_double_boost(w, k, 16006300, 60, at("2026-12-03 12:00:00")));
     let sent = t.sent(sid);
-    assert_eq!(sent[0], P::item_boost_panel(16006300, 3600));
+    assert_eq!(sent[0], slotted(8, 16006300, 3600));
     assert!(sent.len() > 1, "send_player_info follows the panel");
 }
 
@@ -310,7 +395,7 @@ fn give_speed_boost_arms_before_panel() {
     t.step(|w| B::give_speed_boost(w, k, 16001000, 50, 60, at("2026-12-03 12:00:00")));
     // the SpeedBoost addition's packets (`calc_status` + `send_player_info`) come before the panel
     let sent = t.sent(sid);
-    assert_eq!(sent.last(), Some(&P::item_boost_panel(16001000, 3600)));
+    assert_eq!(sent.last(), Some(&slotted(10, 16001000, 3600)));
     assert!(sent.len() > 1);
     assert_eq!(t.w.pc(k).unwrap().c_int["SpeedBoostDelta"], 50);
     assert!(lumeris_map_core::combat::additions::has(&t.w, k, "SpeedBoost"));
@@ -337,7 +422,7 @@ fn map_load_resends_panel_then_rearms() {
 }
 
 #[test]
-fn drop_boost_has_no_map_load_panel() {
+fn running_boosts_get_their_panel_back_on_map_load() {
     let mut t = tw();
     let (sid, k) = t.add_pc(FIXTURE_MAP, 0, 0);
     let now = chrono::Local::now().naive_local();
@@ -348,8 +433,59 @@ fn drop_boost_has_no_map_load_panel() {
     });
     t.sent(sid);
     t.step(|w| lumeris_map_core::timed::on_map_loaded_boosts(w, sid).unwrap());
-    assert!(t.sent(sid).is_empty());
+    // each running boost gets its icon back (remaining seconds may tick between give and resend)
+    let sent = t.sent(sid);
+    assert_eq!(sent.len(), 3);
+    assert_eq!(&sent[0][..10], &slotted(1, 16000100, 0)[..10]);
+    assert_eq!(&sent[1][..10], &slotted(3, 16000500, 0)[..10]);
+    assert_eq!(&sent[2][..10], &slotted(4, 16000600, 0)[..10]);
     assert_eq!(DropBoost::factor(t.w.pc(k).unwrap(), now), 2.0);
+}
+
+#[test]
+fn field_regen_icons_have_their_own_slots() {
+    let mut t = tw();
+    let (sid, k) = t.add_pc(FIXTURE_MAP, 0, 0);
+    let now = chrono::Local::now().naive_local();
+    t.sent(sid);
+    t.step(|w| {
+        for r in 0..=2 {
+            B::give_field_regen(w, k, 16002200 + r as u32, r, 30, now);
+        }
+    });
+    let slots: Vec<u32> = t
+        .sent(sid)
+        .iter()
+        .filter(|p| op(p) == 0x065E)
+        .map(|p| u32::from_be_bytes(p[2..6].try_into().unwrap()))
+        .collect();
+    assert_eq!(slots, [20, 21, 22]);
+}
+
+#[test]
+fn stat_boosts_of_each_kind_run_side_by_side() {
+    let mut t = tw();
+    let (sid, k) = t.add_pc(FIXTURE_MAP, 0, 0);
+    let now = chrono::Local::now().naive_local();
+    t.sent(sid);
+    t.step(|w| {
+        B::give_stat_boost(w, k, HP_UP, 60, now);
+        B::give_stat_boost(w, k, MP_UP, 60, now);
+        B::give_stat_boost(w, k, STR_BOOK, 30, now);
+        B::give_stat_boost(w, k, MAG_BOOK, 30, now);
+    });
+    let slots: Vec<u32> = t
+        .sent(sid)
+        .iter()
+        .filter(|p| op(p) == 0x065E)
+        .map(|p| u32::from_be_bytes(p[2..6].try_into().unwrap()))
+        .collect();
+    assert_eq!(slots, [14, 15, 17, 18]);
+    let pc = t.w.pc(k).unwrap();
+    assert_eq!((pc.status.hp_skill, pc.status.mp_skill), (150, 100));
+    let s = &pc.status;
+    assert_eq!((s.str_skill, s.vit_skill, s.mag_skill, s.int_skill), (7, 7, 7, 8));
+    assert!(B::MAX_HP.is_active(pc, now) && B::MAX_MP.is_active(pc, now) && !B::STAT.is_active(pc, now));
 }
 
 #[test]
@@ -359,7 +495,7 @@ fn stat_boost_unknown_item() {
     t.sent(sid);
     t.step(|w| B::give_stat_boost(w, k, 99_999_999, 60, at("2026-12-03 12:00:00")));
     assert_eq!(t.w.pc(k).unwrap().c_str["StatBoostExpiry"], "2026-12-03 13:00:00");
-    assert_eq!(t.sent(sid), [P::item_boost_panel(99_999_999, 3600)]);
+    assert_eq!(t.sent(sid), [slotted(11, 99_999_999, 3600)]);
 }
 
 #[test]
@@ -634,4 +770,17 @@ fn expired_window_is_not_resent_or_rearmed() {
     t.sent(sid);
     t.step(|w| lumeris_map_core::timed::on_map_loaded_boosts(w, sid).unwrap());
     assert!(t.sent(sid).is_empty());
+}
+
+#[test]
+fn wind_guardian_cuts_damage_while_active() {
+    let mut t = tw();
+    let (_, k) = t.add_pc(FIXTURE_MAP, 0, 0);
+    assert_eq!(B::wind_guardian_cut(&t.w, k, 100), 100);
+    let now = chrono::Local::now().naive_local();
+    t.step(|w| B::give_wind_guardian(w, k, 10060201, 25, 30, now));
+    assert_eq!(B::wind_guardian_cut(&t.w, k, 100), 75);
+    assert_eq!(B::wind_guardian_cut(&t.w, k, -40), -40);
+    t.step(|w| B::give_wind_guardian(w, k, 10060201, 25, 30, now - TimeDelta::hours(1)));
+    assert_eq!(B::wind_guardian_cut(&t.w, k, 100), 100);
 }

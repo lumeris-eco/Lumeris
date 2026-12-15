@@ -1,6 +1,7 @@
 //! Partner AI state and life cycle.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use lumeris_db::actor::{ActorPartner, SlotDict};
 use lumeris_db::ids::{ActorId, ActorKey};
@@ -88,6 +89,8 @@ pub struct PartnerAiState {
     pub(crate) atk: AttackCmd,
     pub(crate) hate: SlotDict<ActorId, u32>,
     pub(crate) back_timer: Instant,
+    /// The last path toward the owner fell short and the jump was held (debounce or standby).
+    pub(crate) owner_blocked: bool,
     pub(crate) last_skill_cast: Instant,
     pub(crate) cannot_attack: Instant,
     pub(crate) skill_delay: i32,
@@ -97,6 +100,8 @@ pub struct PartnerAiState {
     pub(crate) attack_stun: Option<Instant>,
     pub(crate) rule_next: HashMap<u8, Instant>,
     pub(crate) next_custom_eval: Option<Instant>,
+    /// When `reset_rule_timers` last cleared the row timers.
+    pub(crate) last_rule_reset: Option<Instant>,
     pub(crate) attack: Option<AttackTask>,
 }
 
@@ -118,6 +123,7 @@ impl PartnerAiState {
             atk: AttackCmd { status: CmdStatus::Init, dest: None, attacking: false, x: 0, y: 0, counter: 0 },
             hate: SlotDict::new(),
             back_timer: now,
+            owner_blocked: false,
             last_skill_cast: now,
             cannot_attack: now,
             skill_delay: 0,
@@ -125,6 +131,7 @@ impl PartnerAiState {
             attack_stun: None,
             rule_next: HashMap::new(),
             next_custom_eval: None,
+            last_rule_reset: None,
             attack: None,
         }
     }
@@ -275,6 +282,17 @@ impl PartnerAi for PartnerAiState {
         self.hate.clear();
     }
 
+    fn reset_rule_timers(&mut self) {
+        let now = Instant::now();
+        // security: at most one reset per minimum row gap (2 s), so resent 0x2180/0x2184 cannot fire rows faster
+        if self.last_rule_reset.is_some_and(|t| now < t + Duration::from_secs(2)) {
+            return;
+        }
+        self.last_rule_reset = Some(now);
+        self.rule_next.clear();
+        self.next_custom_eval = None;
+    }
+
     fn on_seen_skill_use(&mut self, w: &mut World, arg: &SkillArg) {
         self.seen_skill_use(w, arg);
     }
@@ -289,6 +307,10 @@ impl PartnerAi for PartnerAiState {
 
     fn on_attack(&mut self, w: &mut World, attacker: ActorKey, arg: &SkillArg) {
         self.attacked_master(w, attacker, arg);
+    }
+
+    fn on_self_attacked(&mut self, w: &mut World, attacker: ActorKey, damage: i32) {
+        self.self_attacked(w, attacker, damage);
     }
 
     fn tick(&mut self, w: &mut World, now: Instant) -> Option<Instant> {

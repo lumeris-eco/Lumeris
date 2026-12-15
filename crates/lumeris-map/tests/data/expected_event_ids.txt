@@ -1899,6 +1899,10 @@
 90000549  # ECOACE_ITEMS
 90000710  # ECOACE_ITEMS
 90000660  # ECOACE_ITEMS
+90000787  # ECOACE_ITEMS
+90000766  # ECOACE_ITEMS
+90000767  # ECOACE_ITEMS
+90000768  # ECOACE_ITEMS
 90000825  # ECOACE_ITEMS
 82202000  # ECOACE_KUJI1
 82202001  # ECOACE_KUJI1
@@ -2569,10 +2573,18 @@
 12001090  # Map Teleport Point
 12001118  # Map Teleport Point
 12001500  # Map Teleport Point
+10000665  # Map Teleport Point
+10000810  # Map Teleport Point
+10000817  # Map Teleport Point
+10000832  # Map Teleport Point
+10000838  # Map Teleport Point
+10000851  # Map Teleport Point
+10000853  # Map Teleport Point
+10000877  # Map Teleport Point
+10000879  # Map Teleport Point
 
 # Left out, these map teleport points are commented out in the game's script data:
-# 10000632 10000634 10000638 10000665 10000700 10000769 10000810 10000817 10000832 10000838
-# 10000851 10000853 10000877 10000879
+# 10000632 10000634 10000638 10000700 10000769
 
 # Ids registered in code (Init/Reg calls) that the inventory event_ids column does not list.
 11000667  # Revival Warrior (11000667)
@@ -3175,3 +3187,422 @@
 11002233  # Snub (11002233)
 90000395  # El Ciel tower lobby cell (90000395)
 30002004  # Emil's House map event (30002004)
+90000021  # item_events_02
+90000022  # item_events_02
+90000060  # item_events_03
+90000093  # item_events_10
+90000094  # item_events_10
+90000095  # item_events_10
+90000096  # item_events_10
+90000097  # item_events_10
+90000098  # item_events_10
+90000130  # item_events_10
+90000132  # item_events_11
+90000169  # item_events_11
+90000170  # item_events_11
+90000280  # item_events_21
+90000284  # item_events_09
+90000318  # item_events_29
+90000319  # item_events_29
+90000320  # item_events_29
+90000321  # item_events_29
+90000322  # item_events_29
+90000323  # item_events_29
+90000324  # item_events_29
+90000325  # item_events_29
+90000334  # item_events_29
+90000344  # item_events_19
+90000359  # item_events_12
+90000360  # item_events_12
+90000381  # item_events_12
+90000423  # item_events_12
+90000426  # item_events_03
+90000431  # item_events_05
+90000476  # item_events_05
+90000500  # item_events_13
+90000501  # item_events_21
+90000502  # item_events_21
+90000503  # item_events_21
+90000504  # item_events_21
+90000507  # item_events_08
+90000508  # item_events_08
+90000519  # item_events_22
+90000520  # item_events_22
+90000521  # item_events_22
+90000522  # item_events_22
+90000531  # item_events_22
+90000532  # item_events_22
+90000533  # item_events_22
+90000534  # item_events_22
+90000535  # item_events_22
+90000536  # item_events_22
+90000537  # item_events_22
+90000538  # item_events_22
+90000539  # item_events_22
+90000540  # item_events_23
+90000541  # item_events_23
+90000550  # item_events_03
+90000583  # item_events_23
+90000585  # item_events_23
+90000587  # item_events_23
+90000588  # item_events_23
+90000589  # item_events_23
+90000590  # item_events_23
+90000592  # item_events_23
+90000593  # item_events_23
+90000594  # item_events_23
+90000596  # item_events_23
+90000598  # item_events_24
+90000599  # item_events_24
+90000601  # item_events_24
+90000602  # item_events_24
+90000605  # item_events_20
+90000606  # item_events_20
+90000608  # item_events_20
+90000614  # item_events_08
+90000615  # item_events_08
+90000616  # item_events_08
+90000617  # item_events_08
+90000618  # item_events_08
+90000619  # item_events_08
+90000620  # item_events_08
+90000622  # item_events_20
+90000624  # item_events_24
+90000626  # item_events_08
+90000627  # item_events_08
+90000628  # item_events_08
+90000629  # item_events_08
+90000630  # item_events_08
+90000631  # item_events_24
+90000632  # item_events_24
+90000637  # item_events_24
+90000651  # item_events_24
+90000652  # item_events_25
+90000653  # item_events_25
+90000661  # item_events_25
+90000662  # item_events_25
+90000664  # item_events_24
+90000665  # item_events_20
+90000667  # item_events_25
+90000669  # item_events_25
+90000672  # item_events_25
+90000674  # item_events_25
+90000678  # item_events_20
+90000679  # item_events_24
+90000680  # item_events_12
+90000682  # item_events_03
+90000685  # item_events_15
+90000692  # item_events_24
+90000693  # item_events_03
+90000694  # item_events_03
+90000695  # item_events_03
+90000696  # item_events_03
+90000697  # item_events_03
+90000698  # item_events_04
+90000699  # item_events_04
+90000700  # item_events_04
+90000701  # item_events_04
+90000702  # item_events_04
+90000703  # item_events_04
+90000704  # item_events_04
+90000707  # item_events_24
+90000713  # item_events_25
+90000716  # item_events_25
+90000720  # item_events_24
+90000727  # item_events_15
+90000734  # item_events_20
+90000735  # item_events_20
+90000736  # item_events_20
+90000753  # item_events_03
+90000754  # item_events_20
+90000756  # item_events_12
+90000758  # item_events_03
+90000774  # item_events_30
+90000775  # item_events_30
+90000776  # item_events_30
+90000777  # item_events_30
+90000780  # item_events_30
+90000781  # item_events_30
+90000782  # item_events_30
+90000783  # item_events_30
+90000784  # item_events_30
+90000785  # item_events_30
+90000789  # item_events_30
+90000790  # item_events_30
+90000792  # item_events_26
+90000810  # item_events_03
+90000924  # item_events_03
+90000960  # item_events_27
+90000985  # item_events_27
+90001038  # item_events_27
+90001039  # item_events_27
+90000024  # item_research_03
+90000026  # item_research_10
+90000030  # item_research_11
+90000031  # item_research_11
+90000057  # item_research_11
+90000058  # item_research_02
+90000077  # item_research_11
+90000125  # item_research_11
+90000126  # item_research_11
+90000127  # item_research_12
+90000147  # item_research_12
+90000148  # item_research_12
+90000161  # item_research_04
+90000165  # item_research_01
+90000171  # item_research_18
+90000172  # item_research_18
+90000173  # item_research_18
+90000174  # item_research_18
+90000201  # item_research_36
+90000265  # item_research_26
+90000310  # item_research_37
+90000311  # item_research_37
+90000312  # item_research_37
+90000313  # item_research_37
+90000314  # item_research_37
+90000315  # item_research_37
+90000316  # item_research_37
+90000317  # item_research_38
+90000340  # item_research_20
+90000370  # item_research_14
+90000449  # item_research_30
+90000552  # item_research_13
+90000600  # item_research_22
+90000683  # item_research_22
+90000724  # item_research_19
+90000741  # item_research_40
+90000742  # item_research_40
+90000759  # item_research_20
+90000761  # item_research_32
+90000804  # item_research_24
+90000805  # item_research_24
+90000807  # item_research_24
+90000809  # item_research_32
+90000880  # item_research_33
+90001021  # item_research_34
+90001022  # item_research_34
+90001023  # item_research_34
+90001024  # item_research_34
+90001025  # item_research_34
+90001030  # item_research_25
+
+# Oracle Wind Cave entrance and floor warps.
+10002078  # Oracle Wind Cave M10059100
+10002079  # Oracle Wind Cave M20072000
+10002080  # Oracle Wind Cave M20072000
+10002081  # Oracle Wind Cave M20072000
+10002082  # Oracle Wind Cave M20072000
+10002083  # Oracle Wind Cave M20072000
+10002084  # Oracle Wind Cave M20072000
+10002085  # Oracle Wind Cave M20072000
+10002086  # Oracle Wind Cave M20072000
+10002087  # Oracle Wind Cave M20072000
+10002088  # Oracle Wind Cave M20072000
+10002089  # Oracle Wind Cave M20072000
+10002091  # Oracle Wind Cave M20073000
+10002093  # Oracle Wind Cave M20073000
+10002097  # Oracle Wind Cave M20073000
+10002098  # Oracle Wind Cave M20073000
+10002100  # Oracle Wind Cave M20073000
+11003130  # Oracle Wind Cave M20073000
+11003131  # Oracle Wind Cave M20073000
+11003132  # Oracle Wind Cave M20073000
+11003133  # Oracle Wind Cave M20073000
+11003134  # Oracle Wind Cave M20073000
+11003135  # Oracle Wind Cave M20073000
+11003136  # Oracle Wind Cave M20073000
+10002103  # Oracle Wind Cave M20074000
+11003137  # Oracle Wind Cave M20074000
+11003138  # Oracle Wind Cave M20074000
+11003139  # Oracle Wind Cave M20074000
+11003140  # Oracle Wind Cave M20074000
+10002107  # Oracle Wind Cave M20075000
+10002108  # Oracle Wind Cave M20075000
+10002109  # Oracle Wind Cave M20075000
+10002110  # Oracle Wind Cave M20075000
+90000003  # item_engine_19
+90000004  # item_engine_17
+90000007  # item_engine_20
+90000008  # item_engine_20
+90000009  # item_engine_20
+90000010  # item_engine_20
+90000011  # item_engine_20
+90000012  # item_engine_20
+90000013  # item_engine_20
+90000014  # item_engine_20
+90000015  # item_engine_20
+90000016  # item_engine_20
+90000017  # item_engine_20
+90000018  # item_engine_20
+90000019  # item_engine_20
+90000020  # item_engine_20
+90000028  # item_partial_09
+90000032  # item_partial_05
+90000038  # item_engine_20
+90000051  # item_partial_04
+90000062  # item_partial_01
+90000064  # item_partial_08
+90000066  # item_partial_11
+90000067  # item_partial_12
+90000068  # item_partial_01
+90000069  # item_partial_02
+90000070  # item_partial_03
+90000075  # item_partial_11
+90000078  # item_partial_04
+90000079  # item_partial_05
+90000080  # item_partial_06
+90000083  # item_engine_15
+90000084  # item_partial_07
+90000085  # item_partial_08
+90000086  # item_partial_09
+90000087  # item_partial_10
+90000088  # item_partial_11
+90000089  # item_engine_19
+90000090  # item_engine_19
+90000099  # item_engine_14
+90000101  # item_engine_14
+90000102  # item_engine_14
+90000103  # item_engine_14
+90000104  # item_engine_14
+90000105  # item_engine_14
+90000106  # item_engine_14
+90000107  # item_engine_14
+90000108  # item_engine_14
+90000109  # item_engine_14
+90000110  # item_engine_14
+90000111  # item_engine_14
+90000114  # item_partial_04
+90000115  # item_partial_05
+90000116  # item_partial_02
+90000117  # item_partial_03
+90000118  # item_partial_06
+90000119  # item_partial_07
+90000120  # item_partial_09
+90000121  # item_partial_03
+90000122  # item_partial_10
+90000123  # item_partial_02
+90000144  # item_partial_04
+90000145  # item_partial_01
+90000146  # item_partial_11
+90000152  # item_partial_06
+90000153  # item_partial_07
+90000154  # item_partial_08
+90000194  # item_partial_02
+90000195  # item_engine_15
+90000196  # item_engine_15
+90000202  # item_partial_05
+90000223  # item_engine_12
+90000237  # item_engine_15
+90000248  # item_engine_24
+90000252  # item_partial_03
+90000272  # item_engine_11
+90000281  # item_partial_07
+90000282  # item_partial_06
+90000283  # item_partial_05
+90000285  # item_engine_09
+90000286  # item_engine_08
+90000287  # item_engine_08
+90000291  # item_engine_07
+90000292  # item_engine_07
+90000293  # item_engine_19
+90000304  # item_partial_07
+90000305  # item_engine_09
+90000308  # item_partial_09
+90000309  # item_partial_10
+90000329  # item_partial_06
+90000355  # item_engine_22
+90000356  # item_partial_08
+90000358  # item_engine_23
+90000361  # item_partial_03
+90000366  # item_engine_04
+90000369  # item_engine_18
+90000397  # item_partial_08
+90000399  # item_partial_03
+90000416  # item_engine_05
+90000437  # item_engine_11
+90000438  # item_engine_12
+90000439  # item_engine_08
+90000440  # item_engine_08
+90000442  # item_engine_07
+90000444  # item_engine_18
+90000450  # item_engine_23
+90000463  # item_partial_09
+90000464  # item_partial_09
+90000466  # item_partial_10
+90000467  # item_partial_10
+90000468  # item_partial_10
+90000469  # item_engine_10
+90000470  # item_engine_10
+90000497  # item_engine_09
+90000498  # item_partial_10
+90000505  # item_engine_06
+90000506  # item_engine_06
+90000525  # item_partial_10
+90000526  # item_engine_16
+90000545  # item_engine_06
+90000546  # item_engine_06
+90000547  # item_engine_06
+90000595  # item_engine_02
+90000597  # item_engine_02
+90000603  # item_engine_02
+90000621  # item_engine_02
+90000625  # item_engine_17
+90000633  # item_engine_02
+90000647  # item_engine_22
+90000650  # item_engine_02
+90000654  # item_partial_12
+90000655  # item_partial_12
+90000656  # item_partial_12
+90000657  # item_engine_04
+90000658  # item_engine_04
+90000659  # item_engine_03
+90000663  # item_engine_04
+90000668  # item_engine_02
+90000670  # item_partial_10
+90000673  # item_engine_02
+90000675  # item_partial_04
+90000676  # item_partial_02
+90000677  # item_engine_02
+90000684  # item_partial_01
+90000686  # item_partial_05
+90000687  # item_partial_06
+90000688  # item_partial_07
+90000689  # item_engine_09
+90000690  # item_engine_07
+90000705  # item_engine_02
+90000706  # item_partial_11
+90000708  # item_engine_08
+90000709  # item_engine_08
+90000719  # item_engine_25
+90000722  # item_partial_11
+90000723  # item_partial_12
+90000726  # item_engine_01
+90000732  # item_partial_05
+90000733  # item_engine_02
+90000739  # item_partial_02
+90000740  # item_partial_03
+90000743  # item_engine_13
+90000744  # item_engine_13
+90000745  # item_engine_13
+90000746  # item_engine_13
+90000747  # item_engine_13
+90000748  # item_engine_13
+90000749  # item_engine_13
+90000752  # item_engine_02
+90000757  # item_partial_04
+90000760  # item_partial_04
+90000793  # item_partial_08
+90000794  # item_partial_09
+90000803  # item_engine_02
+90000806  # item_partial_06
+90000808  # item_engine_02
+90000812  # item_engine_01
+90000813  # item_engine_01
+90000826  # item_partial_10
+90000833  # item_partial_11
+90000846  # item_partial_12
+90000878  # item_partial_01
+90000881  # item_partial_02
+90000925  # item_engine_02
+90001018  # item_partial_03

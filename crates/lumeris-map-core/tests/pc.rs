@@ -348,6 +348,22 @@ fn stats_up_sends_one_level_per_point_then_trailer() {
     assert_eq!(ops.last(), Some(&0x023A));
 }
 
+/// security: a stat stops at 100; the Status Limit Breakthrough bit for that stat moves its cap to 120.
+#[test]
+fn stats_up_stops_at_the_stat_cap() {
+    let mut t = T::new(sample_pc());
+    t.pc().race = lumeris_db::global::PcRace::Emil;
+    t.pc().str = 100;
+    t.pc().set_stats_point(1000);
+    let up = || Packet::from_data(hex("02 08 00 00 03 00 00 00 00 00 00 00 00 00 00"));
+    pc::actor::on_stats_up(&mut t.w, t.sid, &mut up()).unwrap();
+    assert_eq!((t.pc().str, t.pc().stats_point()), (100, 1000));
+    t.pc().c_int[pc::actor::STAT_LIMIT_BREAK] = 1;
+    t.pc().str = 119;
+    pc::actor::on_stats_up(&mut t.w, t.sid, &mut up()).unwrap();
+    assert_eq!(t.pc().str, 120);
+}
+
 #[test]
 fn stats_pre_calc_restores_stats_and_vitals() {
     let mut t = T::new(sample_pc());
@@ -709,4 +725,17 @@ fn ano_compound_needs_full_page_set() {
     let mut p = Packet::from_data(hex("23 A8 00 03 00 00 00 00"));
     pc::actor::on_ano_paper_compound(&mut t.w, t.sid, &mut p).unwrap();
     assert_eq!(t.pc().another_papers[&3].lv, 1);
+}
+
+#[test]
+fn lab_points_cap_and_card_packet() {
+    let mut p = ActorPc::new();
+    assert_eq!(p.add_lab_points(250), 250);
+    assert_eq!(p.add_lab_points(u32::MAX), 4999); // Part-timer cap
+    p.c_int["LabClass"] = 3;
+    assert_eq!(p.add_lab_points(20_000), 19999); // Ruin Diver cap
+    // 0x060A, open=1, points 100, cap 4999, "Part-timer" as a length-prefixed NUL-ended string
+    let mut want = hex("06 0A 00 00 00 01 00 00 00 64 00 00 13 87 0B");
+    want.extend_from_slice(b"Part-timer\0");
+    assert_eq!(pk::lab_card(100, 4999, "Part-timer"), want);
 }

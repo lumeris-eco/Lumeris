@@ -149,13 +149,14 @@ pub fn check_equip_requirement(w: &World, pc: ActorKey, item: &Item) -> i32 {
     0
 }
 
-/// Grants the item's skills: skill 2443 for a reborn partner, the possible skill, and the passive at a level equal
+/// Grants the item's skills: skill 2443 for a reborn partner (the item's own flag counts, the record may not be
+/// loaded yet), the possible skill, and the passive at a level equal
 /// to the number of worn items granting it (max 5).
 pub fn add_item_skills(w: &mut World, pc: ActorKey, item: &Item) {
     let b = base(item);
     let skills = &gd().skills;
     if b.item_type == ItemType::PARTNER
-        && crate::partner::partner::partner_rebirth(w, item.actor_partner_id)
+        && (item.partner_rebirth != 0 || crate::partner::partner::partner_rebirth(w, item.actor_partner_id))
         && let Some(s) = skills.get_skill(2443, 1)
         && let Ok(p) = w.pc_mut(pc)
         && !p.skills.contains_key(&2443)
@@ -202,7 +203,7 @@ pub fn add_item_skills(w: &mut World, pc: ActorKey, item: &Item) {
 pub fn clean_item_skills(w: &mut World, pc: ActorKey, item: &Item) {
     let b = base(item);
     if b.item_type == ItemType::PARTNER
-        && crate::partner::partner::partner_rebirth(w, item.actor_partner_id)
+        && (item.partner_rebirth != 0 || crate::partner::partner::partner_rebirth(w, item.actor_partner_id))
         && let Ok(p) = w.pc_mut(pc)
     {
         p.skills.remove(&2443);
@@ -366,7 +367,14 @@ pub fn equip(w: &mut World, pc: ActorKey, slot: u32) {
     }
     // requirements (GM level 200 and above skips them)
     let gm = w.session_of(pc).and_then(|s| w.sessions.get(&s)).and_then(|s| s.account.as_ref()).map_or(0, |a| a.gm_level);
-    let r = if gm >= 200 { 0 } else { check_equip_requirement(w, pc, &item) };
+    // the 30 s partner lock is checked first and for the new partner only, not in the worn-item recheck below
+    let r = if gm >= 200 {
+        0
+    } else if ty(&item) == T::PARTNER && crate::partner::partner::equip_locked(w, pc) {
+        -33
+    } else {
+        check_equip_requirement(w, pc, &item)
+    };
     if r < 0 {
         equip_result(w, pc, 0xFFFF_FFFF, ContainerType::None, r as i8);
         return;
@@ -518,11 +526,16 @@ pub fn equip(w: &mut World, pc: ActorKey, slot: u32) {
         return;
     }
     let full = count >= item.stack;
+    // only a whole-stack move: on a partial move `item.slot` is the part left in the bag
+    let started = full && !item.rental && start_first_equip_rental(w, pc, item.slot, item.id);
     if full {
         if let Ok(p) = w.pc_mut(pc) {
             crate::status_calc::calc_range(p);
         }
         equip_result(w, pc, item.slot, dst, 0);
+        if started {
+            super::send_item_info(w, pc, item.slot, true);
+        }
     } else {
         let rest = w.pc(pc).ok().and_then(|p| p.inventory.get_item(item.slot)).map_or(0, |i| i.stack);
         send_pc(w, pc, pw::item_count_update(item.slot, rest));
@@ -607,6 +620,16 @@ pub fn equip(w: &mut World, pc: ActorKey, slot: u32) {
     for s in bad {
         on_item_move(w, pc, s, ContainerType::Body as u8, 1, false);
     }
+}
+
+/// Starts the rental time of a first-equip rental item (`first_equip_rental_minutes`) at `slot`; true when started.
+/// From then on it is a rental: it cannot be dropped or stored, and it expires.
+fn start_first_equip_rental(w: &mut World, pc: ActorKey, slot: u32, id: u32) -> bool {
+    let Some(min) = super::first_equip_rental_minutes(id) else { return false };
+    let Some(e) = w.pc_mut(pc).ok().and_then(|p| p.inventory.get_item_mut(slot)) else { return false };
+    e.rental = true;
+    e.rental_time = crate::packets::item::rental_time_in(min);
+    true
 }
 
 /// The ride-pet part of `equip`; false = `equip` stops before the status update.
@@ -728,13 +751,13 @@ fn possession_done(w: &mut World, pc: ActorKey, c: lumeris_db::ids::CharId) {
 }
 
 /// Cancels the partner possession of every slot of `item` that has one (the partner module owns the cancel); true
-/// if any.
+/// if any. The item stays equipped: a second click unequips it.
 fn cancel_partner_possession(w: &mut World, pc: ActorKey, item: &Item) -> bool {
     let Ok(p) = w.pc(pc) else { return false };
     let pos: Vec<PossessionPosition> =
         slots(item).iter().filter_map(|s| partner_slot(*s)).filter(|pos| *partner_slot_id(p, *pos) != 0).collect();
     for &x in &pos {
-        crate::partner::possession::cancel_possession(w, pc, x);
+        crate::partner::possession::cancel_partner(w, pc, x as u8);
     }
     !pos.is_empty()
 }

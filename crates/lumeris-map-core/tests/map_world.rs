@@ -776,7 +776,7 @@ fn move_into_sight() {
 
 #[test]
 fn move_out_of_sight() {
-    // the 100-tile map spans -4950..5050: both ends stay on it
+    // the 100-tile map spans -5000..5000: both ends stay on it
     let (mut w, mut a, mut b) = two(4000, 4500);
     // fast enough that the 8000-unit step is inside the server move bound
     let k = w.session_pc(a.sid).unwrap();
@@ -795,16 +795,17 @@ fn move_into_wall_or_while_stunned_is_refused() {
     let (mut w, mut a, mut b) = two(0, 500);
     let k = w.session_pc(a.sid).unwrap();
     let mut walls = info(MAP).clone();
-    // walls all round the PC's own cell (49, 49)
+    // walls all round the PC's own cell (50, 50): x 0 is where cell 50 starts (cell 49's centre is -50)
     let mut cells = vec![0; 10000];
-    cells[49 * 100 + 49] = 2;
+    cells[50 * 100 + 50] = 2;
     walls.walkable = cells.into();
     w.maps.get_mut(&MAP).unwrap().info = Box::leak(Box::new(walls));
-    on_move(&mut w, a.sid, &mut move_pkt(100, 0, 90, 7)).unwrap();
+    // x 150 is half a tile into cell 51 (x 100 is its edge, within the quarter tile a corner cut may take)
+    on_move(&mut w, a.sid, &mut move_pkt(150, 0, 90, 7)).unwrap();
     assert_eq!(w.actor(k).unwrap().x, 0);
     assert!(!drain(&mut a.rx).is_empty(), "position correction");
     w.maps.get_mut(&MAP).unwrap().info = info(MAP);
-    on_move(&mut w, a.sid, &mut move_pkt(-5000, 0, 90, 7)).unwrap();
+    on_move(&mut w, a.sid, &mut move_pkt(-5100, 0, 90, 7)).unwrap();
     assert_eq!(w.actor(k).unwrap().x, 0, "off the map");
     #[derive(Debug)]
     struct Stun;
@@ -830,10 +831,11 @@ fn move_cutting_a_wall_corner_is_applied() {
     let k = w.session_pc(a.sid).unwrap();
     let mut walls = info(MAP).clone();
     let mut cells = vec![2; 10000];
-    cells[50 * 100 + 50] = 0;
+    cells[50 * 100 + 51] = 0;
     walls.walkable = cells.into();
     w.maps.get_mut(&MAP).unwrap().info = Box::leak(Box::new(walls));
-    // (49.5, 49.5) to (51.5, 50.7): the half-way sample (50.5, 50.1) sits 0.1 tile inside the blocked cell (50, 50)
+    // (50.0, 50.0) to (52.0, 51.2): the samples (51.0, 50.6) and (51.5, 50.9) sit inside the blocked cell (51, 50),
+    // within a quarter tile of the walkable cells beside it
     on_move(&mut w, a.sid, &mut move_pkt(200, -120, 90, 7)).unwrap();
     assert_eq!(w.actor(k).unwrap().x, 200);
 }
@@ -846,10 +848,10 @@ fn move_through_wall_from_blocked_or_rooted_is_refused() {
     let (mut w, mut a, mut b) = two(0, 500);
     let k = w.session_pc(a.sid).unwrap();
     let mut walls = info(MAP).clone();
-    // the PC stands at tile x 49; tile column 52 is a wall, tile (49, 52) a blocked cell south of it
+    // the PC stands at tile x 50; tile column 53 (x 300..400) is a wall
     let mut cells = vec![2; 10000];
     for y in 0..100 {
-        cells[y * 100 + 52] = 0;
+        cells[y * 100 + 53] = 0;
     }
     walls.walkable = cells.into();
     w.maps.get_mut(&MAP).unwrap().info = Box::leak(Box::new(walls.clone()));

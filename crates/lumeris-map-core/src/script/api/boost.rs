@@ -39,6 +39,26 @@ impl ScriptCtx {
         self.with(|w, h| B::give_capacity_boost(w, h.pc, item, rate, minutes, now()))
     }
 
+    /// Starts the Abyss Jewel AM gain boost (`rate` percent), replacing a running one.
+    pub fn give_am_boost(&mut self, item: u32, rate: u32, minutes: u32) -> ScriptResult {
+        self.with(|w, h| B::give_am_boost(w, h.pc, item, rate, minutes, now()))
+    }
+
+    /// Starts the Wind Guardian window (damage taken cut by `rate` percent), replacing a running one.
+    pub fn give_wind_guardian(&mut self, item: u32, rate: u32, minutes: u32) -> ScriptResult {
+        self.with(|w, h| B::give_wind_guardian(w, h.pc, item, rate, minutes, now()))
+    }
+
+    /// The Wind Guardian window is active now.
+    pub fn is_wind_guardian_active(&mut self) -> Result<bool, ScriptError> {
+        self.pc_mut(|pc| B::WIND_GUARDIAN.is_active(pc, now()))
+    }
+
+    /// Starts the Hyper Mana Guardian window (no Dominion death penalty), or adds `minutes` to the running one.
+    pub fn give_mana_guardian(&mut self, item: u32, minutes: u32) -> ScriptResult {
+        self.with(|w, h| B::give_mana_guardian(w, h.pc, item, minutes, now()))
+    }
+
     /// Starts the warp key rental.
     pub fn give_warp_key_rental(&mut self, item: u32, minutes: u32) -> ScriptResult {
         self.with(|w, h| B::give_warp_key_rental(w, h.pc, item, minutes, now()))
@@ -47,6 +67,57 @@ impl ScriptCtx {
     /// The warp key rental is active now.
     pub fn is_warp_key_rental_active(&mut self) -> Result<bool, ScriptError> {
         self.pc_mut(|pc| B::WarpKeyRental::is_active(pc, now()))
+    }
+
+    /// Starts the Golem Gathering Permission, or adds `minutes` to the one still running.
+    pub fn give_golem_gather_permit(&mut self, item: u32, minutes: u32) -> ScriptResult {
+        self.with(|w, h| B::give_golem_gather_permit(w, h.pc, item, minutes, now()))
+    }
+
+    /// Starts the No Morg Fuel window (garden take-off burns no charcoal), or adds `minutes` to the one still running.
+    pub fn give_no_fuel(&mut self, item: u32, minutes: u32) -> ScriptResult {
+        self.with(|w, h| B::give_no_fuel(w, h.pc, item, minutes, now()))
+    }
+
+    /// The No Morg Fuel window is active now.
+    pub fn is_no_fuel_active(&mut self) -> Result<bool, ScriptError> {
+        self.pc_mut(|pc| B::NO_FUEL.is_active(pc, now()))
+    }
+
+    /// Starts the DEMIC customise window (DEMIC page resets cost no EP).
+    pub fn give_demic_free(&mut self, item: u32, minutes: u32) -> ScriptResult {
+        self.with(|w, h| B::give_demic_free(w, h.pc, item, minutes, now()))
+    }
+
+    /// The DEMIC customise window is active now.
+    pub fn is_demic_free_active(&mut self) -> Result<bool, ScriptError> {
+        self.pc_mut(|pc| B::DemicFree::is_active(pc, now()))
+    }
+
+    /// Starts the Customize Anywhere window, or extends the running one by `minutes`.
+    pub fn give_customize_anywhere(&mut self, item: u32, minutes: u32) -> ScriptResult {
+        self.with(|w, h| B::give_customize_anywhere(w, h.pc, item, minutes, now()))
+    }
+
+    /// The Customize Anywhere window is active now.
+    pub fn is_customize_anywhere_active(&mut self) -> Result<bool, ScriptError> {
+        self.pc_mut(|pc| B::CUSTOMIZE_ANYWHERE.is_active(pc, now()))
+    }
+
+    /// Starts the Pirate Sonar (`needle` false) or Additional Needle fishing window, or extends the running one.
+    pub fn give_fishing_boost(&mut self, item: u32, needle: bool, minutes: u32) -> ScriptResult {
+        self.with(|w, h| B::give_fishing_boost(w, h.pc, item, needle, minutes, now()))
+    }
+
+    /// Opens the extra DEMIC page alpha (`beta` false) or beta for `minutes`.
+    pub fn give_cost_limit(&mut self, item: u32, beta: bool, minutes: u32) -> ScriptResult {
+        self.with(|w, h| B::give_cost_limit(w, h.pc, item, beta, minutes, now()))
+    }
+
+    /// The extra DEMIC page alpha (`beta` false) or beta is open now.
+    pub fn is_cost_limit_active(&mut self, beta: bool) -> Result<bool, ScriptError> {
+        let win = if beta { B::COST_LIMIT_BETA } else { B::COST_LIMIT_ALPHA };
+        self.pc_mut(|pc| win.is_active(pc, now()))
     }
 
     /// Starts the stat boost; the script's stat name and value arguments have no effect, so they are not taken.

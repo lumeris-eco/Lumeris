@@ -6,7 +6,7 @@ use std::time::Duration;
 use lumeris_db::actor::{Actor, ActorPartner};
 use lumeris_db::global::AttackType;
 use lumeris_db::ids::{ActorId, ActorKey};
-use lumeris_db::partner::{ActCube, PartnerData, StatBlock};
+use lumeris_db::partner::{PartnerData, StatBlock};
 use lumeris_db::skill::Skill;
 use lumeris_map_core::combat::numcast::cast_u32_f32;
 use lumeris_map_core::events::SkillArg;
@@ -24,6 +24,9 @@ use super::custom::{custom_rules, eval_interval, rule_gap};
 use super::state::{Cmd, CmdName, PartnerAiState};
 use super::tick::follow_step;
 use super::{get_dir, len};
+
+const ATTACK: u32 = lumeris_map_core::testkit::FIXTURE_ATTACK_SKILL;
+const SUPPORT: u32 = lumeris_map_core::testkit::FIXTURE_SUPPORT_SKILL;
 
 fn data(range: f32) -> Arc<PartnerData> {
     let sb = StatBlock {
@@ -251,37 +254,20 @@ fn custom_eval_interval() {
     assert_eq!([0, 600, 800].map(eval_interval), [2000, 800, 500]);
 }
 
-fn cube(action_id: i32, parameter1: i32) -> ActCube {
-    ActCube {
-        unique_id: 1,
-        item_id: 1,
-        cube_type: 0,
-        name: String::new(),
-        partner_rank: 0,
-        system_id: 0,
-        reliability: 0,
-        rebirth: 0,
-        skill_id: 0,
-        action_id,
-        parameter1,
-        parameter2: 0,
-    }
-}
-
 #[test]
 fn t9_conditions() {
     let mut f = Fx::new((0, 0), (100, 0));
     let at = |f: &mut Fx, hp: u32, max: u32, action: i32| {
         let a = f.t.w.actor_mut(f.partner).unwrap();
         (a.hp, a.max_hp) = (hp, max);
-        f.ai.check_condition(&f.t.w, &cube(action, 30))
+        f.ai.check_condition(&f.t.w, action, 30)
     };
     assert!(at(&mut f, 300, 1000, 1) && at(&mut f, 300, 1000, 7));
     assert!(!at(&mut f, 301, 1000, 1) && at(&mut f, 301, 1000, 7));
     assert!(at(&mut f, 299, 1000, 1) && !at(&mut f, 299, 1000, 7));
     assert!(!at(&mut f, 0, 0, 1));
     f.partner_mut().owner = None;
-    assert!(!f.ai.check_condition(&f.t.w, &cube(4, 30)));
+    assert!(!f.ai.check_condition(&f.t.w, 4, 30));
 }
 
 #[test]
@@ -407,15 +393,24 @@ fn skill_rate_gate() {
     assert!(f.ai.last_skill_cast > ago(1));
 }
 
-/// Only the draw range is checked; picking the third cube's skill needs cube data (the fixture has none).
+/// スキルのランダム使用 picks among the learned skills that suit the target: support on the master, attack on a mob;
+/// with none suitable it draws nothing and does not fire.
 #[test]
 fn random_equipped_skill() {
     let mut f = Fx::new((0, 0), (100, 0));
     let mob = f.mob((50, 0));
-    f.partner_mut().equipcubes_activeskill = vec![1, 2, 3];
-    f.script([2]);
-    assert!(!f.ai.cast_random_equipped_skill(&mut f.t.w, mob), "cube 3 is not in the fixture cube table");
-    assert_eq!(f.draws(), [(0, 2)]);
+    f.partner_mut().equipcubes_activeskill = vec![1, 65011, 65012];
+    f.script([0]);
+    assert!(f.ai.cast_random_equipped_skill(&mut f.t.w, f.pc), "the support skill on the master");
+    assert_eq!(f.draws(), [(0, 0)]);
+    assert!(f.ai.skill_cd.contains_key(&SUPPORT));
+    let mut f = Fx::new((0, 0), (100, 0));
+    let mob2 = f.mob((50, 0));
+    f.partner_mut().equipcubes_activeskill = vec![65012];
+    f.script([]);
+    assert!(!f.ai.cast_random_equipped_skill(&mut f.t.w, mob2), "no attack skill for the mob");
+    assert_eq!(f.draws(), []);
+    let _ = mob;
 }
 
 #[test]
@@ -529,6 +524,23 @@ fn custom_rules_need_equipped_cubes() {
     assert_eq!(slots(&mut f), [1]);
 }
 
+/// security: a stored rule past the sheet's unlocked slot count does not run.
+#[test]
+fn custom_rules_stop_at_slot_count() {
+    let mut f = Fx::new((0, 0), (100, 0));
+    let p = f.partner_mut();
+    p.ai_mode = 3;
+    for slot in [4, 5] {
+        p.ai_conditions.insert(slot, 10);
+        p.ai_reactions.insert(slot, 20);
+    }
+    (p.equipcubes_condition, p.equipcubes_action) = (vec![10], vec![20]);
+    let slots = |f: &mut Fx| custom_rules(f.partner_mut()).iter().map(|r| r.0).collect::<Vec<_>>();
+    assert_eq!(slots(&mut f), [4]);
+    f.partner_mut().ai_slot_count = 10;
+    assert_eq!(slots(&mut f), [4, 5]);
+}
+
 /// security: removing the last active-skill cube drops its skill from the attack list; born skills stay.
 #[test]
 fn empty_active_cubes_clear_attack_list() {
@@ -563,4 +575,424 @@ fn killer_bonus_survives_recalc() {
     assert_eq!(seen, (150, 65535));
     let s = &f.t.w.actor(f.partner).unwrap().status;
     assert_eq!((s.min_atk1, s.max_atk1), (30, 65500));
+}
+
+/// The AI of `f` put into `rt`, as while the partner runs.
+fn ai_in_rt(f: &mut Fx) {
+    let ai = PartnerAiState::new(f.partner, Some(f.pc), PartnerAiMode::default());
+    f.t.w.actor_rt_mut(f.partner).unwrap().partner_ai = Some(Box::new(ai));
+}
+
+fn rt_hates(f: &mut Fx, k: ActorKey) -> bool {
+    let id = f.id(k);
+    lumeris_map_core::partner::with_partner_ai(&mut f.t.w, f.partner, |ai, _| ai.hate_mut().contains_key(&id)).unwrap()
+}
+
+/// A hit on the partner itself makes the attacker hated in every mode but follow (2); defence (9) fights back too.
+#[test]
+fn self_hit_engages_every_mode_but_follow() {
+    for (mode, want) in [(0u8, true), (1, true), (9, true), (2, false)] {
+        let mut f = Fx::new((0, 0), (100, 0));
+        let mob = f.mob((200, 0));
+        f.partner_mut().ai_mode = mode;
+        ai_in_rt(&mut f);
+        lumeris_map_core::combat::damage::apply::apply_damage(&mut f.t.w, mob, f.partner, 30, false, None);
+        assert_eq!(rt_hates(&mut f, mob), want, "mode {mode}");
+    }
+}
+
+/// A hit from a mob of the same master (the owner's summon) adds no hate.
+#[test]
+fn self_hit_by_owner_summon_is_not_hated() {
+    lumeris_map_core::hooks::install(crate::hooks_impl::HOOKS);
+    let mut f = Fx::new((0, 0), (100, 0));
+    let summon = f.mob((200, 0));
+    let spawn = lumeris_map_core::hooks::SpawnAi { master: Some(f.pc), ..Default::default() };
+    f.t.w.actor_rt_mut(summon).unwrap().ai = Some(Box::new(crate::mob_ai::MobAiObj::new(spawn)));
+    f.partner_mut().ai_mode = 1;
+    ai_in_rt(&mut f);
+    lumeris_map_core::combat::damage::apply::apply_damage(&mut f.t.w, summon, f.partner, 30, false, None);
+    assert!(!rt_hates(&mut f, summon));
+}
+
+/// A hated enemy beyond the 2000 chase ceiling is dropped, so the partner follows its owner again; a clicked target
+/// that far is given up too.
+#[test]
+fn far_enemy_is_given_up() {
+    let mut f = Fx::new((0, 0), (100, 0));
+    let mob = f.mob((2500, 0));
+    f.partner_mut().ai_mode = 1;
+    f.ai.hate.insert(f.id(mob), 10);
+    f.ai.attack_update(&mut f.t.w);
+    assert_eq!(f.hate(mob), None);
+    assert!(!f.ai.has_live_enemy_target(&f.t.w));
+
+    let mut f = Fx::new((0, 0), (100, 0));
+    let mob = f.mob((2500, 0));
+    f.partner_mut().ai_mode = 0;
+    f.t.w.pc_mut(f.pc).unwrap().partner_target = Some(mob);
+    f.ai.attack_update(&mut f.t.w);
+    assert_eq!(f.t.w.pc(f.pc).unwrap().partner_target, None);
+    assert!(f.ai.attack.is_none());
+}
+
+/// A defence-war symbol is never picked by the aggro scan, never swung at and is no valid partner target.
+#[test]
+fn symbol_is_no_partner_target() {
+    lumeris_map_core::hooks::install(crate::hooks_impl::HOOKS);
+    let mut f = Fx::new((0, 0), (100, 0));
+    let (symbol, mob) = (f.mob((200, 0)), f.mob((600, 0)));
+    let mask = lumeris_db::mob::ai::ai_flag::SYMBOL;
+    let spawn = lumeris_map_core::hooks::SpawnAi {
+        mode_override: Some(Arc::new(lumeris_db::mob::AiMode { ai: mask, ..Default::default() })),
+        ..Default::default()
+    };
+    f.t.w.actor_rt_mut(symbol).unwrap().ai = Some(Box::new(crate::mob_ai::MobAiObj::new(spawn)));
+    let ids = [f.id(symbol), f.id(mob)];
+    f.t.w.actor_mut(f.partner).unwrap().visible_actors.extend(ids);
+    f.ai.check_aggro(&mut f.t.w);
+    assert_eq!((f.hate(symbol), f.hate(mob)), (None, Some(20)));
+    use lumeris_map_core::combat::skill_util::check_valid_attack_target;
+    assert!(!check_valid_attack_target(&f.t.w, f.partner, symbol));
+    assert!(check_valid_attack_target(&f.t.w, f.partner, mob));
+}
+
+/// The aggro scan takes the nearest reachable mob within 1000; a nearer one behind a wall and one past 1000 are not
+/// taken.
+#[test]
+fn aggro_takes_nearest_reachable() {
+    let mut f = Fx::new((0, 0), (100, 0));
+    let mut info = f.t.w.maps[&FIXTURE_MAP].info.clone();
+    // a closed box of walls around the cell of (-500, 0)
+    let (cx, cy) = (lumeris_db::global::pos_x16to8(-500, 256), lumeris_db::global::pos_y16to8(0, 256));
+    let mut walk = info.walkable.to_vec();
+    for x in cx - 1..=cx + 1 {
+        for y in cy - 1..=cy + 1 {
+            if (x, y) != (cx, cy) {
+                walk[usize::from(y) * 256 + usize::from(x)] = 0;
+            }
+        }
+    }
+    info.walkable = walk.into();
+    f.t.w.maps.get_mut(&FIXTURE_MAP).unwrap().info = Box::leak(Box::new(info));
+    let (boxed, near, far) = (f.mob((-500, 0)), f.mob((800, 0)), f.mob((0, 1100)));
+    let ids = [f.id(boxed), f.id(far), f.id(near)];
+    f.t.w.actor_mut(f.partner).unwrap().visible_actors.extend(ids);
+    f.ai.check_aggro(&mut f.t.w);
+    assert_eq!((f.hate(boxed), f.hate(near), f.hate(far)), (None, Some(20), None));
+}
+
+/// A ranged partner follows its owner about one cell behind, not at its attack range.
+#[test]
+fn ranged_partner_follows_close() {
+    let mut f = Fx::new((0, 0), (400, 0));
+    f.partner_mut().base_data = Some(data(6.0));
+    f.partner_mut().ai_mode = 2;
+    f.ai.attack_update(&mut f.t.w);
+    assert!(f.ai.commands.contains_key(&CmdName::Chase), "no chase toward an owner 4 cells away");
+}
+
+/// An owner behind a wall it cannot walk around: the partner jumps next to it instead of walking a partial path.
+#[test]
+fn unreachable_owner_smoke_jump() {
+    let mut f = Fx::new((0, 0), (1500, 0));
+    let mut info = f.t.w.maps[&FIXTURE_MAP].info.clone();
+    let wall = lumeris_db::global::pos_x16to8(700, 256);
+    let mut walk = info.walkable.to_vec();
+    for y in 0..256usize {
+        walk[y * 256 + usize::from(wall)] = 0;
+    }
+    info.walkable = walk.into();
+    f.t.w.maps.get_mut(&FIXTURE_MAP).unwrap().info = Box::leak(Box::new(info));
+    f.partner_mut().ai_mode = 2;
+    // inside the jump debounce the partner waits and remembers the owner is unreachable
+    f.ai.back_timer = Instant::now() + Duration::from_secs(5);
+    f.ai.attack_update(&mut f.t.w);
+    assert!(f.ai.owner_blocked && !f.ai.commands.contains_key(&CmdName::Chase));
+    assert_eq!(f.pos(), (0, 0));
+    f.ai.back_timer = ago(1);
+    f.ai.attack_update(&mut f.t.w);
+    assert!(!f.ai.commands.contains_key(&CmdName::Chase));
+    assert!(!f.ai.owner_blocked);
+    let (x, y) = f.pos();
+    assert!(len(x, y, 1500, 0) <= 150.0, "partner at ({x}, {y})");
+}
+
+/// Custom sheet 1 of `f` with `rows` of (condition, reaction) cubes, all learned; evaluation due now.
+fn sheet(f: &mut Fx, rows: &[(u16, u16)]) {
+    let p = f.partner_mut();
+    p.ai_mode = 3;
+    for (i, &(c, r)) in rows.iter().enumerate() {
+        let i = u8::try_from(i).unwrap();
+        p.ai_conditions.insert(i, c);
+        p.ai_reactions.insert(i, r);
+        p.equipcubes_condition.push(c);
+        if (65011..=65015).contains(&r) {
+            p.equipcubes_activeskill.push(r);
+        } else {
+            p.equipcubes_action.push(r);
+        }
+    }
+    f.ai.next_custom_eval = None;
+}
+
+/// A refused skill row (silence, too little MP) takes the 1 s retry and the next row runs in the same evaluation;
+/// actions still run under silence and the refused cast costs no MP.
+#[test]
+fn refused_rule_falls_through() {
+    for silenced in [true, false] {
+        let mut f = Fx::new((0, 0), (1000, 0));
+        sheet(&mut f, &[(65001, 65012), (65005, 65022)]);
+        let a = f.t.w.actor_mut(f.partner).unwrap();
+        if silenced {
+            a.buff.set(lumeris_db::buff::BuffFlag::Silence, true);
+        } else {
+            (a.mp, a.max_mp) = (5, 100);
+        }
+        assert!(f.ai.evaluate_custom_ai(&mut f.t.w), "silenced {silenced}: the return row fired");
+        assert!(f.ai.commands.contains_key(&CmdName::Move));
+        assert!(f.ai.rule_next[&0] < Instant::now() + Duration::from_millis(1100), "row 0 retries in 1 s");
+        assert!(!f.ai.skill_cd.contains_key(&SUPPORT));
+        assert_eq!(f.t.w.actor(f.partner).unwrap().mp, if silenced { 0 } else { 5 });
+    }
+}
+
+/// Silence refuses a magic skill row but not a non-magic one: the row below fires (Partner/AI/Study, 瞑想 under
+/// silence).
+#[test]
+fn silence_spares_non_magic_skills() {
+    let mut f = Fx::new((0, 0), (100, 0));
+    sheet(&mut f, &[(65005, 65012), (65006, 65013)]);
+    f.t.w.actor_mut(f.partner).unwrap().buff.set(lumeris_db::buff::BuffFlag::Silence, true);
+    assert!(f.ai.evaluate_custom_ai(&mut f.t.w));
+    assert!(!f.ai.skill_cd.contains_key(&SUPPORT));
+    assert!(f.ai.skill_cd.contains_key(&lumeris_map_core::testkit::FIXTURE_SELF_ATTACK_SKILL));
+}
+
+/// Silence keys on the magic flag, not the cost: a non-magic MP skill still fires, a magic skill is refused.
+#[test]
+fn silence_checks_magic_not_mp() {
+    let mut f = Fx::new((0, 0), (100, 0));
+    let mob = f.mob((100, 0));
+    f.ai.atk.dest = Some(mob);
+    sheet(&mut f, &[(65002, 65011)]);
+    f.t.w.actor_mut(f.partner).unwrap().buff.set(lumeris_db::buff::BuffFlag::Silence, true);
+    assert!(f.ai.evaluate_custom_ai(&mut f.t.w), "10 MP attack skill without the magic flag");
+    assert!(!f.ai.can_use_skill(&f.t.w, true), "magic skill, whatever its cost");
+    assert!(f.ai.can_use_skill(&f.t.w, false));
+    let id = f.id(mob).0;
+    assert!(!f.ai.cast_skill(&mut f.t.w, lumeris_map_core::testkit::FIXTURE_MAGIC_ATTACK_SKILL, 1, id, 100, 0, true), "magic skill without MP cost");
+}
+
+/// Under silence the random skill row draws only among the non-magic skills: one skill in the draw, the attack fires.
+#[test]
+fn silence_random_skill_skips_magic() {
+    let mut f = Fx::new((0, 0), (100, 0));
+    let mob = f.mob((50, 0));
+    f.partner_mut().equipcubes_activeskill = vec![65015, 65011];
+    f.t.w.actor_mut(f.partner).unwrap().buff.set(lumeris_db::buff::BuffFlag::Silence, true);
+    f.script([0]);
+    assert!(f.ai.cast_random_equipped_skill(&mut f.t.w, mob));
+    assert_eq!(f.draws(), [(0, 0)]);
+    assert!(f.ai.skill_cd.contains_key(&lumeris_map_core::testkit::FIXTURE_ATTACK_SKILL));
+}
+
+/// A custom-AI support cast keeps only the skill's own cooldown (0 here); the same skill from a thinking mode keeps
+/// the 30 s support cooldown.
+#[test]
+fn custom_support_has_no_30s_cap() {
+    for (force, capped) in [(true, false), (false, true)] {
+        let mut f = Fx::new((0, 0), (100, 0));
+        let id = f.id(f.pc).0;
+        assert!(f.ai.cast_skill(&mut f.t.w, SUPPORT, 1, id, 100, 0, force));
+        assert_eq!(f.ai.skill_cd[&SUPPORT] > Instant::now() + Duration::from_secs(20), capped);
+    }
+}
+
+/// A thinking-mode support skill picked on a mob lands on the master, so the range is measured to the master; a
+/// refused cast costs no MP.
+#[test]
+fn support_range_is_to_the_master() {
+    for (master_x, ok) in [(1000, false), (100, true)] {
+        let mut f = Fx::new((0, 0), (master_x, 0));
+        let mob = f.mob((50, 0));
+        let a = f.t.w.actor_mut(f.partner).unwrap();
+        (a.mp, a.max_mp) = (100, 100);
+        let id = f.id(mob).0;
+        assert_eq!(f.ai.cast_skill(&mut f.t.w, SUPPORT, 1, id, 50, 0, false), ok, "master at {master_x}");
+        assert_eq!(f.t.w.actor(f.partner).unwrap().mp, if ok { 90 } else { 100 });
+    }
+}
+
+/// 自分の敵 is the partner's current target only: a hated mob it is not attacking does not count.
+#[test]
+fn own_enemy_is_the_current_target() {
+    let mut f = Fx::new((0, 0), (100, 0));
+    let (hated, target) = (f.mob((100, 0)), f.mob((300, 0)));
+    f.ai.hate.insert(f.id(hated), 50);
+    f.t.w.actor_mut(target).unwrap().hp = 200;
+    assert!(!f.ai.check_condition(&f.t.w, 13, 100), "no current target");
+    f.ai.atk.dest = Some(target);
+    assert!(f.ai.check_condition(&f.t.w, 13, 20) && !f.ai.check_condition(&f.t.w, 13, 19));
+}
+
+/// An attack skill does not fire on a <master> row nor a support skill on an <enemy> row: the row falls through.
+#[test]
+fn skill_must_suit_the_row_target() {
+    let mut f = Fx::new((0, 0), (100, 0));
+    let mob = f.mob((100, 0));
+    f.ai.atk.dest = Some(mob);
+    sheet(&mut f, &[(65002, 65012), (65001, 65011)]);
+    assert!(!f.ai.evaluate_custom_ai(&mut f.t.w));
+    assert!(f.ai.skill_cd.is_empty());
+    let mut f = Fx::new((0, 0), (100, 0));
+    let mob = f.mob((100, 0));
+    f.ai.atk.dest = Some(mob);
+    sheet(&mut f, &[(65002, 65011)]);
+    assert!(f.ai.evaluate_custom_ai(&mut f.t.w), "attack skill on the enemy row");
+}
+
+/// A self-centred attack skill (target 1, range 0) fires on a <self> row and falls through on an <enemy> row.
+#[test]
+fn self_centred_skill_only_on_self_row() {
+    let self_atk = lumeris_map_core::testkit::FIXTURE_SELF_ATTACK_SKILL;
+    for (cond, fires) in [(65006, true), (65002, false)] {
+        let mut f = Fx::new((0, 0), (100, 0));
+        let mob = f.mob((50, 0));
+        f.ai.atk.dest = Some(mob);
+        sheet(&mut f, &[(cond, 65013)]);
+        assert_eq!(f.ai.evaluate_custom_ai(&mut f.t.w), fires, "condition {cond}");
+        assert_eq!(f.ai.skill_cd.contains_key(&self_atk), fires);
+    }
+}
+
+/// 待機 / 戻る are skipped while the partner targets an enemy; 戻る is skipped on the master's cell.
+#[test]
+fn move_actions_skip_while_fighting() {
+    let mut f = Fx::new((0, 0), (1000, 0));
+    let mob = f.mob((100, 0));
+    sheet(&mut f, &[(65005, 65021)]);
+    f.ai.atk.dest = Some(mob);
+    assert!(!f.ai.evaluate_custom_ai(&mut f.t.w), "standby ignored while fighting");
+    f.ai.atk.dest = None;
+    f.ai.rule_next.clear();
+    f.ai.next_custom_eval = None;
+    assert!(f.ai.evaluate_custom_ai(&mut f.t.w), "standby with no enemy");
+    let mut f = Fx::new((0, 0), (0, 0));
+    sheet(&mut f, &[(65005, 65022)]);
+    assert!(!f.ai.evaluate_custom_ai(&mut f.t.w), "return on the master's cell");
+}
+
+/// Puts the owner (HP 900/1000) and a new mate (HP 300/1000, at (200, 0)) of `f` in one party; returns the mate.
+fn party(f: &mut Fx) -> ActorKey {
+    let (_, mate) = f.t.add_pc(FIXTURE_MAP, 200, 0);
+    let pid = lumeris_db::ids::PartyId(1);
+    let mut party = lumeris_db::social::party::Party { id: pid, ..Default::default() };
+    for k in [f.pc, mate] {
+        let pc = f.t.w.pc_mut(k).unwrap();
+        pc.party_id = Some(pid);
+        (pc.hp, pc.max_hp) = (if k == mate { 300 } else { 900 }, 1000);
+        party.new_member(lumeris_db::social::MemberRef { char_id: pc.char_id, name: pc.name.clone(), job: pc.job });
+    }
+    f.t.w.social.parties.insert(pid, party);
+    f.ai.rule_next.clear();
+    f.ai.next_custom_eval = None;
+    mate
+}
+
+/// Which of `ks` a skill-cast packet (0x1392) sent to the owner names; drains the owner's queue.
+fn cast_on<const N: usize>(f: &mut Fx, ks: [ActorKey; N]) -> [bool; N] {
+    let casts: Vec<Vec<u8>> = f.t.sent(f.sid).into_iter().filter(|p| p.starts_with(&[0x13, 0x92])).collect();
+    ks.map(|k| {
+        let id = f.id(k).0.to_be_bytes();
+        casts.iter().any(|p| p.windows(4).any(|w| w == id))
+    })
+}
+
+/// Kills party member `k`: HP 0 and the dead flag.
+fn kill(f: &mut Fx, k: ActorKey) {
+    let a = f.t.w.actor_mut(k).unwrap();
+    a.hp = 0;
+    a.buff.set(lumeris_db::buff::BuffFlag::Dead, true);
+}
+
+/// <仲間> is a party member within reach, lowest HP % first; with no party the row does not fire. A dead mate stays
+/// a candidate, so a revive row reaches it.
+#[test]
+fn ally_target_is_a_party_member() {
+    let mut f = Fx::new((0, 0), (100, 0));
+    sheet(&mut f, &[(65004, 65012)]);
+    assert!(!f.ai.evaluate_custom_ai(&mut f.t.w), "no party");
+    let mate = party(&mut f);
+    assert!(f.ai.evaluate_custom_ai(&mut f.t.w));
+    assert_eq!(cast_on(&mut f, [mate]), [true]);
+    let mut f = Fx::new((0, 0), (100, 0));
+    sheet(&mut f, &[(65004, 65014)]);
+    let mate = party(&mut f);
+    kill(&mut f, mate);
+    assert!(f.ai.evaluate_custom_ai(&mut f.t.w), "revive on the dead mate");
+    assert_eq!(cast_on(&mut f, [mate]), [true]);
+}
+
+/// A <仲間> skill the first candidate refuses goes to the next one: a heal skips the dead mate (0 %) and lands on
+/// the owner.
+#[test]
+fn ally_refused_tries_next_member() {
+    let mut f = Fx::new((0, 0), (100, 0));
+    sheet(&mut f, &[(65004, 65012)]);
+    let mate = party(&mut f);
+    kill(&mut f, mate);
+    assert!(f.ai.evaluate_custom_ai(&mut f.t.w));
+    let owner = f.pc;
+    assert_eq!(cast_on(&mut f, [owner, mate]), [true, false]);
+}
+
+/// `reset_rule_timers` clears the row timers and the sheet throttle: an armed row fires on the next evaluation. A
+/// second reset within 2 s does nothing.
+#[test]
+fn reset_rule_timers_rearms_rows() {
+    let mut f = Fx::new((0, 0), (1000, 0));
+    sheet(&mut f, &[(65005, 65022)]);
+    f.ai.rule_next.insert(0, Instant::now() + Duration::from_secs(999));
+    f.ai.next_custom_eval = Some(Instant::now() + Duration::from_secs(5));
+    assert!(!f.ai.evaluate_custom_ai(&mut f.t.w), "armed");
+    f.ai.reset_rule_timers();
+    assert!(f.ai.rule_next.is_empty() && f.ai.next_custom_eval.is_none());
+    assert!(f.ai.evaluate_custom_ai(&mut f.t.w), "fires after the reset");
+    f.ai.reset_rule_timers();
+    assert!(!f.ai.rule_next.is_empty(), "a second reset within 2 s is ignored");
+    f.ai.last_rule_reset = Some(Instant::now() - Duration::from_secs(2));
+    f.ai.reset_rule_timers();
+    assert!(f.ai.rule_next.is_empty(), "2 s later the reset runs again");
+}
+
+/// A free-setting condition cube uses the HP % and target the player set; without them the row never fires.
+#[test]
+fn free_setting_row_uses_player_values() {
+    for (stored, mob_hp, fires) in [(Some((50u8, 3u8)), 400, true), (Some((50, 3)), 600, false), (None, 400, false)] {
+        let mut f = Fx::new((0, 0), (100, 0));
+        let mob = f.mob((100, 0));
+        f.t.w.actor_mut(mob).unwrap().hp = mob_hp;
+        f.ai.atk.dest = Some(mob);
+        sheet(&mut f, &[(65003, 65011)]);
+        if let Some(v) = stored {
+            f.partner_mut().ai_free.insert(0, v);
+        }
+        assert_eq!(f.ai.evaluate_custom_ai(&mut f.t.w), fires, "{stored:?} at hp {mob_hp}");
+    }
+}
+
+/// Learning a cube keeps the active born skills castable; a passive born skill is never in the attack list.
+#[test]
+fn born_skills_survive_cube_changes() {
+    lumeris_map_core::hooks::install(crate::hooks_impl::HOOKS);
+    let mut f = Fx::new((0, 0), (100, 0));
+    let mut d = (*data(1.0)).clone();
+    d.born_skills = vec![ATTACK, lumeris_map_core::testkit::FIXTURE_PASSIVE_SKILL];
+    f.partner_mut().base_data = Some(Arc::new(d));
+    f.partner_mut().equipcubes_activeskill = vec![65012];
+    ai_in_rt(&mut f);
+    lumeris_map_core::partner::partner::set_partner_skills(&mut f.t.w, f.partner);
+    let list = lumeris_map_core::partner::with_partner_ai(&mut f.t.w, f.partner, |ai, _| ai.mode_mut().event_attacking.clone());
+    assert_eq!(list, Some(vec![(SUPPORT, 20), (ATTACK, 20)]));
 }

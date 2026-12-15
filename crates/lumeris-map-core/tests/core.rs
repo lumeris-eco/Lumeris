@@ -127,7 +127,7 @@ impl TestDb {
     }
     async fn finish(self) {
         self.db.pool().close().await;
-        sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE \"{}\" WITH (FORCE)", self.name))).execute(&self.admin).await.unwrap();
+        lumeris_db::pg::drop_database(&self.admin, &self.name).await.unwrap();
     }
     /// An account `user`/"pass" with one character; returns (account id, char id).
     async fn account_with_char(&self, user: &str) -> (u32, u32) {

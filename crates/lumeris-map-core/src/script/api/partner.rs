@@ -12,6 +12,12 @@ impl ScriptCtx {
         self.with(|w, h| pt::rebirth(w, h.pc))
     }
 
+    /// Returns every spent growth point of the summoned partner to its pool; false without a summoned partner or
+    /// when no point is spent.
+    pub fn partner_reset_perks(&mut self) -> Result<bool, ScriptError> {
+        self.with(|w, h| pt::reset_perks(w, h.pc))
+    }
+
     /// Teaches the partner an action cube without consuming the cube item.
     pub fn learn_partner_act_cube(&mut self, cube_item_id: u32) -> Result<bool, ScriptError> {
         self.with(|w, h| pt::learn_partner_cube(w, h.pc, cube_item_id, false))
@@ -30,8 +36,8 @@ impl ScriptCtx {
         amount: u8,
     ) -> Result<(), ScriptError> {
         self.with(|w, h| {
-            if crate::partner::summoned(w, h.pc).is_none() {
-                crate::partner::sys_pc(w, h.pc, "You do not have a partner equipped.");
+            if pt::mood_target(w, h.pc).is_none() {
+                crate::partner::sys_pc(w, h.pc, "You do not have a partner.");
                 return;
             }
             let Ok(p) = w.pc_mut(h.pc) else { return };
@@ -67,12 +73,10 @@ impl ScriptCtx {
         })
     }
 
-    pub fn set_golem_type(&mut self, t: GolemType) -> Result<(), ScriptError> {
-        self.with(|w, h| {
-            if let Some(s) = h.sid {
-                golem::set_golem_type(w, s, t);
-            }
-        })
+    /// Sets the session golem's type; false when a gather type was refused (no active Golem Gathering Permission).
+    pub fn set_golem_type(&mut self, t: GolemType) -> Result<bool, ScriptError> {
+        let now = chrono::Local::now().naive_local();
+        self.with(|w, h| h.sid.is_none_or(|s| golem::set_golem_type(w, s, t, now)))
     }
 
     /// Gives a partner trail item for `minutes`.
@@ -111,6 +115,36 @@ impl ScriptCtx {
             if let Some(k) = crate::partner::summoned(w, h.pc) {
                 crate::partner::save(w, k);
             }
+        })
+    }
+
+    /// Changes the summoned partner's item (and partner) by the first matching `(from, to)` pair, keeping its record,
+    /// or with `fresh` giving it a new one. The old item id, `None` when nothing changed (see `change_partner`).
+    pub fn change_partner(
+        &mut self,
+        pairs: &[(u32, u32)],
+        min_level: u8,
+        fresh: bool,
+    ) -> Result<Option<u32>, ScriptError> {
+        self.with(|w, h| pt::change_partner(w, h.pc, pairs, min_level, fresh))
+    }
+
+    /// The summoned partner's PET item id and look (picture id, 0 = the item's own look); `None` without one.
+    pub fn partner_look(&mut self) -> Result<Option<(u32, u32)>, ScriptError> {
+        self.with(|w, h| pt::partner_look(w, h.pc))
+    }
+
+    /// Sets the summoned partner's look to picture `pict` (0 = its own look) when its PET item is in `required` and
+    /// it is at least `min_level` (or reborn); saved with the item and shown at once (see `set_partner_look`).
+    pub fn set_partner_look(&mut self, required: &[u32], min_level: u8, pict: u32) -> Result<bool, ScriptError> {
+        self.with(|w, h| pt::set_partner_look(w, h.pc, required, min_level, pict))
+    }
+
+    /// Puts the summoned partner back in its own look. The picture id it wore, `None` when it had none.
+    pub fn clear_partner_look(&mut self) -> Result<Option<u32>, ScriptError> {
+        self.with(|w, h| {
+            let (id, pict) = pt::partner_look(w, h.pc).filter(|l| l.1 != 0)?;
+            pt::set_partner_look(w, h.pc, &[id], 0, 0).then_some(pict)
         })
     }
 

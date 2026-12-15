@@ -268,10 +268,7 @@ impl TestDb {
     }
     async fn finish(self) {
         self.db.pool().close().await;
-        sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE \"{}\" WITH (FORCE)", self.name)))
-            .execute(&self.admin)
-            .await
-            .unwrap();
+        lumeris_db::pg::drop_database(&self.admin, &self.name).await.unwrap();
     }
     /// A char row with `job`; returns its id.
     async fn char(&self, name: &str, job: u8) -> CharId {

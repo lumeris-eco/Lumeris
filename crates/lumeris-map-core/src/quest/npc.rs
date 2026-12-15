@@ -46,6 +46,7 @@ pub fn on_npc_event_start(w: &mut World, sid: SessionId, p: &mut Packet) -> HRes
     let id = P::parse_event_start(&p.data)?;
     let k = w.session_pc(sid)?;
     if script_busy(w, sid) || crate::social::trade::in_trade(w, sid) || w.pc(k)?.buff.test(BuffFlag::GetReadyPossession) {
+        tracing::debug!("event {id} refused: busy (event {:?}, pending {})", w.sessions.get(&sid).and_then(|s| s.script.current_event), w.sessions.get(&sid).is_some_and(|s| s.script.pending.is_some()));
         bounce(w, sid, id);
         return Ok(());
     }
@@ -72,6 +73,7 @@ pub fn on_npc_event_start(w: &mut World, sid: SessionId, p: &mut Packet) -> HRes
                 || far(px, pos_x8to16(npc.x, width))
                 || far(py, pos_y8to16(npc.y, height))
             {
+                tracing::debug!("event {id} refused: out of reach");
                 bounce(w, sid, id);
                 return Ok(());
             }
@@ -86,6 +88,7 @@ pub fn on_npc_event_start(w: &mut World, sid: SessionId, p: &mut Packet) -> HRes
         bounce(w, sid, id);
         return Ok(());
     }
+    tracing::debug!("event {id} start");
     super::mission::on_talk_npc(w, sid, id);
     event_activate(w, sid, id);
     Ok(())

@@ -160,14 +160,20 @@ fn heal(cur: u32, add: i64, max: u32) -> u32 {
     cur.wrapping_add(add as u32).min(max)
 }
 
+/// One town-healing HP tick: `max_hp * (100 + vit/3) / 2000` in i64 (also the hot spring status rate).
+pub(crate) fn town_hp_regen(pc: &ActorPc) -> i64 {
+    let vit = i64::from(pc.vit) + i64::from(pc.status.vit_item) + i64::from(pc.status.vit_rev);
+    i64::from(pc.max_hp) * (100 + vit / 3) / 2000
+}
+
 /// The town-healing body: `max * (100 + stats/3) / 2000` (SP uses `/6`) computed in i64.
 fn city_recover(w: &mut World, k: ActorKey, _me: TaskId) -> HResult {
     let pc = w.pc_mut(k)?;
     if pc.hp >= pc.max_hp && pc.mp >= pc.max_mp && pc.sp >= pc.max_sp {
         return Ok(());
     }
+    let hp_add = town_hp_regen(pc);
     let s = &pc.status;
-    let vit = i64::from(pc.vit) + i64::from(s.vit_item) + i64::from(s.vit_rev);
     let mag = i64::from(pc.mag) + i64::from(s.mag_item) + i64::from(s.mag_rev);
     let sp = i64::from(pc.int)
         + i64::from(pc.vit)
@@ -175,7 +181,7 @@ fn city_recover(w: &mut World, k: ActorKey, _me: TaskId) -> HResult {
         + i64::from(s.int_rev)
         + i64::from(s.vit_rev)
         + i64::from(s.vit_item);
-    pc.hp = heal(pc.hp, i64::from(pc.max_hp) * (100 + vit / 3) / 2000, pc.max_hp);
+    pc.hp = heal(pc.hp, hp_add, pc.max_hp);
     pc.mp = heal(pc.mp, i64::from(pc.max_mp) * (100 + mag / 3) / 2000, pc.max_mp);
     pc.sp = heal(pc.sp, i64::from(pc.max_sp) * (100 + sp / 6) / 2000, pc.max_sp);
     broadcast(w, EventType::HpmpspUpdate, None, k, true);

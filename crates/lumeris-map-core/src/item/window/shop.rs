@@ -1,5 +1,6 @@
 //! NPC shop and synthese: buying, selling, and crafting from synthese recipes.
 
+use lumeris_db::actor::ActorPc;
 use lumeris_db::data::gd;
 use lumeris_db::econ::shop::ShopType;
 use lumeris_db::ids::ActorKey;
@@ -217,6 +218,33 @@ pub fn synthese_allowed(id: u32, skill_id: u16, skill_lv: u8) -> bool {
     gd().econ.synthese.get(id).is_some_and(|i| i.skill_id == skill_id && i.skill_lv <= skill_lv)
 }
 
+/// The product a failed synthese gives; drawing it does not count as making the recipe.
+const FAILURE_COMPOUND: u32 = 10001250;
+
+/// Made-recipe record: recipe `id` is bit `(id-1) % 32` of the character mask var `Recipe{(id-1) / 32}`, so it is
+/// saved with the character and needs no book.
+fn recipe_bit(id: u32) -> (String, i32) {
+    let i = id.saturating_sub(1);
+    (format!("Recipe{}", i / 32), (1u32 << (i % 32)) as i32)
+}
+
+/// Marks recipe `id` made; true when it was not yet.
+pub fn record_recipe(p: &mut ActorPc, id: u32) -> bool {
+    let (k, bit) = recipe_bit(id);
+    if id == 0 || p.c_mask.test(&k, bit) {
+        return false;
+    }
+    p.c_mask.set_value(&k, bit, true);
+    true
+}
+
+/// The record as the words of the client record packet, enough to cover every known recipe.
+pub fn recipe_words(p: &ActorPc) -> Vec<u64> {
+    let max = gd().econ.synthese.recipes.rows().iter().map(|r| r.id).max().unwrap_or(0);
+    let half = |n: u32| u64::from(p.c_mask.get(&format!("Recipe{n}")).value as u32);
+    (0..max.div_ceil(64)).map(|i| half(2 * i) | half(2 * i + 1) << 32).collect()
+}
+
 /// Crafts the chosen recipes, `n` copies each; `no_money` skips the gold cost.
 pub fn craft(w: &mut World, pc: ActorKey, chosen: &[(u32, u16)], no_money: bool) {
     let mut sketch = false;
@@ -282,8 +310,16 @@ pub fn craft(w: &mut World, pc: ActorKey, chosen: &[(u32, u16)], no_money: bool)
             let g = gold(w, pc);
             set_gold(w, pc, g - cost);
         }
+        // guess: only a real product counts as made; a run that drew only the failure compound leaves no star
+        let made = result.iter().any(|r| r.0 != FAILURE_COMPOUND);
         for (id, count, mob) in result {
             give_item(w, pc, id, count as u16, mob);
+        }
+        if made && w.pc_mut(pc).is_ok_and(|p| record_recipe(p, syn_id)) {
+            let words = w.pc(pc).map(recipe_words).unwrap_or_default();
+            if let Some(sid) = w.session_of(pc) {
+                w.send(sid, P::recipe_record(&words));
+            }
         }
     }
 }

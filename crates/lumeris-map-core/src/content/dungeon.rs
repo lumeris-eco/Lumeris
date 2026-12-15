@@ -1,13 +1,14 @@
 //! Random dungeons: a template's map pieces laid out on a 20 x 20 grid and linked through their gates, each piece a
 //! map instance, with a collapse countdown. Also the gate events 12001501..=12001505 and the script commands
-//! `create_dungeon`, `warp_to_dungeon` and `possible_dungeons`.
+//! `create_dungeon`, `warp_to_dungeon` and `possible_dungeons`. Also the private dungeons of the Private Dungeon
+//! Maker: one instance of a PD- map for a player and its party.
 
 use std::collections::{BTreeMap, HashMap};
 
 use futures::future::BoxFuture;
 use lumeris_db::data::gd;
 use lumeris_db::global::{pos_x8to16, pos_y8to16};
-use lumeris_db::ids::{ActorKey, CharId};
+use lumeris_db::ids::{ActorKey, CharId, PartyId};
 use lumeris_db::map::dungeon::{DungeonDb, DungeonDef, DungeonMapDef, DungeonMapType};
 
 pub use lumeris_db::map::dungeon::GateType;
@@ -335,6 +336,64 @@ pub struct DungeonWorld {
     pub dungeons: BTreeMap<u32, Dungeon>,
     pub by_map: HashMap<u32, (u32, usize)>,
     pub last_id: u32,
+    /// Private dungeons by instance map id.
+    pub private: HashMap<u32, PrivateDungeon>,
+}
+
+/// A private dungeon: an instance of a PD- map open to its creator and the creator's party.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PrivateDungeon {
+    pub template: u32,
+    pub creator: CharId,
+    /// The creator's party at creation, used while the creator is offline.
+    pub party: Option<PartyId>,
+}
+
+/// Kill exp factor on a private dungeon (http://manchi.extrem.ne.jp/ecohp/econline.gungho.jp/gamedata/facility/dimensiondungeon.html).
+pub const PRIVATE_EXP_FACTOR: f32 = 1.5;
+
+/// True when `map_id` is a private dungeon instance.
+pub fn is_private_dungeon(w: &World, map_id: u32) -> bool {
+    w.content.dungeon.private.contains_key(&map_id)
+}
+
+/// The private dungeon of PD- map `template` that `pc` may enter: its own or one made by a member of its party,
+/// else a new instance with the template's spawns and its exit at `exit`. Private dungeons no player stands in
+/// are removed first. `None` when the template is not hosted.
+pub fn private_dungeon(w: &mut World, pc: ActorKey, template: u32, exit: (u32, u8, u8)) -> Option<u32> {
+    // Limit: an empty private dungeon is removed at the next private dungeon entry, not the moment its last player
+    // leaves; add a timer if idle instances ever cost enough to matter (maps without players are dormant)
+    let empty: Vec<u32> = w
+        .content
+        .dungeon
+        .private
+        .keys()
+        .copied()
+        .filter(|id| w.maps.get(id).is_none_or(|m| !m.actors_by_id.values().any(|&k| w.pc(k).is_ok())))
+        .collect();
+    for id in empty {
+        w.content.dungeon.private.remove(&id);
+        delete_map_instance(w, id);
+    }
+    let (me, party) = w.pc(pc).ok().map(|p| (p.char_id, p.party_id))?;
+    let open_to_me = |d: &PrivateDungeon| {
+        let creator_party = w
+            .pc_by_char
+            .get(&d.creator)
+            .and_then(|&k| w.pc(k).ok())
+            .map_or(d.party, |c| c.party_id);
+        d.template == template && (d.creator == me || (party.is_some() && creator_party == party))
+    };
+    if let Some(id) = w.content.dungeon.private.iter().find(|(_, d)| open_to_me(d)).map(|(&id, _)| id) {
+        return Some(id);
+    }
+    let id = create_map_instance(w, InstanceCreator::Pc(pc), template, exit.0, exit.1, exit.2, false, 999, false);
+    if id == 0 {
+        return None;
+    }
+    crate::combat::mob::load_spawn_file(w, &format!("DB/Spawns/{template}.xml"), id);
+    w.content.dungeon.private.insert(id, PrivateDungeon { template, creator: me, party });
+    Some(id)
 }
 
 /// The dungeon and piece of `map_id`.
@@ -747,6 +806,12 @@ impl ScriptCtx {
                 destroy(w, d, DestroyType::QuestCancel);
             }
         })
+    }
+
+    /// Script command: the private dungeon of PD- map `template` for the run's PC (see [`private_dungeon`]); 0 when
+    /// none could be made.
+    pub fn private_dungeon(&mut self, template: u32, exit_map: u32, exit_x: u8, exit_y: u8) -> Result<u32, ScriptError> {
+        self.with(|w, h| private_dungeon(w, h.pc, template, (exit_map, exit_x, exit_y)).unwrap_or(0))
     }
 
     /// Script command: the dungeons the run's PC can enter (its own first, then its party's).

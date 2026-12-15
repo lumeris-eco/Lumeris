@@ -165,6 +165,8 @@ pub struct AiSheet<'a> {
     pub reactions: &'a std::collections::BTreeMap<u8, u16>,
     pub intervals: &'a std::collections::BTreeMap<u8, u16>,
     pub states: &'a std::collections::BTreeMap<u8, bool>,
+    /// (HP %, target) the player set on a free-setting row; it is shown instead of the cube's parameters
+    pub free: &'a std::collections::BTreeMap<u8, (u8, u8)>,
     pub basic: u8,
 }
 
@@ -205,7 +207,9 @@ pub fn ai_detail(
             let Some(&c) = s.conditions.get(&i).filter(|&&c| c != 0) else {
                 continue;
             };
-            if let Some((p1, p2)) = meta(c) {
+            if let Some(&(h, t)) = s.free.get(&i) {
+                (hp[usize::from(i)], target[usize::from(i)]) = (h, t);
+            } else if let Some((p1, p2)) = meta(c) {
                 hp[usize::from(i)] = p1.clamp(0, 100) as u8;
                 target[usize::from(i)] = p2.clamp(0, 255) as u8;
             }
@@ -510,6 +514,15 @@ pub fn golem_hock_failed() -> Vec<u8> {
 }
 
 /// God soul partner (0x09F0), 10 bytes.
+/// God possession on the PC itself (0x09EF), 10 bytes: the client's own possession icon and its timer; 0/0 turns
+/// it off.
+pub fn godsoul(item: u32, secs: u32) -> Vec<u8> {
+    let mut p = pk(0x09EF, 10);
+    p.put_u32_at(item, 2);
+    p.put_u32_at(secs, 6);
+    p.data
+}
+
 pub fn godsoul_partner(actor: u32, pet_item: u32) -> Vec<u8> {
     let mut p = pk(0x09F0, 10);
     p.put_u32_at(actor, 2);
@@ -683,6 +696,9 @@ pub struct AiSetup {
     pub conditions: [u16; 10],
     pub reactions: [u16; 10],
     pub intervals: [u16; 10],
+    /// HP % and target of each row, one byte per row at 29 and 40 (as the detail packet writes them)
+    pub hps: [u8; 10],
+    pub targets: [u8; 10],
     pub states: u16,
     pub basic: u8,
 }
@@ -714,6 +730,10 @@ pub fn parse_ai_setup(p: &mut Packet) -> AiSetup {
         a.conditions[i] = row(u16_at(p, 8 + 2 * i));
         a.reactions[i] = row(u16_at(p, 51 + 2 * i));
         a.intervals[i] = row(u16_at(p, 72 + 2 * i));
+        if 40 + i < len {
+            a.hps[i] = p.get_u8_at(29 + i).unwrap_or(0);
+            a.targets[i] = p.get_u8_at(40 + i).unwrap_or(0);
+        }
     }
     a.states = u16_at(p, 92);
     a.basic = if 94 < len {
@@ -1009,11 +1029,13 @@ mod tests {
     fn ai_detail_empty() {
         let e16 = Default::default();
         let eb = Default::default();
+        let ef = Default::default();
         let sheet = || AiSheet {
             conditions: &e16,
             reactions: &e16,
             intervals: &e16,
             states: &eb,
+            free: &ef,
             basic: 0,
         };
         let got = ai_detail(7, [sheet(), sheet()], [&[], &[], &[], &[]], |_| None);
@@ -1038,11 +1060,13 @@ mod tests {
         let mut st = std::collections::BTreeMap::new();
         st.insert(2u8, false);
         let none = Default::default();
+        let ef = Default::default();
         let s1 = AiSheet {
             conditions: &c,
             reactions: &e16,
             intervals: &e16,
             states: &st,
+            free: &ef,
             basic: 0,
         };
         let s2 = AiSheet {
@@ -1050,6 +1074,7 @@ mod tests {
             reactions: &e16,
             intervals: &e16,
             states: &none,
+            free: &ef,
             basic: 0,
         };
         let got = ai_detail(7, [s1, s2], [&[], &[], &[], &[]], |_| Some((150, 3)));
@@ -1060,6 +1085,7 @@ mod tests {
             reactions: &e16,
             intervals: &e16,
             states: &none,
+            free: &ef,
             basic: 0,
         };
         let s2 = AiSheet {
@@ -1067,6 +1093,7 @@ mod tests {
             reactions: &e16,
             intervals: &e16,
             states: &none,
+            free: &ef,
             basic: 0,
         };
         let got = ai_detail(7, [s1, s2], [&[1], &[], &[], &[2, 3]], |_| None);
@@ -1284,6 +1311,12 @@ mod tests {
         let mut want = vec![0x06, 0x5E];
         want.extend([0; 18]);
         assert_eq!(item_boost_panel(0, 0), want);
+    }
+
+    #[test]
+    fn godsoul_self() {
+        assert_eq!(super::godsoul(0x009B_3C3C, 1800), [0x09, 0xEF, 0, 0x9B, 0x3C, 0x3C, 0, 0, 0x07, 0x08]);
+        assert_eq!(super::godsoul(0, 0), [0x09, 0xEF, 0, 0, 0, 0, 0, 0, 0, 0]);
     }
 
     #[test]

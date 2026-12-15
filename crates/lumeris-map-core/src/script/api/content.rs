@@ -44,6 +44,11 @@ impl ScriptCtx {
         self.pc_mut(|p| p.race == PcRace::Dem)
     }
 
+    /// Adds `n` CL to a DEM (clamped to the max CL, with its level-up); the CL gained, 0 for a non-DEM.
+    pub fn add_cl(&mut self, n: i16) -> Result<i16, crate::script::ctx::ScriptError> {
+        self.with(|w, h| dem::add_cl(w, h.pc, n))
+    }
+
     /// Opens the Iris gacha window and waits until it closes.
     pub async fn open_iris_gacha(&mut self) -> ScriptResult {
         if self.open_window(vec![pk::iris_gacha_ui_open()], |f| f.iris_gacha = true)? {
@@ -142,6 +147,8 @@ impl ScriptCtx {
         if !self.is_dem()? {
             return Ok(());
         }
+        // a closed alpha or beta page gives its chips back before the panel opens
+        self.with(|w, h| dem::return_expired_pages(w, h.pc, chrono::Local::now().naive_local()))?;
         let p = self.pc_mut(dem::demic_window)?;
         if self.open_window(p, |f| f.demic = true)? {
             self.wait_window(DEM_POLL, |f| f.demic).await?;

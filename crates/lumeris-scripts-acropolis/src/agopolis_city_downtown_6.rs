@@ -56,15 +56,30 @@ async fn combine_coupons(ctx: &mut ScriptCtx) -> ScriptResult {
     Ok(())
 }
 
+/// Menu label, coupon cost, item, count. The official list (all but the last two) is
+/// http://manchi.extrem.ne.jp/ecohp/econline.gungho.jp/gamedata/item/extraitem/tinyticket.html
+const TRADES: &[(&str, u16, u32, u16)] = &[
+    ("Little Demon's Dress (F) (35 Coupons)", 35, 50002300, 1),
+    ("Mysterious Cat Ears: Akane (25 Coupons)", 25, 50031258, 1),
+    ("Cat Ears: Akane (25 Coupons)", 25, 50031257, 1),
+    ("Cat Ears: Mike (25 Coupons)", 25, 50031259, 1),
+    ("Mysterious Hair Catalog 1 (10 Coupons)", 10, 10020772, 1),
+    ("Mysterious Hair Catalog 2 (10 Coupons)", 10, 10020778, 1),
+    ("Cat Tail (Mike) (5 Coupons)", 5, 61021400, 1),
+    ("Cat Tail (Akane) (5 Coupons)", 5, 61020459, 1),
+    ("Mike's Baton (2 Coupons)", 2, 60072900, 1),
+    ("Tiny Medal (5 Coupons)", 5, TINY_MEDAL, 1),
+    ("Apple x10 (1 Coupon)", 1, APPLE, 10),
+];
+
 async fn exchange_items(ctx: &mut ScriptCtx) -> ScriptResult {
     ctx.say_t(131, "Here are the items available$R;for Special Exchange Coupons.$R;", TINY)?;
-    match ctx
-        .select("What would you like to exchange for?", "", &["Tiny Medal (5 Coupons)", "Apple x10 (1 Coupon)", "Cancel"])
-        .await?
-    {
-        1 => coupon_trade(ctx, 5, TINY_MEDAL, 1).await,
-        2 => coupon_trade(ctx, 1, APPLE, 10).await,
-        _ => Ok(()),
+    let mut opts: Vec<&str> = TRADES.iter().map(|t| t.0).collect();
+    opts.push("Cancel");
+    let r = ctx.select("What would you like to exchange for?", "", &opts).await?;
+    match usize::from(r).checked_sub(1).and_then(|i| TRADES.get(i)) {
+        Some(&(_, cost, item, n)) => coupon_trade(ctx, cost, item, n).await,
+        None => Ok(()),
     }
 }
 

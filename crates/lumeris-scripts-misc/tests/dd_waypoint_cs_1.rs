@@ -29,7 +29,7 @@ fn drop_item(s: &TestServer, k: lumeris_map_core::ActorKey, id: u32) {
 #[test]
 fn registry_holds_every_event() {
     let r = Registry::build(&[EVENTS]);
-    assert_eq!(EVENTS.len(), 65);
+    assert_eq!(EVENTS.len(), 69);
     for (id, name) in [
         (11004710, "Script.DailyDungeonMaster10"),
         (11004712, "Script.DailyDungeonMaster12"),

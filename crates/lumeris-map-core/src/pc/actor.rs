@@ -3,7 +3,7 @@
 use lumeris_db::actor::{ActorPc, AnotherDetail};
 use lumeris_db::buff::BuffFlag;
 use lumeris_db::data::gd;
-use lumeris_db::global::MotionType;
+use lumeris_db::global::{MotionType, PcRace};
 use lumeris_db::ids::ActorKey;
 use lumeris_db::item::ContainerType;
 use lumeris_db::persist::PaperRow;
@@ -330,6 +330,17 @@ fn stat_mut(pc: &mut ActorPc, i: usize) -> &mut u16 {
     }
 }
 
+/// Persisted `c_int` bit mask of the stats whose cap the Status Limit Breakthrough item raised to 120: bit `i` is
+/// stat `i` in STR, DEX, INT, VIT, AGI, MAG order.
+pub const STAT_LIMIT_BREAK: &str = "Stat_Limit_Break";
+
+/// The highest base value stat `i` (STR, DEX, INT, VIT, AGI, MAG order) can be raised to with bonus points: 100, or
+/// 120 once the Status Limit Breakthrough item raised it. guess: DEM characters always get 120, as a forum post
+/// (see the item source notes) says the item gives other races the DEM cap.
+pub fn stat_cap(pc: &ActorPc, i: usize) -> u16 {
+    if pc.race == PcRace::Dem || pc.c_int[STAT_LIMIT_BREAK] & (1 << i) != 0 { 120 } else { 100 }
+}
+
 /// Handles stats up (0x0208).
 pub fn on_stats_up(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
     let ups = parse_stats(p)?;
@@ -338,6 +349,10 @@ pub fn on_stats_up(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
         // capped at 1000 steps; points run out long before, so the output is the same
         for _ in 0..n.min(1000) {
             let pc = w.pc_mut(k)?;
+            // security: a stat at its cap takes no more points, whatever the client asks
+            if *stat_mut(pc, i) >= stat_cap(pc, i) {
+                break;
+            }
             let need = lumeris_db::status::required_bonus_point(*stat_mut(pc, i));
             if pc.stats_point() >= need {
                 let left = pc.stats_point() - need;
@@ -581,7 +596,7 @@ pub fn on_player_greetings(w: &mut World, sid: SessionId, p: &mut Packet) -> HRe
     send_system_text(w, tsid, &format!("{my_name} is greeting you~"));
 
     let account = w.session(sid)?.account.as_ref().map_or(0, |a| a.account_id) as i32;
-    let factor = crate::timed::EPBoost::factor(w.pc(t)?, now);
+    let ep = crate::timed::EPBoost::gain(w.pc(t)?, 10, now);
     let tp = w.pc_mut(t)?;
     let day = today("%Y-%m-%d");
     if tp.a_str["GreetingDailyReset2"] != day {
@@ -594,9 +609,7 @@ pub fn on_player_greetings(w: &mut World, sid: SessionId, p: &mut Packet) -> HRe
         e.insert(0);
         if tp.a_int["TodayGreetedCount"] < 1 {
             tp.a_int["TodayGreetedCount"] += 1;
-            // the EP gain sends no update, so it is silent;
-            // `10 * (1 + factor)` in f32, widened to f64 only for the rounding (half to even)
-            let ep = f64::from(10.0f32 * (1.0 + factor)).round_ties_even() as u32;
+            // the EP gain sends no update, so it is silent
             tp.ep = tp.ep.wrapping_add(ep).min(tp.max_ep);
         }
     }

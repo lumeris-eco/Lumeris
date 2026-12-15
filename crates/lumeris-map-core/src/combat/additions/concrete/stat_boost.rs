@@ -10,7 +10,12 @@ use crate::world::World;
 
 /// A stat boost of `d` (str, vit, mag, int, dex, agi, hp, mp, sp); no skill.
 pub fn stat_boost(lifetime: i32, d: StatDeltas) -> Buff {
-    let mut b = new_buff("StatBoost", None, lifetime, lifetime, Class::StatBoost);
+    named_stat_boost("StatBoost", lifetime, d)
+}
+
+/// [`stat_boost`] under addition `name`.
+pub fn named_stat_boost(name: &str, lifetime: i32, d: StatDeltas) -> Buff {
+    let mut b = new_buff(name, None, lifetime, lifetime, Class::StatBoost);
     b.beh.push(Box::new(StatBoostBeh(d)));
     b
 }

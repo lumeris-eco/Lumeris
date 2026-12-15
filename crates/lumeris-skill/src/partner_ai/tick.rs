@@ -99,21 +99,7 @@ impl PartnerAiState {
                 let gap = len(px, py, mx, my);
                 let fighting = self.has_live_enemy_target(w);
                 if gap > 6000.0 || (gap > 3500.0 && !fighting) {
-                    // RNG: free cell near the master (0 or 2 draws)
-                    let (tx, ty) = find_free_coord(w, pmap, mx, my, &[self.partner]);
-                    self.back_timer = now + Duration::from_millis(800);
-                    let keep = [PartnerAiState::id_of(w, self.owner(w)), PartnerAiState::id_of(w, Some(mk))];
-                    let keys: Vec<_> = self.hate.keys().copied().collect();
-                    for hid in keys {
-                        if !keep.contains(&Some(hid)) {
-                            self.hate.remove(&hid);
-                        }
-                    }
-                    if let Some(Ok(o)) = self.owner(w).map(|o| w.pc_mut(o)) {
-                        o.partner_target = None;
-                    }
-                    self.commands.remove(&CmdName::Chase);
-                    self.move_partner(w, [tx, ty, 0], dir, speed, true, SMOKE);
+                    self.smoke_to_master(w, now, mk, (mx, my, pmap), dir, speed);
                 }
             }
             if idle.num_minutes() >= 30
@@ -182,6 +168,51 @@ impl PartnerAiState {
         for k in gone {
             self.commands.remove(&k);
         }
+    }
+
+    /// Jumps the partner to a free cell next to the master with the smoke effect: every hate entry but owner and
+    /// master and the owner's partner target are dropped, the chase ends. RNG: free cell near the master (0 or 2 draws).
+    fn smoke_to_master(&mut self, w: &mut World, now: Instant, mk: ActorKey, (mx, my, map): (i16, i16, u32), dir: u16, speed: u16) {
+        let (tx, ty) = find_free_coord(w, map, mx, my, &[self.partner]);
+        self.back_timer = now + Duration::from_millis(800);
+        let keep = [PartnerAiState::id_of(w, self.owner(w)), PartnerAiState::id_of(w, Some(mk))];
+        let keys: Vec<_> = self.hate.keys().copied().collect();
+        for hid in keys {
+            if !keep.contains(&Some(hid)) {
+                self.hate.remove(&hid);
+            }
+        }
+        if let Some(Ok(o)) = self.owner(w).map(|o| w.pc_mut(o)) {
+            o.partner_target = None;
+        }
+        self.commands.remove(&CmdName::Chase);
+        self.move_partner(w, [tx, ty, 0], dir, speed, true, SMOKE);
+    }
+
+    /// The owner cannot be reached on foot (the path toward it ends short): the partner jumps to the master instead
+    /// of walking a partial path; on standby or inside the 800 ms jump debounce it waits. True when the path does not
+    /// reach, so the caller does not walk it.
+    pub(crate) fn smoke_if_unreachable(&mut self, w: &mut World, path: &[(u8, u8)], x: i16, y: i16) -> bool {
+        let now = Instant::now();
+        let Some(mk) = self.master else { return false };
+        let (Some((mx, my, map)), Some(a)) = (pos(w, mk), w.resolve(self.partner)) else { return false };
+        let (dir, speed) = (a.actor.dir, a.actor.speed());
+        let Some(info) = w.maps.get(&map).map(|m| m.info) else { return false };
+        let to = (lumeris_db::global::pos_x16to8(x, info.width), lumeris_db::global::pos_y16to8(y, info.height));
+        if path.last().is_some_and(|&(cx, cy)| cx.abs_diff(to.0) <= 1 && cy.abs_diff(to.1) <= 1) {
+            self.owner_blocked = false;
+            return false;
+        }
+        self.owner_blocked = self.owner_jump_held(w, now);
+        if !self.owner_blocked {
+            self.smoke_to_master(w, now, mk, (mx, my, map), dir, speed);
+        }
+        true
+    }
+
+    /// The jump to the master waits: on standby or inside the 800 ms jump debounce.
+    pub(crate) fn owner_jump_held(&self, w: &World, now: Instant) -> bool {
+        now <= self.back_timer || self.p(w).is_some_and(|p| p.standby_until > lumeris_map_core::partner::now())
     }
 
     /// Moves the partner (`move_actor` with `MoveKind::Start`) and applies the AI side of the APPEAR/DISAPPEAR events

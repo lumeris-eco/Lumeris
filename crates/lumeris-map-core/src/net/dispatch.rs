@@ -190,7 +190,8 @@ pub fn route(op: u16) -> Option<(Gate, Route)> {
         0x1AF5 => (Gate::InWorld, Route::Sync(crate::social::community::on_bbs_close)), // c-community-bbs-close
         0x1AFE => (Gate::InWorld, Route::Async(crate::social::community::on_bbs_post)), // c-community-bbs-post
         0x1B08 => (Gate::InWorld, Route::Async(crate::social::community::on_bbs_request_page)), // c-community-bbs-request-page
-        0x1B80 => (Gate::InWorld, Route::Sync(crate::social::community::on_recruit_list_open)), // c-community-recruit-list-open
+        // this client sends 0x1B80 only from the World Status > Faction Power menu (the recruit window uses 0x1B8A..)
+        0x1B80 => (Gate::InWorld, Route::Sync(crate::content::knight_army::on_faction_power_open)), // c-faction-power
         0x1B8A => (Gate::InWorld, Route::Sync(crate::social::community::on_recruit_create)), // c-community-recruit-create
         0x1B94 => (Gate::InWorld, Route::Sync(crate::social::community::on_recruit_delete)), // c-community-recruit-delete
         0x1B9E => (Gate::InWorld, Route::Sync(crate::social::community::on_recruit)), // c-community-recruit

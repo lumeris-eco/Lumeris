@@ -13,6 +13,9 @@ use tokio::time::Instant;
 use super::state::{CmdStatus, PartnerAiState, Walk, flag};
 use super::{get_dir, len, pos};
 
+/// How close the partner follows its owner: about one cell, whatever its attack range.
+pub(crate) const FOLLOW_STOP: f64 = 150.0;
+
 impl PartnerAiState {
     /// Path from the partner to `(x, y)` on the partner's own map; positions are 16-bit map coordinates.
     pub(crate) fn path_to(&self, w: &World, x: i16, y: i16) -> Vec<(u8, u8)> {
@@ -86,13 +89,15 @@ impl PartnerAiState {
             c.status = CmdStatus::Finished;
             return;
         }
+        let owner = self.owner(w).filter(|&o| w.resolve(o).is_some());
         let mut chase = dest;
         if self.ai_mode(w) == 1
-            && let Some(o) = self.owner(w).filter(|&o| w.resolve(o).is_some())
+            && let Some(o) = owner
             && self.hate.is_empty()
         {
             chase = o;
         }
+        let to_owner = owner.is_some_and(|o| o.id == chase.id);
         let (Some(size), Some((px, py, map)), Some((cx, cy, cmap))) = (self.size(w), pos(w, self.partner), pos(w, chase)) else {
             c.status = CmdStatus::Finished;
             return;
@@ -100,7 +105,8 @@ impl PartnerAiState {
         let speed = w.resolve(self.partner).map_or(0, |a| a.actor.speed());
         let run_away = self.flag(flag::RUN_AWAY);
         // RNG: the RUN_AWAY draw, then `find_free_coord`
-        if len(px, py, cx, cy) <= f64::from(size * 150.0) && (!run_away || w.rnd(0, 99) < 70) {
+        let stop = if to_owner { FOLLOW_STOP } else { f64::from(size * 150.0) };
+        if len(px, py, cx, cy) <= stop && (!run_away || w.rnd(0, 99) < 70) {
             (c.x, c.y) = find_free_coord(w, map, px, py, &[self.partner]);
             if (c.x, c.y) == (px, py) || run_away {
                 c.status = CmdStatus::Finished;
@@ -132,13 +138,18 @@ impl PartnerAiState {
             }
             self.move_partner(w, d, dir(c, d), speed / 20, true, MoveType::RUN);
             let (px, py, _) = pos(w, self.partner).unwrap_or((px, py, map));
-            if len(px, py, cx, cy) > f64::from(50.0 + size * 100.0) && !run_away {
+            let repath = if to_owner { FOLLOW_STOP } else { f64::from(50.0 + size * 100.0) };
+            if len(px, py, cx, cy) > repath && !run_away {
                 if map != cmap {
                     c.status = CmdStatus::Finished;
                     return;
                 }
                 c.path = self.path_to(w, cx, cy);
                 c.index = -1;
+                if to_owner && self.smoke_if_unreachable(w, &c.path, cx, cy) {
+                    c.status = CmdStatus::Finished;
+                    return;
+                }
             } else {
                 c.status = CmdStatus::Finished;
                 return;

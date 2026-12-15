@@ -73,12 +73,17 @@ pub trait PartnerAi: Send + 'static {
     /// Sets the next update to now; re-arms the partner's runner task.
     fn wake_now(&mut self, w: &mut World);
     fn stop_attacking(&mut self, w: &mut World);
+    /// Clears every custom-AI row timer and the sheet throttle, so each row may fire on the next evaluation; a call
+    /// within 2 s of the last reset does nothing.
+    fn reset_rule_timers(&mut self);
     fn on_seen_skill_use(&mut self, w: &mut World, arg: &SkillArg);
     fn on_skill_cast_complete(&mut self, w: &mut World, arg: SkillArg);
     /// The master attacked `target`.
     fn on_master_attack(&mut self, w: &mut World, target: ActorKey);
     /// The partner was attacked.
     fn on_attack(&mut self, w: &mut World, attacker: ActorKey, arg: &SkillArg);
+    /// `attacker` dealt `damage` to the partner itself.
+    fn on_self_attacked(&mut self, w: &mut World, attacker: ActorKey, damage: i32);
     /// One tick under the world lock; returns the next due instant (None = paused).
     fn tick(&mut self, w: &mut World, now: Instant) -> Option<Instant>;
     /// The path was interrupted: Move and Chase re-path from the partner's cell.

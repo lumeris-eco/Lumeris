@@ -59,11 +59,7 @@ impl PgFixture {
 
     pub async fn drop_db(self) {
         self.db.pool().close().await;
-        let sql = format!("DROP DATABASE \"{}\" WITH (FORCE)", self.name);
-        sqlx::query(sqlx::AssertSqlSafe(sql))
-            .execute(&self.admin)
-            .await
-            .unwrap();
+        lumeris_db::pg::drop_database(&self.admin, &self.name).await.unwrap();
     }
 }
 

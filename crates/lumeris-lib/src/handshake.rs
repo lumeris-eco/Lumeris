@@ -74,11 +74,15 @@ impl SigningKey {
         if !(64..=HANDSHAKE_SIGNATURE_LEN).contains(&modulus_len) {
             return None;
         }
-        Some(Self {
+        let key = Self {
             modulus,
             private_exponent,
             modulus_len,
-        })
+        };
+        // blinding needs the public exponent the client checks with: a key that does not match it is refused
+        let m = BigUint::from(0x1234_5678u32);
+        let e = BigUint::from(PUBLIC_EXPONENT);
+        (m.modpow(&key.private_exponent, &key.modulus).modpow(&e, &key.modulus) == m).then_some(key)
     }
 
     /// Reads the key from `LUMERIS_HANDSHAKE_N` and `LUMERIS_HANDSHAKE_D`. Absent or malformed values disable the
@@ -109,8 +113,16 @@ impl SigningKey {
         ]);
         encoded.extend_from_slice(&digest);
 
-        let signature =
-            BigUint::from_bytes_be(&encoded).modpow(&self.private_exponent, &self.modulus);
+        // security: RSA blinding, so the time of the private-key step does not follow the (known) message
+        let n = &self.modulus;
+        let (r, r_inv) = loop {
+            let r = BigUint::from_bytes_be(&rand::random::<[u8; HANDSHAKE_SIGNATURE_LEN]>()) % n;
+            if let Some(inv) = r.modinv(n) {
+                break (r, inv);
+            }
+        };
+        let blinded = BigUint::from_bytes_be(&encoded) * r.modpow(&BigUint::from(PUBLIC_EXPONENT), n) % n;
+        let signature = blinded.modpow(&self.private_exponent, n) * r_inv % n;
         let mut bytes = signature.to_bytes_be();
         let mut out = vec![0u8; self.modulus_len - bytes.len()];
         out.append(&mut bytes);
@@ -118,8 +130,31 @@ impl SigningKey {
     }
 }
 
-/// 0xF101 reply: the echoed challenge followed by its signature.
-pub fn signed_handshake_reply(key: &SigningKey, challenge: &[u8]) -> Vec<u8> {
+/// Public exponent of the handshake key (the client verifies with it).
+const PUBLIC_EXPONENT: u32 = 65537;
+/// security: signatures per second for the whole process. Connections are capped per IP, but each new one could still
+/// ask for an RSA op before login; past this budget the challenge goes unanswered and the client retries.
+const SIGNATURES_PER_SECOND: u32 = 20;
+
+fn take_signature_budget() -> bool {
+    static BUDGET: std::sync::Mutex<Option<(std::time::Instant, u32)>> = std::sync::Mutex::new(None);
+    take_budget(&mut BUDGET.lock().unwrap_or_else(|e| e.into_inner()), std::time::Instant::now())
+}
+
+fn take_budget(b: &mut Option<(std::time::Instant, u32)>, now: std::time::Instant) -> bool {
+    let (start, used) = b.get_or_insert((now, 0));
+    if now.duration_since(*start).as_secs() >= 1 {
+        (*start, *used) = (now, 0);
+    }
+    *used += 1;
+    *used <= SIGNATURES_PER_SECOND
+}
+
+/// 0xF101 reply: the echoed challenge followed by its signature; `None` past the per-second signature budget.
+pub fn signed_handshake_reply(key: &SigningKey, challenge: &[u8]) -> Option<Vec<u8>> {
+    if !take_signature_budget() {
+        return None;
+    }
     let signature = key.sign(challenge);
     let mut p = new_packet(
         C_SIGNED_HANDSHAKE,
@@ -127,7 +162,7 @@ pub fn signed_handshake_reply(key: &SigningKey, challenge: &[u8]) -> Vec<u8> {
     );
     p.put_bytes_at(&challenge[..HANDSHAKE_CHALLENGE_LEN], 2);
     p.put_bytes_at(&signature, 2 + HANDSHAKE_CHALLENGE_LEN);
-    p.data
+    Some(p.data)
 }
 
 /// 0x0002: result is always OK, then 6 version bytes; the packet is 10 bytes.
@@ -160,7 +195,7 @@ mod tests {
     fn signed_handshake_round_trip() {
         let key = SigningKey::from_hex(TEST_N, TEST_D).unwrap();
         let challenge = [0x11u8; HANDSHAKE_CHALLENGE_LEN];
-        let reply = signed_handshake_reply(&key, &challenge);
+        let reply = signed_handshake_reply(&key, &challenge).unwrap();
         assert_eq!(reply.len(), 2 + HANDSHAKE_CHALLENGE_LEN + key.modulus_len);
         assert_eq!(&reply[0..2], &C_SIGNED_HANDSHAKE.to_be_bytes());
         assert_eq!(&reply[2..30], &challenge);
@@ -186,5 +221,20 @@ mod tests {
         hash.update(HANDSHAKE_MARKER);
         hash.update(challenge);
         assert_eq!(&encoded[encoded.len() - 32..], hash.finalize().as_slice());
+    }
+
+    #[test]
+    fn key_must_match_the_public_exponent() {
+        // a private exponent that is not the inverse of 65537 for this modulus
+        assert!(SigningKey::from_hex(TEST_N, "10001").is_none());
+    }
+
+    #[test]
+    fn signature_budget_resets_each_second() {
+        let t = std::time::Instant::now();
+        let mut b = None;
+        assert!((0..SIGNATURES_PER_SECOND).all(|_| take_budget(&mut b, t)));
+        assert!(!take_budget(&mut b, t));
+        assert!(take_budget(&mut b, t + std::time::Duration::from_secs(1)));
     }
 }

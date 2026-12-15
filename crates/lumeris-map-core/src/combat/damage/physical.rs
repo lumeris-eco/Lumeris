@@ -625,6 +625,7 @@ fn target_reductions(w: &mut World, s: ActorKey, t: ActorKey, element: Element, 
     if tst.physical_rate_iris < 100 {
         *damage = iris(*damage, tst.physical_rate_iris);
     }
+    *damage = crate::timed::boost::wind_guardian_cut(w, t, *damage);
     if has(w, t, "DamageNullify") {
         *damage = 0;
     }

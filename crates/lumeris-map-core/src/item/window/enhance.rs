@@ -625,6 +625,7 @@ pub fn on_item_master_enhance_confirm(w: &mut World, sid: SessionId, p: &mut Pac
     };
     if let Some(it) = w.pc_mut(pc)?.inventory.get_item_mut(slot) {
         it.potential = true;
+        it.potential_bonus = Some((idx as u8, v));
         it.stats[idx] = it.stats[idx].wrapping_add(v);
     }
     crate::world::broadcast::send_effect(w, pc, 5145);

@@ -293,7 +293,7 @@ fn garden_rope(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 ctx.say_npc_t(MARTHA, 131, "Got all the info on the Airship Garden?$R;$RThen,$R;let me send you to the next location by Airship Garden!$R;", "Martha")?;
                 let x = ctx.random(171, 174)? as u8;
                 let y = ctx.random(100, 103)? as u8;
-                ctx.warp(100250001, x, y)?;
+                ctx.warp(10025001, x, y)?;
             }
             3 => {
                 ctx.say_npc_t(MARTHA, 131, "Got it.$R;I'll send you to the city.$R;$R;Titus is on the bridge,$R;ask him for the rest!$R;$PGood luck!!$R;", "Martha")?;

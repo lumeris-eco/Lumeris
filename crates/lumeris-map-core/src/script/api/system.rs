@@ -169,4 +169,20 @@ impl ScriptCtx {
             }
         })
     }
+
+    /// Voice Machine: a whole-chat line (`chat_whole`) to every online session on the PC's map.
+    pub fn broadcast_map_chat(&mut self, sender: &str, content: &str) -> Result<(), ScriptError> {
+        let b = crate::packets::social::chat::chat_whole(sender, content);
+        self.with(|w, h| {
+            let map = w.pc(h.pc).map_err(|_| ScriptError::PcGone)?.map_id;
+            let on_map: Vec<_> = w
+                .online_players()
+                .filter(|&s| w.session_pc(s).ok().and_then(|k| w.pc(k).ok()).is_some_and(|p| p.map_id == map))
+                .collect();
+            for s in on_map {
+                w.send(s, b.clone());
+            }
+            Ok(())
+        })?
+    }
 }

@@ -188,8 +188,7 @@ impl SoakServer {
     async fn stop(mut self) {
         shutdown::shutdown(self.srv.clone(), self.writer.take()).await;
         self.db.pool().close().await;
-        let sql = format!("DROP DATABASE \"{}\" WITH (FORCE)", self.db_name);
-        sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&self.admin).await.unwrap();
+        lumeris_db::pg::drop_database(&self.admin, &self.db_name).await.unwrap();
     }
 }
 

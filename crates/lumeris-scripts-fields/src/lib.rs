@@ -14,6 +14,7 @@ pub mod iron_volcano_10064000_iron_volcano_1;
 pub mod killer_bee_mountain_path_20004002_bee_s_1;
 pub mod moo_moo_plains_10056000_moomoo_grassland_1;
 pub mod mystery_group_fortress_30131002_pirate_s_1;
+pub mod oracle_wind_cave;
 pub mod orchard_forest_10030000_forest_of_fruits_1;
 pub mod pastel_street_10017000_far_east_highway_1;
 pub mod relus_snowfield_10002000_snopp_snowfield_1;
@@ -35,6 +36,7 @@ pub static SETS: &[&[EventDef]] = &[
     killer_bee_mountain_path_20004002_bee_s_1::EVENTS,
     moo_moo_plains_10056000_moomoo_grassland_1::EVENTS,
     mystery_group_fortress_30131002_pirate_s_1::EVENTS,
+    oracle_wind_cave::EVENTS,
     orchard_forest_10030000_forest_of_fruits_1::EVENTS,
     pastel_street_10017000_far_east_highway_1::EVENTS,
     relus_snowfield_10002000_snopp_snowfield_1::EVENTS,

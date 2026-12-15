@@ -83,7 +83,11 @@ fn statue(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             },
             _ => return Ok(()),
         };
-        ctx.set_golem_type(t)
+        if !ctx.set_golem_type(t)? {
+            // guess: the refusal line; the permission item is sold in the item shop
+            ctx.say(0, "A 'Golem Gathering Permission' is needed$R;to give the collect task.$R;")?;
+        }
+        Ok(())
     })
 }
 

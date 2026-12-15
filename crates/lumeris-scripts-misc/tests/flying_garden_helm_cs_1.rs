@@ -5,6 +5,7 @@ mod support;
 
 use lumeris_db::econ::garden::{FGarden as Garden, FGardenSlot};
 use lumeris_db::ids::ActorKey;
+use lumeris_map_core::timed::boost::NO_FUEL;
 use lumeris_map_core::world::instance::{InstanceCreator, create_map_instance};
 use lumeris_map_core::world::map_change::send_actor_to_map;
 use lumeris_scripts::flags::FGarden;
@@ -132,5 +133,24 @@ async fn take_off_refused_without_fuel() {
     a.activate(&s, HELM).await;
     has(&a.select(1).await, 0x05DD);
     assert_eq!((fuel(&s, k), s.step(|w| w.pc(k).unwrap().map_id)), (4, map));
+    s.stop().await;
+}
+
+/// No Morg Fuel: with the window running the garden flies on 4 fuel and burns none.
+#[tokio::test]
+async fn take_off_burns_no_fuel_with_no_morg_fuel() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "erin").await;
+    let k = board(&s, &mut a, 4).await;
+    s.step(|w| w.pc_mut(k).unwrap().c_str[NO_FUEL.expiry] = "2999-01-01 00:00:00".into());
+    a.activate(&s, HELM).await;
+    a.select(1).await;
+    has(&a.select(1).await, 0x05DD);
+    // the take-off stows the rope and disposes the garden instance
+    let garden = s.step(|w| w.pc(k).unwrap().fgarden.as_ref().unwrap().map_id);
+    assert_eq!((fuel(&s, k), garden), (4, 0));
     s.stop().await;
 }

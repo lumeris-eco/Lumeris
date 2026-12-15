@@ -34,7 +34,7 @@ pub enum BlobError {
 pub(super) type Result<T> = std::result::Result<T, BlobError>;
 
 pub(super) const INVENTORY_VERSION: u16 = 6;
-const ITEM_VERSION: u16 = 11;
+const ITEM_VERSION: u16 = 12;
 const MAX_STACK: u16 = 9999;
 
 const BINARY_TICKS_MASK: i64 = 0x3FFF_FFFF_FFFF_FFFF;
@@ -56,7 +56,9 @@ pub fn new_item(id: u32, durability: u16, stack: u16) -> Item {
 impl Item {
     pub fn encode(&self, out: &mut Vec<u8>) {
         let mut w = |b: &[u8]| out.extend_from_slice(b);
-        w(&ITEM_VERSION.to_le_bytes());
+        // v12 only for an item with a potential roll, so every other item keeps its v11 bytes
+        let ver: u16 = if self.potential_bonus.is_some() { ITEM_VERSION } else { 11 };
+        w(&ver.to_le_bytes());
         // v1
         w(&self.id.to_le_bytes());
         w(&self.durability.to_le_bytes());
@@ -116,9 +118,14 @@ impl Item {
             self.mag_enhance,
             self.dye,
         ]);
+        // v12
+        if let Some((i, v)) = self.potential_bonus {
+            w(&[i]);
+            w(&v.to_le_bytes());
+        }
     }
 
-    /// Decodes one item record, returning it and the number of bytes used. Versions 1..=11 are read per their
+    /// Decodes one item record, returning it and the number of bytes used. Versions 1..=12 are read per their
     /// `>= n` gates; missing sections keep `Item::default()` values, with rental time [`DEFAULT_RENTAL_TIME`].
     pub fn decode(buf: &[u8]) -> Result<(Item, usize)> {
         let mut r = Reader { buf, pos: 0 };
@@ -251,6 +258,9 @@ impl Reader<'_> {
         }
         if v >= 11 {
             it.dye = self.u8()?;
+        }
+        if v >= 12 {
+            it.potential_bonus = Some((self.u8()?, self.i16()?));
         }
         Ok(it)
     }
@@ -498,6 +508,33 @@ mod tests {
     }
 
     #[test]
+    fn potential_roll_roundtrips_as_v12_and_resets() {
+        let mut it = new_item(7, 5, 1);
+        it.stats[26] = 3;
+        it.potential = true;
+        it.potential_bonus = Some((26, -2));
+        it.stats[26] -= 2;
+        let mut out = Vec::new();
+        it.encode(&mut out);
+        assert_eq!(out[..2], [12, 0]);
+        assert_eq!(out.len(), 188 + 3);
+        assert_eq!(Item::decode(&out), Ok((it.clone(), out.len())));
+        // released abilities lock the roll in
+        let mut locked = it.clone();
+        locked.release = true;
+        assert!(!locked.reset_potential());
+        assert!(it.reset_potential());
+        assert_eq!((it.stats[26], it.potential, it.potential_bonus), (3, false, Option::None));
+        assert!(!it.reset_potential());
+        let mut out = Vec::new();
+        it.encode(&mut out);
+        assert_eq!(out[..2], [11, 0]);
+        // a potential item from an older blob has no recorded roll and is not reset
+        it.potential = true;
+        assert!(!it.reset_potential());
+    }
+
+    #[test]
     fn decode_v1_keeps_defaults() {
         let v1: Vec<u8> = [&le(&[(1, 2)])[..], &golden_item()[2..85]].concat();
         let (it, n) = Item::decode(&v1).unwrap();
@@ -515,7 +552,7 @@ mod tests {
     #[test]
     fn decode_rejects_bad_version_and_truncation() {
         assert_eq!(Item::decode(&[0, 0]), Err(BlobError::ItemVersion(0)));
-        assert_eq!(Item::decode(&[12, 0]), Err(BlobError::ItemVersion(12)));
+        assert_eq!(Item::decode(&[13, 0]), Err(BlobError::ItemVersion(13)));
         assert_eq!(Item::decode(b"BZh9"), Err(BlobError::ItemVersion(0x5A42)));
         let g = golden_item();
         assert_eq!(Item::decode(&g[..187]), Err(BlobError::Truncated));

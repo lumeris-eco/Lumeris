@@ -14,7 +14,7 @@ use lumeris_map_core::world::World;
 use lumeris_map_core::world::spatial::find_free_coord;
 use tokio::time::Instant;
 
-use super::state::{AttackTask, Cmd, CmdName, PartnerAiState, flag};
+use super::state::{AttackTask, Cmd, CmdName, CmdStatus, PartnerAiState, flag};
 use super::{get_dir, len, map_actor, pos};
 
 /// Maps a basic AI mode of a custom sheet to the runtime mode.
@@ -66,11 +66,11 @@ impl PartnerAiState {
             || self.has_task(w, "SkillCast"))
     }
 
-    /// Whether the partner may use a skill now.
-    pub(crate) fn can_use_skill(&self, w: &World) -> bool {
+    /// Whether the partner may use a skill now; silence refuses only magic skills (`magical`).
+    pub(crate) fn can_use_skill(&self, w: &World, magical: bool) -> bool {
         let Some(a) = w.resolve(self.partner) else { return false };
         let b = &a.actor.buff;
-        ![BuffFlag::Silence, BuffFlag::Stun, BuffFlag::Stone, BuffFlag::Frozen].iter().any(|f| b.test(*f))
+        !((magical && b.test(BuffFlag::Silence)) || [BuffFlag::Stun, BuffFlag::Stone, BuffFlag::Frozen].iter().any(|f| b.test(*f)))
     }
 
     /// True when an online PC on the partner's map is among its visible actors.
@@ -140,8 +140,8 @@ impl PartnerAiState {
     }
 
     /// Scans the visible actors for the nearest reachable enemy within 1000 and adds it to the hate table. A
-    /// partner's master is a PC, so there is no Symbol or shadow handling.
-    fn check_aggro(&mut self, w: &mut World) {
+    /// partner's master is a PC, so there is no shadow handling; defence-war symbols are never picked.
+    pub(crate) fn check_aggro(&mut self, w: &mut World) {
         self.prune_far_hate(w);
         if let Some(m) = Self::id_of(w, self.master)
             && !self.hate.contains_key(&m)
@@ -151,7 +151,7 @@ impl PartnerAiState {
         let Some(a) = w.resolve(self.partner) else { return };
         let (px, py, map, zombie) = (a.actor.x, a.actor.y, a.actor.map_id, a.actor.buff.test(BuffFlag::Zombie));
         let visible = a.actor.visible_actors.clone();
-        let (mut best, mut distance) = (None, f64::MAX);
+        let mut cands = Vec::new();
         for id in visible {
             let Some(k) = map_actor(w, map, id) else { continue };
             let Some(i) = w.resolve(k) else { continue };
@@ -164,23 +164,26 @@ impl PartnerAiState {
             if (!zombie && ty != ActorType::Mob) || matches!(ty, ActorType::Shadow | ActorType::Pet | ActorType::Pc) {
                 continue;
             }
-            if ty == ActorType::Mob && (hooks().ai.state)(w, k).and_then(|s| s.master) == self.master {
+            if ty == ActorType::Mob
+                && ((hooks().ai.state)(w, k).and_then(|s| s.master) == self.master || lumeris_map_core::combat::skill_util::is_symbol_mob(w, k))
+            {
                 continue;
             }
+            // only a candidate within 1000 can be picked, so farther ones are never pathed
             let l = len(i.actor.x, i.actor.y, px, py);
-            if l < distance {
-                let Some(info) = w.maps.get(&map).map(|m| m.info) else { continue };
-                let to = (pos_x16to8(i.actor.x, info.width), pos_y16to8(i.actor.y, info.height));
-                let path = crate::path::find_path(info, (pos_x16to8(px, info.width), pos_y16to8(py, info.height)), to);
-                // a candidate needs a path that reaches its cell
-                if path.last() == Some(&to) {
-                    distance = l;
-                    best = Some(id);
-                }
+            if l <= 1000.0 {
+                cands.push((l, id, i.actor.x, i.actor.y));
             }
         }
-        if distance <= 1000.0
-            && let Some(b) = best
+        let Some(info) = w.maps.get(&map).map(|m| m.info) else { return };
+        let from = (pos_x16to8(px, info.width), pos_y16to8(py, info.height));
+        // nearest first (stable: the first visible one wins a tie); the first one with a path that reaches its cell
+        cands.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let best = cands.into_iter().find_map(|(_, id, x, y)| {
+            let to = (pos_x16to8(x, info.width), pos_y16to8(y, info.height));
+            (crate::path::find_path(info, from, to).last() == Some(&to)).then_some(id)
+        });
+        if let Some(b) = best
             && !self.hate.contains_key(&b)
         {
             self.hate.insert(b, 20);
@@ -191,6 +194,8 @@ impl PartnerAiState {
     /// skill `rnd(0, 99)` [+ pick], `find_free_coord`, `new_chase`, the in-reach `rnd(0, 99)`.
     pub(crate) fn attack_update(&mut self, w: &mut World) {
         let now = Instant::now();
+        // a hated actor that is gone or beyond the 2000 chase ceiling is dropped in every mode
+        self.prune_far_hate(w);
         let Some(p) = self.p(w) else { return };
         let (ai_mode, mut rt_mode) = (p.ai_mode, runtime_mode(p));
         if matches!(ai_mode, 3 | 4) {
@@ -262,9 +267,10 @@ impl PartnerAiState {
             self.commands.remove(&CmdName::Chase);
         }
         let Some(size) = self.size(w) else { return };
-        let reach = f64::from(size * 150.0);
-        let (Some((px, py, map)), Some((dx, dy, _))) = (pos(w, self.partner), pos(w, dest)) else { return };
         let following_owner = is_owner(dest);
+        // the attack range sets how close the partner gets to an enemy; it follows the owner about one cell behind
+        let reach = if following_owner { super::moves::FOLLOW_STOP } else { f64::from(size * 150.0) };
+        let (Some((px, py, map)), Some((dx, dy, _))) = (pos(w, self.partner), pos(w, dest)) else { return };
         let enemy_in_range = !is_owner(dest) && len(px, py, dx, dy) <= reach;
         if !enemy_in_range && !following_owner && (self.atk.x, self.atk.y) != (px, py) {
             // RNG: settle-nudge `find_free_coord`
@@ -288,12 +294,35 @@ impl PartnerAiState {
         let d = len(px, py, dx, dy);
         if d > reach {
             let ceiling = if following_owner { 6000.0 } else { 2000.0 };
+            if d >= ceiling && !following_owner {
+                // an enemy beyond the chase ceiling is given up: the next tick follows the owner again
+                self.hate.remove(&dest.id);
+                if let Some(Ok(pc)) = owner.map(|o| w.pc_mut(o))
+                    && pc.partner_target.is_some_and(|t| t.id == dest.id)
+                {
+                    pc.partner_target = None;
+                }
+                self.stop_attack_task(w);
+                self.attack = None;
+                return;
+            }
+            // an owner found unreachable is not searched for again until the held jump can run
+            if following_owner && self.owner_blocked && self.owner_jump_held(w, now) {
+                return;
+            }
             if d < ceiling && self.attack_stun.is_none_or(|t| t < now) {
                 // RNG: `new_chase` (RUN_AWAY draws only)
                 let c = self.new_chase(w, dest);
-                self.commands.insert(CmdName::Chase, Cmd::Walk(c));
                 self.stop_attack_task(w);
                 self.atk.attacking = false;
+                if following_owner
+                    && c.status == CmdStatus::Init
+                    && !self.flag(flag::RUN_AWAY)
+                    && self.smoke_if_unreachable(w, &c.path, c.x, c.y)
+                {
+                    return;
+                }
+                self.commands.insert(CmdName::Chase, Cmd::Walk(c));
             }
         } else {
             // intentional: `rnd(0, 99) < 100` is always true but uses one draw

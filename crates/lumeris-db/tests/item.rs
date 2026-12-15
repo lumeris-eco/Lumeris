@@ -505,6 +505,8 @@ fn small_tables() {
     let x = t.transforms.get(142).unwrap();
     assert_eq!((x.product, x.stuffs.as_slice()), (10178050, &[10178000][..]));
     assert!(t.transforms.get(21).is_none());
+    let flag = |id| t.transforms.get(id).unwrap().cond_flag;
+    assert_eq!((flag(22), flag(27), flag(55), flag(62)), (None, Some(0x5f38), None, Some(0x8b28)));
     let x = t.transforms.get(23).unwrap();
     assert_eq!(
         (x.product, x.stuffs.as_slice()),

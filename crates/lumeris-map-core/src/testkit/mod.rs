@@ -57,7 +57,64 @@ pub fn fixture() -> GameData {
     let chip = lumeris_db::econ::shop::ShopChip { item_id: FIXTURE_CHIP_HIGH, exp: 1, jexp: 1, description: None };
     high.items.insert(FIXTURE_CHIP_HIGH, chip, lumeris_db::data::table::Dup::FirstWins);
     gd.econ.chip_shop.categories.insert(2, high, lumeris_db::data::table::Dup::FirstWins);
+    partner_ai_fixture(&mut gd);
     gd
+}
+
+/// Partner custom-AI fixture skill: attack, range 3, 10 MP.
+pub const FIXTURE_ATTACK_SKILL: u32 = 9_990_001;
+/// Partner custom-AI fixture skill: magic support, range 3, 10 MP.
+pub const FIXTURE_SUPPORT_SKILL: u32 = 9_990_002;
+/// Partner fixture passive skill.
+pub const FIXTURE_PASSIVE_SKILL: u32 = 9_990_003;
+/// Partner custom-AI fixture skill: self-centred attack (target 1), range 0, 10 SP.
+pub const FIXTURE_SELF_ATTACK_SKILL: u32 = 9_990_004;
+/// Partner custom-AI fixture skill: magic revive (dead targets only), range 3, 10 MP.
+pub const FIXTURE_REVIVE_SKILL: u32 = 9_990_005;
+/// Partner custom-AI fixture skill: magic attack, range 3, no MP cost.
+pub const FIXTURE_MAGIC_ATTACK_SKILL: u32 = 9_990_006;
+
+/// Partner custom-AI fixture: four skills and these cubes (unique ids). Conditions: 65001 owner HP <= 100% <master>,
+/// 65002 self HP <= 100% <enemy>, 65003 own enemy HP <= ○% (free setting), 65004 owner HP <= 100% <ally>, 65005 self
+/// HP <= 100% <master>, 65006 self HP <= 100% <self>. Active skills: 65011 attack, 65012 support, 65013 self-centred
+/// attack, 65014 revive, 65015 free magic attack. Actions: 65021 standby, 65022 return, 65023
+/// random skill.
+fn partner_ai_fixture(gd: &mut GameData) {
+    use lumeris_db::skill::{SkillData, skill_flags};
+    for (id, active, flag) in [
+        (FIXTURE_ATTACK_SKILL, true, skill_flags::ATTACK),
+        (FIXTURE_SUPPORT_SKILL, true, skill_flags::SUPPORT | skill_flags::MAGIC),
+        (FIXTURE_PASSIVE_SKILL, false, 0),
+        (FIXTURE_REVIVE_SKILL, true, skill_flags::SUPPORT | skill_flags::MAGIC | skill_flags::DEAD_ONLY),
+    ] {
+        gd.skills.insert(SkillData { id, active, lv: 1, max_lv: 1, mp: 10, range: 3, target: 2, flag, ..Default::default() });
+    }
+    let flag = skill_flags::ATTACK;
+    gd.skills.insert(SkillData { id: FIXTURE_SELF_ATTACK_SKILL, active: true, lv: 1, max_lv: 1, sp: 10, target: 1, flag, ..Default::default() });
+    let flag = skill_flags::ATTACK | skill_flags::MAGIC;
+    gd.skills.insert(SkillData { id: FIXTURE_MAGIC_ATTACK_SKILL, active: true, lv: 1, max_lv: 1, range: 3, target: 2, flag, ..Default::default() });
+    // uid, type, skill, action, p1, p2, free; the columns follow `partner_actcube.csv`
+    let rows: [(u16, u8, u32, i32, i32, i32, u8); 14] = [
+        (65001, 0, 0, 4, 100, 1, 0),
+        (65002, 0, 0, 1, 100, 3, 0),
+        (65003, 0, 0, 13, 0, 0, 1),
+        (65004, 0, 0, 4, 100, 4, 0),
+        (65005, 0, 0, 1, 100, 1, 0),
+        (65006, 0, 0, 1, 100, 2, 0),
+        (65011, 2, FIXTURE_ATTACK_SKILL, 0, 0, 0, 0),
+        (65012, 2, FIXTURE_SUPPORT_SKILL, 0, 0, 0, 0),
+        (65013, 2, FIXTURE_SELF_ATTACK_SKILL, 0, 0, 0, 0),
+        (65014, 2, FIXTURE_REVIVE_SKILL, 0, 0, 0, 0),
+        (65015, 2, FIXTURE_MAGIC_ATTACK_SKILL, 0, 0, 0, 0),
+        (65021, 1, 0, 1000, 0, 0, 0),
+        (65022, 1, 0, 1001, 0, 0, 0),
+        (65023, 1, 0, 1003, 0, 0, 0),
+    ];
+    let csv: Vec<String> = rows
+        .iter()
+        .map(|(u, t, sk, a, p1, p2, f)| format!("{u},{},{t},c,0,0,0,0,0,0,0,0,0,0,0,0,0,0,c$Rc,{sk},0,{a},{p1},{p2},0,{f},", 99_000_000 + u32::from(*u)))
+        .collect();
+    gd.partners.cubes = lumeris_db::partner::cube::parse_actcube("fixture", &csv.join("\n")).0;
 }
 
 /// Installs `fixture()` unless a test of this binary installed game data first (`lumeris_db::data::install` keeps the

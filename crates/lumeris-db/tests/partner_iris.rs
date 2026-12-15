@@ -460,6 +460,7 @@ fn partner_row_new_for_item() {
     assert_eq!((r.hp, r.maxhp, r.mp, r.maxmp, r.sp, r.maxsp), (100, 100, 80, 80, 80, 80));
     assert_eq!((r.mood, r.ai_slot_count, r.ai_slot_count_2, r.pictid), (100, 5, 5, 0));
     assert_eq!(r.nextfeedtime.to_string(), "2000-01-01 00:00:00");
+    assert_eq!(r.rank, 1, "a new partner starts at H1");
 }
 
 /// Hydrate (skips, last-wins, slot clamp, pict from the item) and capture round trip.
@@ -468,13 +469,14 @@ fn partner_record_hydrate_capture() {
     let (db, items, item) = partner_fixture();
     let mut row = PartnerRow::new_for_item(db.get_partner_data(7).unwrap());
     (row.apid, row.pid, row.lv, row.pictid, row.ai_slot_count, row.texp) = (42, 999, 12, 1, 3, 77);
+    row.rank = 0;
     let rec = PartnerRecord {
         row,
         equips: vec![
-            PartnerEquipRow { kind: 2, item_id: 8000, count: 1 },
-            PartnerEquipRow { kind: 3, item_id: 8000, count: 4 },
-            PartnerEquipRow { kind: 3, item_id: 31337, count: 1 }, // unknown: skipped
-            PartnerEquipRow { kind: 9, item_id: 8000, count: 1 },  // unknown kind: ignored
+            PartnerEquipRow { kind: 2, item_id: 8000, count: 1, item: None },
+            PartnerEquipRow { kind: 3, item_id: 8000, count: 4, item: None },
+            PartnerEquipRow { kind: 3, item_id: 31337, count: 1, item: None }, // unknown: skipped
+            PartnerEquipRow { kind: 9, item_id: 8000, count: 1, item: None },  // unknown kind: ignored
         ],
         cubes: vec![(3, 11), (1, 12), (3, 13), (5, 99)],
         ai: vec![(1, 0, 5), (1, 0, 6), (4, 2, 1), (8, 1, 0)],
@@ -482,6 +484,7 @@ fn partner_record_hydrate_capture() {
     let p = ActorPartner::from_record(&db, &items, &item, rec).unwrap();
     assert_eq!((p.actor_partner_id, p.partner_id, p.level(), p.base.pict_id, p.ai_slot_count), (42, 7, 12, 55, 5));
     assert_eq!((p.reliability_exp, p.base.hp, p.base.name.as_str()), (77, 100, "Pochi"));
+    assert_eq!(p.rank, 1, "a stored rank 0 loads as H1");
     assert_eq!(p.equipments.get(&0).map(|i| (i.id, i.stack)), Some((8000, 1)));
     assert_eq!(p.foods.iter().map(|i| i.stack).collect::<Vec<_>>(), [4]);
     assert_eq!((p.equipcubes_activeskill.as_slice(), p.equipcubes_condition.as_slice()), (&[11, 13][..], &[12][..]));
@@ -500,4 +503,11 @@ fn partner_record_hydrate_capture() {
     assert_eq!(c.ai, [(1, 0, 6), (4, 2, 1), (8, 1, 0)]);
     let again = ActorPartner::from_record(&db, &items, &item, c.clone()).unwrap();
     assert_eq!(PartnerRecord::capture(&again), c);
+    // a worn piece keeps its own state (in this test: unidentified, worn down, refined) through capture and reload
+    let mut worn = again;
+    let w = worn.equipments.get_mut(&0).unwrap();
+    (w.identified, w.durability, w.refine) = (0, 3, 5);
+    let back = ActorPartner::from_record(&db, &items, &item, PartnerRecord::capture(&worn)).unwrap();
+    let w = back.equipments.get(&0).unwrap();
+    assert_eq!((w.id, w.stack, w.identified, w.durability, w.refine), (8000, 1, 0, 3, 5));
 }

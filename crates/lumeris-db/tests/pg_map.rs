@@ -38,7 +38,7 @@ impl TestDb {
     }
     async fn finish(self) {
         self.db.pool().close().await;
-        sqlx::query(sqlx::AssertSqlSafe(format!("DROP DATABASE \"{}\" WITH (FORCE)", self.name))).execute(&self.admin).await.unwrap();
+        lumeris_db::pg::drop_database(&self.admin, &self.name).await.unwrap();
     }
     async fn new_char(&self, name: &str) -> u32 {
         let acc = self.db.create_account(name, "pw").await.unwrap();

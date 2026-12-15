@@ -236,11 +236,47 @@ const STYLIST_ID: u32 = 11003341;
 const STYLIST: &str = "Magic Stylist";
 
 /// Magic Stylist (11003341), Tiny Island (map 10071000): trades a hair salon introduction letter for one of its
-/// hairstyles.
+/// hairstyles, and puts a partner dressed in a costume back in its own look (a returnable costume comes back).
 pub const MAGIC_STYLIST: EventDef = event_def(STYLIST_ID, "Script.M10071000.S11003341", EventKind::Npc, magic_stylist);
+
+/// Partner costumes the Stylist takes off and hands back.
+const RETURNED_COSTUMES: &[u32] = &[
+    10128001, 10128401, 10128701, 10130301, 10131601, 10131901, 10132501, 10133101, 10136301, 10136701, 10164001,
+    10164002, 10175400,
+];
+/// Partner looks the Stylist takes off without handing anything back (the item is used up): Moonstone, Glasses.
+const REVERTED_COSTUMES: &[u32] = &[10166901, 10167201];
+
+/// Offers to put a dressed-up partner back in its own look. True when the player chose it (the dialog is done).
+async fn stylist_partner_costume(ctx: &mut ScriptCtx) -> Result<bool, lumeris_map_core::script::ScriptError> {
+    let items = &gd().items.items;
+    let pict = |id: u32| items.get(id).map_or(0, |d| d.pet_id);
+    let Some((_, cur)) = ctx.partner_look()?.filter(|l| l.1 != 0) else { return Ok(false) };
+    let back = RETURNED_COSTUMES.iter().copied().find(|&i| pict(i) == cur);
+    if back.is_none() && !REVERTED_COSTUMES.iter().any(|&i| pict(i) == cur) {
+        return Ok(false);
+    }
+    if ctx.select("What can I do for you?", "", &["Change my partner's look back", "A new hairstyle"]).await? != 1 {
+        return Ok(false);
+    }
+    // security: the costume comes back only once the look really went back
+    if ctx.clear_partner_look()? != Some(cur) {
+        return Ok(true);
+    }
+    if let Some(item) = back {
+        // gift: the costume taken off the partner just now goes back to the bag
+        ctx.give_item(item, 1, 0, 0)?;
+    }
+    ctx.show_effect(4112)?;
+    ctx.say_npc_t(STYLIST_ID, 131, "All done!$R;Your partner is back to its usual look.$R;", STYLIST)?;
+    Ok(true)
+}
 
 fn magic_stylist(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if stylist_partner_costume(ctx).await? {
+            return Ok(());
+        }
         let (marionette, hair) = ctx.pc_mut(|pc| (pc.marionette.is_some(), pc.hair_style()))?;
         if marionette {
             return ctx.say_npc_t(

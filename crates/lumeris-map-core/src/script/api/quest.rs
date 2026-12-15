@@ -23,6 +23,8 @@ const JOB_TYPE_NONE: i32 = 4;
 const JOB_TYPE_NOVICE: i32 = 0;
 const RACE_NONE: i32 = 4;
 const GENDER_NONE: i32 = 2;
+/// EP for completing a quest (EP-only quests give 30 on the official page; no quest row marks them).
+const QUEST_EP: u32 = 3;
 
 fn l(s: Option<&'static str>) -> &'static str {
     s.unwrap_or("")
@@ -138,6 +140,9 @@ impl ScriptCtx {
                     ),
             );
             pc.set_cp(pc.cp().wrapping_add(info.cp));
+            // a quest completion gives 3 EP, raised by the EP boost, capped at max EP; the player info sent when the
+            // quest is dropped shows it (official H.E.ART page, heartskill.html: 通常クエストを達成する 3ポイント)
+            pc.ep = pc.ep.saturating_add(crate::timed::EPBoost::gain(pc, QUEST_EP, Q::now())).min(pc.max_ep);
             if !too_easy {
                 pc.set_fame(pc.fame().wrapping_add(info.fame));
             }
@@ -561,6 +566,16 @@ impl ScriptCtx {
     /// True when item `id` is equipped.
     pub fn is_equipped(&mut self, id: u32) -> Result<bool, ScriptError> {
         self.with(|w, h| w.pc(h.pc).is_ok_and(|p| p.inventory.equipments().iter().flatten().any(|i| i.id == id)))
+    }
+
+    /// Gives `pct` percent of the base EXP between the PC's level and the next, unscaled; false (nothing given) at
+    /// the cap level.
+    pub fn grant_exp_percent_to_next(&mut self, pct: u64) -> Result<bool, ScriptError> {
+        self.with(|w, h| {
+            let exp = w.pc(h.pc).map_or(0, |p| crate::combat::exp::base_exp_percent_to_next(p, pct));
+            crate::combat::exp::apply_exp_unscaled(w, h.pc, exp);
+            exp > 0
+        })
     }
 
     /// Base and job EXP as a script reward, scaled like quest EXP.

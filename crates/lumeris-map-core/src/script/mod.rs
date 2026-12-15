@@ -204,6 +204,9 @@ pub fn say_face(w: &mut World, sid: SessionId, npc: u32, motion: u16, message: &
     send_npc_message_end(w, sid);
 }
 
+/// The `t_int` the item use handler sets to the id of the item whose event it starts.
+pub const USED_ITEM: &str = "UsedItemId";
+
 /// Starts event `event_id` for the session: aborts the session's run, stores the new one and marks it ready; its
 /// first segment runs in `finish_step`. An unknown id shows a not-implemented text (GMs see the id).
 pub fn event_activate(w: &mut World, sid: SessionId, event_id: u32) {

@@ -97,6 +97,11 @@ fn sail(ctx: &mut ScriptCtx) -> Result<u32, ScriptError> {
     ctx.pc_mut(|pc| pc.fgarden.as_ref().map_or(0, |g| g.equipments[FGardenSlot::FlyingSail as usize]))
 }
 
+/// The flight burns no fuel: the garden has the free sail, or the PC's No Morg Fuel window runs.
+fn free_flight(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
+    Ok(sail(ctx)? == FREE_SAIL || ctx.is_no_fuel_active()?)
+}
+
 fn fuel(ctx: &mut ScriptCtx) -> Result<u32, ScriptError> {
     ctx.pc_mut(|pc| pc.fgarden.as_ref().map_or(0, |g| g.fuel))
 }
@@ -107,8 +112,7 @@ fn refusal(ctx: &mut ScriptCtx, msg: &str) -> ScriptResult {
 }
 
 async fn take_off_menu(ctx: &mut ScriptCtx) -> ScriptResult {
-    let free = sail(ctx)? == FREE_SAIL;
-    if fuel(ctx)? < FUEL_PER_FLIGHT && !free {
+    if fuel(ctx)? < FUEL_PER_FLIGHT && !free_flight(ctx)? {
         return refusal(ctx, "Insufficient Morgan Charcoal...$R;");
     }
     let knights = ctx.pc_mut(|pc| pc.c_mask.clone())?;
@@ -124,7 +128,7 @@ async fn take_off_menu(ctx: &mut ScriptCtx) -> ScriptResult {
         ];
         let r = ctx.select("Where would you like to go?", "", &opts).await?;
         if let Some(&(msg, map, x, y)) = usize::from(r).checked_sub(1).and_then(|i| DESTINATIONS.get(i)) {
-            fly(ctx, msg, map, x, y, free)?;
+            fly(ctx, msg, map, x, y)?;
         }
         return Ok(());
     }
@@ -148,18 +152,19 @@ async fn take_off_menu(ctx: &mut ScriptCtx) -> ScriptResult {
         "Do Nothing",
     ];
     match ctx.select("Where would you like to go?", "", &opts).await? {
-        7 => fly(ctx, msg, map, x, y, free),
+        7 => fly(ctx, msg, map, x, y),
         r => match usize::from(r).checked_sub(1).and_then(|i| DESTINATIONS.get(i)) {
-            Some(&(msg, map, x, y)) => fly(ctx, msg, map, x, y, free),
+            Some(&(msg, map, x, y)) => fly(ctx, msg, map, x, y),
             None => Ok(()),
         },
     }
 }
 
-/// Announces the course, flies the garden to tile `(x, y)` of `map` and burns the fuel unless the sail is free.
-fn fly(ctx: &mut ScriptCtx, msg: &str, map: u32, x: u8, y: u8, free: bool) -> ScriptResult {
+/// Announces the course, flies the garden to tile `(x, y)` of `map` and burns the fuel unless the flight is free.
+fn fly(ctx: &mut ScriptCtx, msg: &str, map: u32, x: u8, y: u8) -> ScriptResult {
     // security: the owner and the fuel are checked again after the destination menu, so a PC that left its garden
-    // meanwhile neither flies nor pays
+    // meanwhile neither flies nor pays, and a No Morg Fuel window that ran out meanwhile does not count
+    let free = free_flight(ctx)?;
     if ctx.fgarden_owner()? != Some(ctx.pc()) || (!free && fuel(ctx)? < FUEL_PER_FLIGHT) {
         return Ok(());
     }

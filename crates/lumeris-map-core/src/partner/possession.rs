@@ -301,6 +301,61 @@ fn item_add(w: &mut World, pc: ActorKey, pos: Pos, comment: &str) -> Option<Acto
     Some(k)
 }
 
+/// Queues the PC's character row (no items, no account).
+fn save_pc(w: &mut World, k: ActorKey) {
+    let Ok(p) = w.pc(k) else { return };
+    let scope = lumeris_db::persist::SaveScope { item_info: false, full_info: false };
+    let save = lumeris_db::persist::CharSave::capture(p, scope, &lumeris_db::gd().maps);
+    w.db.push(crate::db_writer::DbJob::SaveChar(Box::new(save), None));
+}
+
+/// A possessor whose borrowed item left its host falls back to the ground as an item actor of its own equipment.
+fn redrop(w: &mut World, possessor: ActorKey, pos: Pos) {
+    let id = item_add(w, possessor, pos, "").map_or(0, |k| k.id.0);
+    if let Ok(p) = w.pc_mut(possessor) {
+        p.possession_target = id;
+    }
+    save_pc(w, possessor);
+}
+
+/// Host logout: every possessor of `host`'s equipment, online or not, is released. A borrowed item leaves the host
+/// and its possessor falls back to the ground; an online possessor gets the cancel and a recalc; an offline one
+/// leaves the world (saved), so no ghost keeps pointing at the host's freed actor id.
+pub(crate) fn release_on_host_logout(w: &mut World, host: ActorKey) {
+    let Ok(host_char) = w.pc(host).map(|h| h.char_id) else { return };
+    for i in crate::status_calc::possessed_actors(w, host) {
+        // the host's own dropped item names the host itself; that possession stays
+        if i == host {
+            continue;
+        }
+        let Ok(p) = w.pc(i) else { continue };
+        let (pos, online, iid) = (p.possession_position, p.online, p.actor_id.0);
+        let held = equip_slot(pos)
+            .and_then(|s| w.pc(host).ok()?.inventory.equipment(s))
+            .map(|it| (it.slot, it.possession_owner));
+        if let Some((slot, Some(owner))) = held
+            && owner != host_char
+        {
+            redrop(w, i, pos);
+            crate::item::delete_item(w, host, slot, 1, false);
+            let arg = PossessionArg { from_id: iid, to_id: iid, result: pos as i32, ..Default::default() };
+            broadcast(w, EventType::Possession, Some(&MapEventArgs::Possession(arg)), i, true);
+            continue;
+        }
+        let (x, y, dir) = xy_dir(w, i);
+        reset(w, i);
+        clear_item(w, host, pos);
+        save_pc(w, i);
+        if online {
+            let arg = PossessionArg { from_id: iid, to_id: 0, result: pos as i32, cancel: true, x, y, dir, ..Default::default() };
+            broadcast(w, EventType::Possession, Some(&MapEventArgs::Possession(arg)), i, true);
+            pc_calc(w, i, true);
+        } else {
+            crate::world::actors::drop_actor(w, i);
+        }
+    }
+}
+
 /// Handles the possession cancel (0x177F).
 pub fn on_possession_cancel(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
     let pos = pos_of(p.get_u8_at(2)?);
@@ -428,7 +483,12 @@ pub(crate) fn cancel(w: &mut World, me: ActorKey, pos: Pos) {
             me,
             true,
         );
-        // not yet done: a disconnected possessor is not dropped again as an item actor
+        // a disconnected possessor falls back to the ground as an item actor instead of losing its possession
+        if !online {
+            redrop(w, possessor, ppos);
+            pc_calc(w, me, true);
+            return;
+        }
     } else {
         let actor2 = w
             .maps
@@ -613,19 +673,26 @@ pub fn partner_capacity_ok(keys: impl Iterator<Item = Pos>, pos: Pos, possessors
 /// Handles the partner possession cancel (0x17A4).
 pub fn on_partner_possession_cancel(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
     let raw = p.get_u8_at(2)?;
-    let pos = pos_of(raw);
     let me = w.session_pc(sid)?;
-    let pm = w.pc_mut(me)?;
+    cancel_partner(w, me, raw);
+    Ok(())
+}
+
+/// Ends the partner possession at position `raw` (also the unequip click on a partner-possessed item).
+pub fn cancel_partner(w: &mut World, me: ActorKey, raw: u8) {
+    let pos = pos_of(raw);
+    let Ok(pm) = w.pc_mut(me) else { return };
     if let Some(f) = partner_slot_field(pm, pos) {
         *f = 0;
     }
     pm.possession_partner_item_slot.remove(&pos);
     recalc_possession_bonus(w, me);
     crate::status_calc::calc_status(w, me);
-    w.send(sid, pk::possession_partner_cancel(raw));
-    crate::pc::info::send_player_info(w, sid);
+    if let Some(sid) = w.session_of(me) {
+        w.send(sid, pk::possession_partner_cancel(raw));
+        crate::pc::info::send_player_info(w, sid);
+    }
     broadcast(w, EventType::CharInfoUpdate, None, me, true);
-    Ok(())
 }
 
 /// security: a possessed partner item that left the inventory (trade, sale, drop, warehouse) loses its position, so
@@ -647,6 +714,11 @@ pub fn drop_stale(w: &mut World, pc: ActorKey) {
         }
         p.possession_partner_item_slot.remove(&pos);
     }
+    refresh_bonus(w, pc);
+}
+
+/// Recalculates the possession bonus and the status, then tells the client and the viewers.
+fn refresh_bonus(w: &mut World, pc: ActorKey) {
     recalc_possession_bonus(w, pc);
     crate::status_calc::calc_status(w, pc);
     if let Some(sid) = w.session_of(pc) {
@@ -768,8 +840,8 @@ pub fn recalc_possession_bonus(w: &mut World, pc: ActorKey) {
 }
 
 /// The partner whose stats a possession bonus reads: the summoned partner if it is this item's, else a detached copy
-/// from the store, calculated without an event sink. A record not in the store contributes nothing this time and is
-/// loaded for the next recalc.
+/// from the store, calculated without an event sink. A record not in the store (or a never-summoned item, apid 0)
+/// contributes nothing this time; it is loaded (or created) off the lock and the bonus is recalculated then.
 fn stat_source(
     w: &mut World,
     pc: ActorKey,
@@ -788,8 +860,7 @@ fn stat_source(
         .filter(|_| item.actor_partner_id != 0)
         .cloned();
     let Some(rec) = rec else {
-        // apid 0 (never summoned) is not created here; the first summon creates it
-        prefetch(w, item.actor_partner_id);
+        prefetch(w, pc, item);
         return None;
     };
     let mut a = lumeris_db::actor::ActorPartner::from_record(
@@ -804,25 +875,70 @@ fn stat_source(
     Some(a)
 }
 
-/// Loads a record into the store off the lock (after pending saves).
-pub(crate) fn prefetch(w: &mut World, apid: u32) {
-    if apid == 0 || w.partner.store.contains_key(&apid) {
+/// Loads `item`'s partner record into the store off the lock (after pending saves); a never-summoned item (apid 0)
+/// gets a fresh record first, as its first summon would. When the item still holds a possession position of `pc`,
+/// the bonus is recalculated with it.
+pub(crate) fn prefetch(w: &mut World, pc: ActorKey, item: &lumeris_db::item::Item) {
+    let apid = item.actor_partner_id;
+    if apid != 0 && w.partner.store.contains_key(&apid) {
         return;
     }
+    let data = if apid == 0 {
+        let Some(d) = lumeris_db::data::gd().partners.get_partner_data(item.base_data(items()).pet_id).cloned() else {
+            return;
+        };
+        Some(d)
+    } else {
+        None
+    };
+    let (slot, item_id) = (item.slot, item.id);
     let dbq = w.db.clone();
     w.spawn.db_then(
         move |db| {
             Box::pin(async move {
                 dbq.barrier().await;
-                db.get_partner(apid).await.ok().flatten()
+                let apid = match &data {
+                    // Limit: two recalcs before this completes create two rows (one stays unused); a pending set
+                    // would avoid it if it ever matters
+                    Some(d) => db.create_partner(&lumeris_db::persist::PartnerRow::new_for_item(d)).await.ok()?,
+                    None => apid,
+                };
+                Some((apid, db.get_partner(apid).await.ok()??))
             })
         },
-        move |w: &mut World, r| {
-            if let Some(r) = r {
-                w.partner.store.entry(apid).or_insert(r);
+        move |w: &mut World, r: Option<(u32, lumeris_db::persist::PartnerRecord)>| {
+            if let Some((apid, rec)) = r {
+                partner_loaded(w, pc, slot, item_id, apid, rec);
             }
         },
     );
+}
+
+/// Completion of [`prefetch`]: a new record goes to the item at `slot` only if it is still the same never-summoned
+/// item; the record joins the store, and the bonus is recalculated when a possession position still holds it.
+pub fn partner_loaded(
+    w: &mut World,
+    pc: ActorKey,
+    slot: u32,
+    item_id: u32,
+    apid: u32,
+    rec: lumeris_db::persist::PartnerRecord,
+) {
+    let Ok(p) = w.pc_mut(pc) else { return };
+    if let Some(it) = p.inventory.get_item_mut(slot)
+        && it.id == item_id
+        && it.actor_partner_id == 0
+    {
+        it.actor_partner_id = apid;
+    }
+    let held = p
+        .possession_partner_item_slot
+        .values()
+        .any(|&s| p.inventory.get_item(s).is_some_and(|i| i.actor_partner_id == apid));
+    w.partner.store.entry(apid).or_insert(rec);
+    if held {
+        refresh_bonus(w, pc);
+    }
 }
 
 /// The possessors of `d` that are hit instead of it: online ones that fail their cancel roll and pass the position

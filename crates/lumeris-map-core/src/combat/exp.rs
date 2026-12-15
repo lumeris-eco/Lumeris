@@ -167,23 +167,53 @@ fn check_all(w: &mut World, k: ActorKey) {
 pub fn apply_exp(w: &mut World, pc: ActorKey, exp: u64, jexp: u64, pct: f32) {
     let Some(sid) = sid_of(w, pc) else { return };
     let Ok(p) = w.pc(pc) else { return };
+    // the partner's share uses the exp before the level cap
+    let partner_exp = exp;
     let exp = if p.level() >= 110 { 0 } else { exp };
     let jexp = if dual_level(p).is_some_and(|l| l >= 110) && p.current_job_level() >= 50 { 0 } else { jexp };
     let gm = w.session(sid).ok().and_then(|s| s.account.as_ref()).map_or(0, |a| i32::from(a.gm_level));
-    let pct = pct * cfg().calc_quest_rate(gm, i32::from(p.level()), 1.0);
     let t = now();
+    let army = crate::content::knight_army::army_bonus(w, p, t).1;
+    let pct = pct * cfg().calc_quest_rate(gm, i32::from(p.level()), army);
     let real = (exp as f32 * pct * crate::timed::ExpBoost::base_factor(p, t)) as u64;
     let realj = (jexp as f32 * pct * crate::timed::ExpBoost::job_factor(p, t)) as u64;
     get_exp_message(w, sid, real, realj);
     let dominion = w.pc(pc).is_ok_and(|p| on_flag_map(w, p, MapFlags::DOMINION));
+    // and no player exp boost
+    let partner_exp = (partner_exp as f32 * pct) as u64;
+    grant_exp(w, pc, dominion, real, realj, partner_exp);
+}
+
+/// Adds `real`/`realj` to the PC and `partner_exp` to its summoned partner.
+fn grant_exp(w: &mut World, pc: ActorKey, dominion: bool, real: u64, realj: u64, partner_exp: u64) {
     if let Ok(p) = w.pc_mut(pc) {
         // intentional: quest exp caps dominion/joint at 51/50, kill exp at 50/51
         add_exp(p, dominion, real, realj, 51, 50);
     }
-    if real > 0 && w.pc(pc).is_ok_and(|p| p.partner.is_some()) {
-        apply_partner_lv_exp(w, pc, real, true);
+    if partner_exp > 0 && w.pc(pc).is_ok_and(|p| p.partner.is_some()) {
+        apply_partner_lv_exp(w, pc, partner_exp, true);
     }
     check_all(w, pc);
+}
+
+/// `pct` percent of the base exp between the PC's base level and the next one (0 at the cap level).
+pub fn base_exp_percent_to_next(pc: &ActorPc, pct: u64) -> u64 {
+    let ty = if pc.rebirth() { LevelType::CLevel2 } else { LevelType::CLevel };
+    let lv = u32::from(pc.level());
+    if lv >= max_level(ty) {
+        return 0;
+    }
+    exp_for_level(lv + 1, ty).saturating_sub(exp_for_level(lv, ty)) * pct / 100
+}
+
+/// Fixed base exp from an item: no rate, boost or campaign scaling, always on the normal (non-Dominion) track.
+pub fn apply_exp_unscaled(w: &mut World, pc: ActorKey, exp: u64) {
+    let Some(sid) = sid_of(w, pc) else { return };
+    if exp == 0 || w.pc(pc).is_ok_and(|p| p.level() >= 110) {
+        return;
+    }
+    get_exp_message(w, sid, exp, 0);
+    grant_exp(w, pc, false, exp, 0, exp);
 }
 
 /// Kill exp. The bond bonus looks the master up by char id.
@@ -191,9 +221,13 @@ pub fn apply_kill_exp(w: &mut World, pc: ActorKey, mob_base: u32, mob_job: u32, 
     let Some(sid) = sid_of(w, pc) else { return };
     let mut pct = if pct < 0.0 { 1.0 } else { pct };
     let recycle = crate::timed::RecycleWorldBuff::factor(&w.server_vars, now());
-    pct *= cfg().calc_exp_rate(recycle, 1.0);
+    let army = crate::content::knight_army::army_bonus_of(w, pc, now()).0;
+    pct *= cfg().calc_exp_rate(recycle, army);
     pct = apply_bond_bonus(w, pc, mob_base, mob_level, pct);
     let Ok(p) = w.pc(pc) else { return };
+    if crate::content::dungeon::is_private_dungeon(w, p.map_id) {
+        pct *= crate::content::dungeon::PRIVATE_EXP_FACTOR;
+    }
     if crate::timed::NetCafe::is_active(p, now()) {
         pct += 0.5;
     }
@@ -405,6 +439,7 @@ pub fn process_mob_exp(w: &mut World, mob: ActorKey) {
     let has_partner = |w: &World, k: ActorKey| {
         w.pc(k).is_ok_and(|p| p.partner.is_some() && p.inventory.equipment(lumeris_db::item::EquipSlot::Pet).is_some())
     };
+    let mut trusted: Vec<ActorKey> = Vec::new();
     // solo rows first in table order, then each party in first-appearance order
     let mut parties: Vec<(PartyId, i64)> = Vec::new();
     for &(id, dmg) in &table {
@@ -422,6 +457,7 @@ pub fn process_mob_exp(w: &mut World, mob: ActorKey) {
                     let pexp = (base_exp as f32 * (rate * (dmg as f32 / max_hp as f32))) as u64;
                     apply_partner_lv_exp(w, k, pexp, false);
                     apply_partner_reliability_exp(w, k, trust, false, race);
+                    trusted.push(k);
                     let name = w.pc(k).ok().and_then(|p| p.partner).and_then(|q| crate::partner::partner_ref(w, q)).map(|a| a.name.clone());
                     if let (Some(sid), Some(name)) = (sid_of(w, k), name) {
                         send_system_text(w, sid, &format!("Partner {name} gained {} EXP and {trust} trust", pexp / 10));
@@ -467,9 +503,20 @@ pub fn process_mob_exp(w: &mut World, mob: ActorKey) {
                 apply_partner_lv_exp(w, q, pexp, true);
                 if last_attacker == Some(q) {
                     apply_partner_reliability_exp(w, q, trust, true, race);
+                    trusted.push(q);
                 }
             }
         }
+    }
+    // a killing blow by a summoned partner earns its owner's partner the trust even when the owner did not fight
+    let owner = last_attacker
+        .and_then(|k| crate::partner::partner_ref(w, k).and_then(|a| a.owner).map(|o| (k, o)))
+        .filter(|&(k, o)| w.pc(o).is_ok_and(|p| p.online && !dead(p) && p.partner == Some(k)) && has_partner(w, o))
+        .map(|(_, o)| o);
+    if let Some(o) = owner
+        && !trusted.contains(&o)
+    {
+        apply_partner_reliability_exp(w, o, trust, true, race);
     }
 }
 
@@ -627,6 +674,13 @@ pub fn send_level_up(w: &mut World, pc: ActorKey, ty: LevelType, n: u8) {
     send_player_info(w, sid);
     crate::social::ring::send_ring_member(w, sid);
     crate::social::party::send_party_info(w, sid);
+    // the partner's level-difference decay reads the owner's level
+    if lvtype == 1
+        && let Some(k) = crate::partner::summoned(w, pc)
+    {
+        crate::partner::calc(w, k);
+        crate::partner::basic_detail(w, sid);
+    }
 }
 
 /// (CL threshold, EP needed) per row.

@@ -6,7 +6,7 @@ use lumeris_db::buff::BuffFlag;
 use lumeris_db::global::ActorType;
 use lumeris_db::ids::{ActorId, ActorKey};
 use lumeris_map_core::events::{EffectArg, EventType, MapEventArgs, SkillArg};
-use lumeris_map_core::hooks::{PartnerActivity, PartnerAi};
+use lumeris_map_core::hooks::{PartnerActivity, PartnerAi, hooks};
 use lumeris_map_core::partner::with_partner_ai;
 use lumeris_map_core::world::World;
 use lumeris_map_core::world::broadcast::broadcast;
@@ -139,6 +139,22 @@ impl PartnerAiState {
         }
         // intentional: a swing at the master is handled twice (here, and again when the swing is broadcast)
         self.seen_skill_use(w, arg);
+    }
+
+    /// A hit on the partner itself: the attacker gains hate in every runtime mode but follow (2), which never fights.
+    /// Mode 9 reacts only here, never to a hit on the master.
+    pub(crate) fn self_attacked(&mut self, w: &mut World, attacker: ActorKey, damage: i32) {
+        let skip = self.skip_ids(w);
+        let attacker_id = w.resolve(attacker).map(|a| a.actor.actor_id);
+        if self.p(w).is_none_or(|p| super::attack_cmd::runtime_mode(p) == 2) || attacker_id.is_none() || skip.contains(&attacker_id) {
+            return;
+        }
+        // a mob of the same master (the owner's summon) is never hated: the partner would chase it and never swing
+        let mob = w.resolve(attacker).is_some_and(|a| a.actor.actor_type() == ActorType::Mob);
+        if mob && self.master.is_some() && (hooks().ai.state)(w, attacker).and_then(|s| s.master) == self.master {
+            return;
+        }
+        self.on_attacked(w, attacker, damage);
     }
 
     /// Reacts to a skill seen near the partner: hits on the master add hate, and the HATE_HEAL / HATE_MAGIC flags add

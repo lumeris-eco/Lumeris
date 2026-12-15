@@ -61,6 +61,27 @@ const RANK_EXP: [u64; 110] = [
     2011443, 2291443, 2641443, 2991443, 3411443, 3971443, 4601443, 5231443, 5861443, 6561443,
 ];
 
+/// Cumulative growth points per rank, index = rank - 1 (the lowest rank = 0 .. SSS10 = 320). Points come from rank only.
+const RANK_POINTS: [u16; 110] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 10,
+    11, 12, 13, 14, 15, 16, 17, 18, 19, 21,
+    22, 23, 24, 25, 26, 27, 28, 29, 30, 34,
+    36, 38, 40, 42, 46, 48, 50, 52, 54, 58,
+    60, 62, 64, 66, 70, 72, 74, 76, 78, 83,
+    86, 89, 92, 95, 99, 102, 105, 108, 111, 115,
+    118, 121, 124, 127, 131, 134, 137, 140, 143, 147,
+    150, 153, 156, 159, 163, 166, 169, 172, 175, 179,
+    182, 185, 188, 191, 195, 198, 201, 204, 207, 215,
+    219, 223, 227, 231, 236, 240, 244, 248, 252, 262,
+    267, 272, 277, 282, 292, 297, 302, 307, 312, 320,
+];
+
+/// Growth points a rank-up from `from` to `to` awards.
+fn rank_points(from: u8, to: u8) -> u16 {
+    let at = |r: u8| RANK_POINTS[usize::from(r.clamp(1, RANK_MAX)) - 1];
+    at(to).saturating_sub(at(from))
+}
+
 /// Levels passed from `level` with cumulative `exp`, at most `max - level`.
 /// `at(n)` is the chart value for level `n`; the walk stops at the first level missing from the chart.
 fn spec_delta(level: u8, exp: u64, max: u8, at: impl Fn(u8) -> Option<u64>) -> u8 {
@@ -77,6 +98,13 @@ fn lv_chart(rebirth: bool) -> impl Fn(u8) -> Option<u64> {
         let i = usize::from(n).checked_sub(1)?;
         if rebirth { LV_EXP_REBIRTH.get(i) } else { LV_EXP.get(i) }.copied()
     }
+}
+
+/// Cumulative exp at the start of `level` and of the next level on the partner's own chart (equal at the cap).
+pub fn lv_exp_bounds(level: u8, rebirth: bool) -> (u64, u64) {
+    let at = lv_chart(rebirth);
+    let base = at(level).unwrap_or(0);
+    (base, if level >= LV_MAX { base } else { at(level + 1).unwrap_or(base) })
 }
 
 fn rank_chart(n: u8) -> Option<u64> {
@@ -117,7 +145,6 @@ pub fn apply_partner_lv_exp(w: &mut World, pc: ActorKey, exp: u64, show: bool) {
     let sid = w.session_of(pc);
     if up > 0 {
         if let Some(a) = partner_mut(w, k) {
-            a.perk_point = a.perk_point.saturating_add(u16::from(up));
             a.set_level(level);
         }
         w.flush_events();
@@ -156,8 +183,8 @@ pub fn apply_partner_food_exp(w: &mut World, pc: ActorKey, exp: u64) {
     a.rank_exp = a.rank_exp.saturating_add(exp);
     let up = spec_delta(a.rank, a.rank_exp, RANK_MAX, rank_chart);
     if up > 0 {
+        a.perk_point = a.perk_point.saturating_add(rank_points(a.rank, a.rank + up));
         a.rank += up;
-        a.perk_point = a.perk_point.saturating_add(u16::from(up));
         let (rank, perk) = (a.rank, a.perk_point);
         calc(w, k);
         let slot = w.pc(pc).ok().and_then(|p| p.inventory.equipment(EquipSlot::Pet)).map(|i| i.slot);
@@ -196,6 +223,7 @@ pub fn apply_partner_reliability_exp(w: &mut World, pc: ActorKey, v: u32, show: 
             if a.reliability_up_rate > 100 {
                 mult += f64::from(a.reliability_up_rate) / 100.0 - 1.0;
             }
+            mult += f64::from(crate::content::knight_army::army_bonus(w, p, now()).2) - 1.0;
             let iris = crate::content::iris::partner_reliability_iris_bonus(p, mob_race);
             mult += f64::from(iris) / 100.0;
         }
@@ -236,5 +264,24 @@ mod tests {
         assert_eq!(spec_delta(0, 12000, RELIABILITY_MAX, |n| RELIABILITY_EXP.get(usize::from(n)).copied()), 2);
         assert_eq!(spec_delta(11, 12, RANK_MAX, rank_chart), 1);
         assert_eq!([0, 20, 21, 60, 61, 81].map(mob_trust_value), [1, 1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn exp_bar_uses_the_partner_chart() {
+        assert_eq!(lv_exp_bounds(2, false), (6, 16));
+        assert_eq!(lv_exp_bounds(2, true), (12, 34));
+        assert_eq!(crate::partner::status::exp_pct(10, 6, 16), 400);
+        let (b, n) = lv_exp_bounds(LV_MAX, false);
+        assert_eq!(b, n, "no bar at the cap");
+    }
+
+    #[test]
+    fn growth_points_come_from_rank_and_total_320() {
+        assert_eq!(rank_points(1, 110), 320);
+        assert_eq!(rank_points(1, 10), 10, "H10");
+        assert_eq!(rank_points(29, 30), 4, "F9 -> F10");
+        assert_eq!(rank_points(100, 101), 5, "SS10 -> SSS1");
+        assert_eq!(rank_points(0, 2), 1, "rank 0 counts as H1");
+        assert!(RANK_POINTS.windows(2).all(|w| w[0] <= w[1]));
     }
 }

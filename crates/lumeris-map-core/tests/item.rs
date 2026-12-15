@@ -14,6 +14,7 @@ use lumeris_map_core::testkit::{FIXTURE_MAP, TestWorld, fixture, hex, op};
 const SWORD: u32 = 20;
 const STRONG_SWORD: u32 = 21;
 const POTION: u32 = 30;
+const ROCKET_BOOSTER: u32 = 16002900;
 
 fn setup() -> TestWorld {
     let row = |id: u32, ty: &str, set: &[(usize, &str)]| {
@@ -36,12 +37,13 @@ fn setup() -> TestWorld {
         row(SWORD, "SWORD", &wear),
         row(STRONG_SWORD, "SWORD", &strong),
         row(POTION, "POTION", &[(17, "1")]),
+        row(ROCKET_BOOSTER, "BACK_DEMON", &wear),
     ]
     .join("\n");
     let mut gd: GameData = fixture();
     gd.items.items.add_csv("t.csv", &csv, &Default::default());
     // transform 1 turns a SWORD into a STRONG_SWORD; transform 2 lists no material
-    gd.items.transforms.parse("t.csv", &format!("TRANSFORM,1,{STRONG_SWORD}\n{SWORD}\nTRANSFORM,2,{STRONG_SWORD}\n"));
+    gd.items.transforms.parse("t.csv", &format!("TRANSFORM,1,{STRONG_SWORD}\n{SWORD}\nTRANSFORM,2,{STRONG_SWORD}\nTRANSFORM,3,{STRONG_SWORD},8b28\n{SWORD}\n"));
     lumeris_db::data::install(gd);
     TestWorld::new()
 }
@@ -208,6 +210,30 @@ fn equip_and_unequip() {
     assert_eq!(t.sent(sid), [pk::container_change(s, -3, ContainerType::None)]);
 }
 
+/// The Rocket Booster's rental starts on its first equip; from then on it cannot be dropped.
+#[test]
+fn first_equip_starts_rental() {
+    let mut t = setup();
+    let (sid, k) = pc(&mut t, 1000);
+    let s = give(&mut t, k, ContainerType::Body, ROCKET_BOOSTER, 1);
+    assert!(!t.w.pc(k).unwrap().inventory.get_item(s).unwrap().rental);
+    t.packet(sid, &hex(&format!("09 E7 {s:08X} 00"))).unwrap();
+    let it = t.w.pc(k).unwrap().inventory.get_item(s).cloned().unwrap();
+    assert!(it.rental);
+    let left = pk::rental_seconds_left(it.rental_time);
+    assert!((30 * 86_400 - 5..=30 * 86_400).contains(&left), "{left}");
+    assert!(ops(&t.sent(sid)).contains(&0x0203), "the client gets the started rental");
+    // a second equip keeps the first expiry
+    t.packet(sid, &hex(&format!("09 E2 {s:08X} 02 00 01"))).unwrap();
+    t.packet(sid, &hex(&format!("09 E7 {s:08X} 00"))).unwrap();
+    assert_eq!(t.w.pc(k).unwrap().inventory.get_item(s).unwrap().rental_time, it.rental_time);
+    t.packet(sid, &hex(&format!("09 E2 {s:08X} 02 00 01"))).unwrap();
+    t.sent(sid);
+    t.packet(sid, &hex(&format!("07 D0 {s:08X} 00 01"))).unwrap();
+    assert_eq!(t.sent(sid), [lumeris_map_core::packets::world::item::item_put_error(-17)]);
+    assert!(t.w.pc(k).unwrap().inventory.get_item(s).is_some());
+}
+
 #[tokio::test(start_paused = true)]
 async fn drop_and_pickup_with_viewer() {
     let mut t = setup();
@@ -368,4 +394,21 @@ fn delete_reports_removed_count() {
     assert_eq!(lumeris_map_core::item::delete_item(&mut t.w, k, p, 2, false), 2);
     assert_eq!(lumeris_map_core::item::delete_item(&mut t.w, k, p, 5, false), 1);
     assert_eq!(lumeris_map_core::item::delete_item(&mut t.w, k, p, 1, false), 0);
+}
+
+/// security: a transform with a condition flag is refused until the character has unlocked that flag.
+#[test]
+fn gated_transform_needs_its_flag() {
+    let mut t = setup();
+    let (sid, k) = pc(&mut t, 0);
+    let s = give(&mut t, k, ContainerType::Body, SWORD, 1);
+    t.sent(sid);
+    t.packet(sid, &hex(&format!("1E BE 00 00 00 03 00 {s:08X}"))).unwrap();
+    assert_eq!(t.sent(sid), [pk::item_change_result(-1)]);
+    assert!(!t.w.pc(k).unwrap().inventory.get_item(s).unwrap().change_mode);
+    let key = lumeris_map_core::item::handlers::transform_flag_key(0x8b28);
+    t.w.pc_mut(k).unwrap().c_int.0.insert(key, 1);
+    t.packet(sid, &hex(&format!("1E BE 00 00 00 03 00 {s:08X}"))).unwrap();
+    assert_ne!(t.sent(sid), [pk::item_change_result(-1)]);
+    assert!(t.w.pc(k).unwrap().inventory.get_item(s).unwrap().change_mode);
 }

@@ -37,6 +37,9 @@ pub struct TimedWorld {
 pub fn on_logout(w: &mut World, sid: SessionId) -> HResult {
     if let Ok(k) = w.session_pc(sid) {
         w.heart_close(k);
+        if let Ok(pc) = w.pc_mut(k) {
+            boost::clear_am_boost(pc);
+        }
     }
     Ok(())
 }

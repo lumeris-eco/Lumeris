@@ -95,3 +95,28 @@ async fn four_vouchers_buy_nothing() {
     assert_eq!(s.step(|w| (count(w, k, HEART_VOUCHER), count(w, k, GUILD_GIFT))), (4, 0));
     s.stop().await;
 }
+
+#[tokio::test]
+async fn joker_takes_the_free_travel_book_back_and_rewards() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "carol").await;
+    let k = a.key(&s);
+    give(&s, k, 10048018, 1);
+    s.step(|w| w.pc_mut(k).unwrap().c_int["FreeTravelBook"] = 0b111);
+    a.activate(&s, 18000394).await;
+    assert_eq!(s.step(|w| count(w, k, 10048018)), 0);
+    assert_eq!(s.step(|w| count(w, k, 16000106) + count(w, k, 16001106) + count(w, k, 16000203)), 3);
+    // the finished bit keeps the tutorial from starting again
+    assert_eq!(s.step(|w| w.pc(k).unwrap().c_int["FreeTravelBook"]), 0b1000);
+    // a second book stamped again after the report is taken back without a second reward
+    give(&s, k, 10048018, 1);
+    s.step(|w| w.pc_mut(k).unwrap().c_int["FreeTravelBook"] = 0b1111);
+    a.activate(&s, 18000394).await;
+    assert_eq!(s.step(|w| count(w, k, 10048018)), 0);
+    assert_eq!(s.step(|w| count(w, k, 16000106) + count(w, k, 16001106) + count(w, k, 16000203)), 3);
+    assert_eq!(s.step(|w| w.pc(k).unwrap().c_int["FreeTravelBook"]), 0b1000);
+    s.stop().await;
+}

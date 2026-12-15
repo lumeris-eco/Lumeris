@@ -40,6 +40,11 @@ impl SkillDb {
         self.by_id.get(&id)
     }
 
+    /// Adds one (id, lv) entry; an existing one is kept (test fixtures).
+    pub fn insert(&mut self, s: SkillData) {
+        self.by_id.entry(s.id).or_default().entry(s.lv).or_insert_with(|| Arc::new(s));
+    }
+
     /// Builds the table from `effect.ssp`: first (id, lv) wins.
     pub fn from_ssp(bytes: &[u8], file: &str) -> (Self, LoadStat) {
         let (skills, bad) = ssp::parse_ssp(bytes);

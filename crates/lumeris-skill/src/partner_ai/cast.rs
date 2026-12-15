@@ -84,47 +84,34 @@ impl PartnerAiState {
     }
 
     /// Casts skill `id` at level `lv` on `target` or the cell `(x, y)`; `force_target` keeps a support skill on
-    /// `target` instead of the master.
+    /// `target` instead of the master (custom AI). True when the cast started; a refused cast costs nothing.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn cast_skill(&mut self, w: &mut World, id: u32, lv: u8, target: u32, x: i16, y: i16, force_target: bool) {
+    pub(crate) fn cast_skill(&mut self, w: &mut World, id: u32, lv: u8, target: u32, x: i16, y: i16, force_target: bool) -> bool {
         let now = Instant::now();
-        let Some(skill) = gd().skills.get_skill(id, lv) else { return };
-        if !self.can_use_skill(w) || self.has_task(w, "SkillCast") || self.attack_stun.is_some_and(|t| t > now) {
-            return;
+        let Some(skill) = gd().skills.get_skill(id, lv) else { return false };
+        if !self.can_use_skill(w, skill.magical()) || self.has_task(w, "SkillCast") || self.attack_stun.is_some_and(|t| t > now) {
+            return false;
         }
         if let Some(&t) = self.skill_cd.get(&id) {
             if t > now {
-                return;
+                return false;
             }
             self.skill_cd.remove(&id);
         }
-        let Some(a) = w.resolve_mut(self.partner) else { return };
-        let p = &mut a.actor;
+        let Some(a) = w.resolve(self.partner) else { return false };
         let (smp, ssp) = (u32::from(skill.data.mp), u32::from(skill.data.sp));
-        if p.max_mp > 0 || p.max_sp > 0 {
-            if smp > p.mp || ssp > p.sp {
-                return;
-            }
-            if smp > 0 || ssp > 0 {
-                // intentional (client-visible MP): paid before the target checks, never refunded
-                p.mp -= smp;
-                p.sp -= ssp;
-                broadcast(w, EventType::HpmpspUpdate, None, self.partner, true);
-            }
+        let pays = a.actor.max_mp > 0 || a.actor.max_sp > 0;
+        if pays && (smp > a.actor.mp || ssp > a.actor.sp) {
+            return false;
         }
-        let Some((px, py, map)) = pos(w, self.partner) else { return };
-        let Some(info) = w.maps.get(&map).map(|m| m.info) else { return };
+        let Some((px, py, map)) = pos(w, self.partner) else { return false };
+        let Some(info) = w.maps.get(&map).map(|m| m.info) else { return false };
         let cspd = w.resolve(self.partner).map_or(0, |a| a.actor.status.cspd);
         let mut arg = SkillArg { s_actor: w.resolve(self.partner).map_or(0, |a| a.actor.actor_id.0), ..SkillArg::default() };
         if target != NO_TARGET {
-            let Some((dx, dy, _)) = map_actor(w, map, ActorId(target)).and_then(|k| pos(w, k)) else {
+            if map_actor(w, map, ActorId(target)).and_then(|k| pos(w, k)).is_none() {
                 self.end_auto_cast(w);
-                return;
-            };
-            let range = i32::from(skill.data.range);
-            if !(len(px, py, dx, dy) <= f64::from(range * 145) || range == -1) {
-                self.end_auto_cast(w);
-                return;
+                return false;
             }
             let me = w.resolve(self.partner).map_or(0, |a| a.actor.actor_id.0);
             arg.d_actor = match skill.data.target {
@@ -133,25 +120,42 @@ impl PartnerAiState {
                 1 => me,
                 _ => NO_TARGET,
             };
+            // the range is measured to the actor that receives the skill (the master of a redirected support skill)
+            let to = if arg.d_actor != NO_TARGET && arg.d_actor != me { arg.d_actor } else { target };
+            let range = i32::from(skill.data.range);
+            let in_range = map_actor(w, map, ActorId(to)).and_then(|k| pos(w, k)).is_some_and(|(dx, dy, _)| len(px, py, dx, dy) <= f64::from(range * 145));
+            if !(in_range || range == -1) {
+                self.end_auto_cast(w);
+                return false;
+            }
             if arg.d_actor != NO_TARGET {
                 let dead = map_actor(w, map, ActorId(arg.d_actor)).and_then(|k| w.resolve(k)).map(|d| d.actor.buff.test(BuffFlag::Dead));
                 if dead.is_none_or(|dead| dead != skill.dead_only()) {
                     self.end_auto_cast(w);
-                    return;
+                    return false;
                 }
             }
             if PartnerAiState::id_of(w, self.master).map(|i| i.0) == Some(target) && !skill.support() {
                 self.end_auto_cast(w);
-                return;
+                return false;
             }
             arg.delay = cast_u32_f32(cast_ms(skill.data.cast_time, cspd));
         } else {
             arg.d_actor = NO_TARGET;
             if len(px, py, x, y) > f64::from(u32::from(skill.data.cast_range) * 145) {
                 self.end_auto_cast(w);
-                return;
+                return false;
             }
             arg.delay = cast_u32(skill.data.cast_time);
+        }
+        // the cost is paid once every check passed: a refused cast keeps the MP/SP
+        if pays
+            && (smp > 0 || ssp > 0)
+            && let Some(a) = w.resolve_mut(self.partner)
+        {
+            a.actor.mp -= smp;
+            a.actor.sp -= ssp;
+            broadcast(w, EventType::HpmpspUpdate, None, self.partner, true);
         }
         arg.x = pos_x16to8(x, info.width);
         arg.y = pos_y16to8(y, info.height);
@@ -173,8 +177,10 @@ impl PartnerAiState {
         } else {
             self.cast_complete(w, arg);
         }
-        let cd = if skill.support() { 30_000 } else { 1500 };
+        // a custom-AI rule is paced by its own reuse time: only the skill's own cooldown applies there
+        let cd = if force_target { u64::try_from(skill.data.single_cd).unwrap_or(0) } else if skill.support() { 30_000 } else { 1500 };
         self.skill_cd.insert(id, now + Duration::from_millis(cd));
+        true
     }
 
     /// Finishes a partner cast: runs the skill on its target (or the partner), then broadcasts SKILL and the effect.

@@ -32,7 +32,12 @@ fn arm(w: &mut World, k: ActorKey, lifetime_ms: u64, make: impl FnOnce(i32) -> B
 
 /// Applies a timed stat boost.
 pub fn stat_boost(w: &mut World, k: ActorKey, lifetime_ms: u64, d: StatDeltas) {
-    arm(w, k, lifetime_ms, |l| concrete::stat_boost(l, d));
+    named_stat_boost(w, k, "StatBoost", lifetime_ms, d);
+}
+
+/// Applies a timed stat boost under addition `name`, so boosts with different names run side by side.
+pub fn named_stat_boost(w: &mut World, k: ActorKey, name: &'static str, lifetime_ms: u64, d: StatDeltas) {
+    arm(w, k, lifetime_ms, |l| concrete::named_stat_boost(name, l, d));
 }
 
 /// Applies a timed move-speed boost.

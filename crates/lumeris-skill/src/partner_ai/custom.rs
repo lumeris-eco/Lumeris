@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use lumeris_db::actor::ActorPartner;
 use lumeris_db::buff::BuffFlag;
 use lumeris_db::data::gd;
-use lumeris_db::global::ActorType;
+use lumeris_db::global::{ActorType, pos_x16to8, pos_y16to8};
 use lumeris_db::ids::{ActorId, ActorKey};
 use lumeris_db::partner::cube::{ActCube, PartnerCubeType};
 use lumeris_map_core::combat::numcast::{cast_i16_f64, cast_i32_f32};
@@ -44,18 +44,31 @@ struct Sheet<'a> {
     reactions: &'a BTreeMap<u8, u16>,
     intervals: &'a BTreeMap<u8, u16>,
     states: &'a BTreeMap<u8, bool>,
+    free: &'a BTreeMap<u8, (u8, u8)>,
 }
 
-/// The enabled `(slot, condition, reaction, user interval)` rules of the active sheet.
-pub(crate) fn custom_rules(p: &ActorPartner) -> Vec<(u8, u16, u16, f64)> {
+/// One enabled rule: `(slot, condition, reaction, user interval, the player's (HP %, target) of a free row)`.
+pub(crate) type Rule = (u8, u16, u16, f64, Option<(u8, u8)>);
+
+/// The enabled rules of the active sheet.
+pub(crate) fn custom_rules(p: &ActorPartner) -> Vec<Rule> {
     let s = if p.ai_mode == 4 {
-        Sheet { conditions: &p.ai_conditions_2, reactions: &p.ai_reactions_2, intervals: &p.ai_intervals_2, states: &p.ai_states_2 }
+        Sheet {
+            conditions: &p.ai_conditions_2,
+            reactions: &p.ai_reactions_2,
+            intervals: &p.ai_intervals_2,
+            states: &p.ai_states_2,
+            free: &p.ai_free_2,
+        }
     } else {
-        Sheet { conditions: &p.ai_conditions, reactions: &p.ai_reactions, intervals: &p.ai_intervals, states: &p.ai_states }
+        Sheet { conditions: &p.ai_conditions, reactions: &p.ai_reactions, intervals: &p.ai_intervals, states: &p.ai_states, free: &p.ai_free }
     };
+    // security: only the sheet's unlocked slots run, also for rows stored before the limit was enforced
+    let n = if p.ai_mode == 4 { p.ai_slot_count_2 } else { p.ai_slot_count };
     // rules run in ascending slot order, also after a reload
     s.conditions
         .iter()
+        .filter(|&(&slot, _)| slot < n)
         // security: a rule whose cubes were deleted (c-partner-cube-delete) never fires
         .filter(|&(slot, c)| *c != 0 && s.states.get(slot) != Some(&false) && p.equipcubes_condition.contains(c))
         .filter_map(|(&slot, &c)| {
@@ -64,7 +77,7 @@ pub(crate) fn custom_rules(p: &ActorPartner) -> Vec<(u8, u16, u16, f64)> {
                 return None;
             }
             let user = s.intervals.get(&slot).filter(|&&i| i > 0).map_or(0.0, |&i| f64::from(i));
-            Some((slot, c, r, user))
+            Some((slot, c, r, user, s.free.get(&slot).copied()))
         })
         .collect()
 }
@@ -74,7 +87,9 @@ impl PartnerAiState {
     pub(crate) fn evaluate_custom_ai(&mut self, w: &mut World) -> bool {
         let now = Instant::now();
         let Some(p) = self.p(w) else { return false };
-        if p.base.buff.test(BuffFlag::Dead) || !self.can_use_skill(w) || self.has_task(w, "SkillCast") || self.attack_stun.is_some_and(|t| t > now) {
+        // silence only refuses the magic skill rows (in `cast_skill`, so the next row runs); stun, stone and frozen stop all
+        let held = [BuffFlag::Dead, BuffFlag::Stun, BuffFlag::Stone, BuffFlag::Frozen].iter().any(|f| p.base.buff.test(*f));
+        if held || self.has_task(w, "SkillCast") || self.attack_stun.is_some_and(|t| t > now) {
             return false;
         }
         self.prune_far_hate(w);
@@ -86,20 +101,31 @@ impl PartnerAiState {
         let two = p.ai_mode == 4;
         let rules = custom_rules(p);
         let cubes = &gd().partners.cubes;
-        for (slot, c, r, user) in rules {
+        for (slot, c, r, user, free) in rules {
             let cd_slot = if two { slot.wrapping_add(10) } else { slot };
             if self.rule_next.get(&cd_slot).is_some_and(|&t| t > Instant::now()) {
                 continue;
             }
             let (Some(cond), Some(react)) = (cubes.get_cube_unique_id(c), cubes.get_cube_unique_id(r)) else { continue };
-            if !self.check_condition(w, cond) {
+            // a free-setting cube takes the HP % and target the player set; without them the row never fires
+            let (t, to) = match (cond.free, free) {
+                (false, _) => (cond.parameter1, cond.parameter2),
+                (true, Some((h, t))) => (i32::from(h), i32::from(t)),
+                (true, None) => continue,
+            };
+            if !self.check_condition(w, cond.action_id, t) {
                 continue;
             }
-            let Some(target) = self.resolve_target(w, cond.parameter2) else { continue };
+            let targets = self.resolve_target(w, to);
+            if targets.is_empty() {
+                continue;
+            }
             let s = gd().skills.get_skill(react.skill_id, 1).filter(|_| react.skill_id != 0);
             let gap = rule_gap(user, s.map(|k| (k.data.cast_time, k.data.delay, k.data.single_cd)));
             self.rule_next.insert(cd_slot, after(Instant::now(), gap * 1000.0));
-            if self.fire_reaction(w, react, target) {
+            // a skill tries each candidate in turn (<仲間>); an action ignores the target, so it runs once
+            let tries = if react.kind() == Some(PartnerCubeType::ActiveSkill) { targets.len() } else { 1 };
+            if targets.into_iter().take(tries).any(|t| self.fire_reaction(w, react, t)) {
                 return true;
             }
             self.rule_next.insert(cd_slot, after(Instant::now(), 1000.0));
@@ -107,38 +133,48 @@ impl PartnerAiState {
         false
     }
 
-    /// The HP/SP/MP percentage condition of a rule cube (partner, owner or enemy).
-    pub(crate) fn check_condition(&mut self, w: &World, cond: &ActCube) -> bool {
-        let t = cond.parameter1;
+    /// The HP/SP/MP percentage condition `action_id` of a rule cube at threshold `t` (partner, owner or enemy).
+    pub(crate) fn check_condition(&mut self, w: &World, action_id: i32, t: i32) -> bool {
         let hms = |k: Option<ActorKey>| w.resolve(k?).map(|a| ([a.actor.hp, a.actor.sp, a.actor.mp], [a.actor.max_hp, a.actor.max_sp, a.actor.max_mp]));
-        let (target, i, le) = match cond.action_id {
-            1..=3 => (Some(self.partner), cond.action_id - 1, true),
-            4..=6 => (self.owner(w), cond.action_id - 4, true),
-            7..=9 => (Some(self.partner), cond.action_id - 7, false),
-            10..=12 => (self.owner(w), cond.action_id - 10, false),
-            13 | 15 => (self.enemy(w, false), 0, cond.action_id == 13),
-            14 | 16 => (self.enemy(w, true), 0, cond.action_id == 14),
+        let (target, i, le) = match action_id {
+            1..=3 => (Some(self.partner), action_id - 1, true),
+            4..=6 => (self.owner(w), action_id - 4, true),
+            7..=9 => (Some(self.partner), action_id - 7, false),
+            10..=12 => (self.owner(w), action_id - 10, false),
+            13 | 15 => (self.enemy(w, false), 0, action_id == 13),
+            14 | 16 => (self.enemy(w, true), 0, action_id == 14),
             _ => return false,
         };
         let i = usize::try_from(i).unwrap_or(0);
         hms(target).is_some_and(|(cur, max)| pct(cur[i], max[i], t, le))
     }
 
-    /// The target of a rule: the owner (1, 4), an enemy (3) or the partner.
-    fn resolve_target(&mut self, w: &World, t: i32) -> Option<ActorKey> {
+    /// The candidate targets of a rule, in try order: the owner (1), an enemy (3), the party members (4) or the
+    /// partner; empty when there is none.
+    fn resolve_target(&mut self, w: &World, t: i32) -> Vec<ActorKey> {
         match t {
-            1 | 4 => self.owner(w).filter(|&o| w.resolve(o).is_some()),
-            3 => self.enemy(w, false),
-            _ => Some(self.partner),
+            1 => self.owner(w).filter(|&o| w.resolve(o).is_some()).into_iter().collect(),
+            3 => self.enemy(w, false).into_iter().collect(),
+            4 => self.allies(w),
+            _ => vec![self.partner],
         }
     }
 
-    /// The enemy target: the owner's partner target (`from_master`), else the nearest hated enemy within
-    /// `CUSTOM_RANGE`; with `from_master` and no enemy, the partner itself.
+    /// The partner's own live enemy target: the mob it is attacking now (`atk.dest`), on its map.
+    pub(crate) fn own_enemy(&self, w: &World) -> Option<ActorKey> {
+        let map = pos(w, self.partner)?.2;
+        let d = self.atk.dest?;
+        w.resolve(d).is_some_and(|a| a.actor.actor_type() == ActorType::Mob && a.actor.hp > 0 && a.actor.map_id == map).then_some(d)
+    }
+
+    /// The enemy target. Own (`!from_master`): the partner's current target within `CUSTOM_RANGE`, nothing else. The
+    /// master's: the owner's partner target, else the nearest hated enemy within `CUSTOM_RANGE`, else the partner.
     fn enemy(&self, w: &World, from_master: bool) -> Option<ActorKey> {
         let (px, py, map) = pos(w, self.partner)?;
-        if from_master
-            && let Some(t) = self.owner(w).and_then(|o| w.pc(o).ok()).and_then(|pc| pc.partner_target)
+        if !from_master {
+            return self.own_enemy(w).filter(|&e| pos(w, e).is_some_and(|(x, y, _)| len(px, py, x, y) <= CUSTOM_RANGE));
+        }
+        if let Some(t) = self.owner(w).and_then(|o| w.pc(o).ok()).and_then(|pc| pc.partner_target)
             && let Some(t) = w.resolve(t).and_then(|a| map_actor(w, map, a.actor.actor_id))
             && w.resolve(t).is_some_and(|a| a.actor.hp > 0)
         {
@@ -161,34 +197,44 @@ impl PartnerAiState {
         }
         match best {
             Some((_, id)) => map_actor(w, map, id),
-            None => from_master.then_some(self.partner),
+            None => Some(self.partner),
         }
     }
 
-    /// Fires a rule's reaction cube (active skill or action) on `target`.
-    fn fire_reaction(&mut self, w: &mut World, react: &ActCube, mut target: ActorKey) -> bool {
-        let kind = react.kind();
-        let is_mob = |w: &World, k: ActorKey| w.resolve(k).is_some_and(|a| a.actor.actor_type() == ActorType::Mob);
-        let needs_enemy = (kind == Some(PartnerCubeType::ActiveSkill)
-            && react.skill_id != 0
-            && gd().skills.get_skill(react.skill_id, 1).is_some_and(|s| !s.support()))
-            || (kind == Some(PartnerCubeType::Action) && react.action_id == 1003);
-        if needs_enemy {
-            let Some(e) = self.enemy(w, false) else { return false };
-            if !is_mob(w, target) {
-                target = e;
-            }
-        }
-        let Some((tx, ty, _)) = pos(w, target) else { return false };
-        if is_mob(w, target) && pos(w, self.partner).is_some_and(|(px, py, _)| len(px, py, tx, ty) > CUSTOM_RANGE) {
-            return false;
-        }
-        let tid = w.resolve(target).map_or(0, |a| a.actor.actor_id.0);
-        match kind {
-            Some(PartnerCubeType::ActiveSkill) if react.skill_id != 0 => {
-                self.cast_skill(w, react.skill_id, 1, tid, tx, ty, true);
-                true
-            }
+    /// The <仲間> candidates: the owner's online party members (the owner included) on the partner's map within
+    /// `CUSTOM_RANGE`, lowest HP % first, party order on a tie; dead members stay (at 0 %) so a revive can reach
+    /// them. Empty without a party.
+    fn allies(&self, w: &World) -> Vec<ActorKey> {
+        let party = self.owner(w).and_then(|o| w.pc(o).ok()).and_then(|pc| pc.party_id);
+        let (Some(party), Some((px, py, map))) = (party, pos(w, self.partner)) else { return Vec::new() };
+        let Some((members, _)) = lumeris_map_core::social::party::members_online(w, party) else { return Vec::new() };
+        let mut v: Vec<(u64, ActorKey)> = members
+            .into_iter()
+            .filter_map(|k| {
+                let a = &w.resolve(k)?.actor;
+                let near = a.map_id == map && a.max_hp > 0 && len(px, py, a.x, a.y) <= CUSTOM_RANGE;
+                near.then(|| (u64::from(a.hp) * 1000 / u64::from(a.max_hp), k))
+            })
+            .collect();
+        v.sort_by_key(|&(pct, _)| pct);
+        v.into_iter().map(|(_, k)| k).collect()
+    }
+
+    /// Whether the partner stands on its owner's cell.
+    fn at_owner_cell(&self, w: &World) -> bool {
+        let (Some((px, py, map)), Some((ox, oy, omap))) = (pos(w, self.partner), self.owner(w).and_then(|o| pos(w, o))) else { return false };
+        let Some(info) = w.maps.get(&map).map(|m| m.info) else { return false };
+        let cell = |x, y| (pos_x16to8(x, info.width), pos_y16to8(y, info.height));
+        map == omap && cell(px, py) == cell(ox, oy)
+    }
+
+    /// Fires a rule's reaction cube (active skill or action) on `target`; false when it did not fire, so the next
+    /// rule is tried.
+    fn fire_reaction(&mut self, w: &mut World, react: &ActCube, target: ActorKey) -> bool {
+        match react.kind() {
+            Some(PartnerCubeType::ActiveSkill) if react.skill_id != 0 => self.cast_rule_skill(w, react.skill_id, target),
+            // the movement actions are skipped while the partner targets an enemy
+            Some(PartnerCubeType::Action) if (1000..=1002).contains(&react.action_id) && self.own_enemy(w).is_some() => false,
             Some(PartnerCubeType::Action) => match react.action_id {
                 1000 => {
                     self.commands.remove(&CmdName::Move);
@@ -198,13 +244,36 @@ impl PartnerAiState {
                     }
                     true
                 }
-                1001 => self.move_to_owner(w, 0),
+                // already at the master: nothing to return to
+                1001 => !self.at_owner_cell(w) && self.move_to_owner(w, 0),
                 1002 => self.move_to_owner(w, react.parameter1),
                 1003 => self.cast_random_equipped_skill(w, target),
                 _ => false,
             },
             _ => false,
         }
+    }
+
+    /// Whether the lv-1 skill `id` suits the rule target: an active skill; a self-centred one (target 1) only on the
+    /// partner itself, otherwise support on a non-mob and attack on a mob.
+    fn fits(&self, w: &World, id: u32, target: ActorKey) -> bool {
+        let mob = w.resolve(target).is_some_and(|a| a.actor.actor_type() == ActorType::Mob);
+        gd().skills.get_skill(id, 1).is_some_and(|s| s.data.active && if s.data.target == 1 { target == self.partner } else { s.support() != mob })
+    }
+
+    /// Casts a rule's skill on the rule target (kept for a support skill); false when the skill does not suit the
+    /// target, the target is a mob beyond `CUSTOM_RANGE`, or the cast is refused.
+    fn cast_rule_skill(&mut self, w: &mut World, id: u32, target: ActorKey) -> bool {
+        if !self.fits(w, id, target) {
+            return false;
+        }
+        let Some((tx, ty, _)) = pos(w, target) else { return false };
+        let mob = w.resolve(target).is_some_and(|a| a.actor.actor_type() == ActorType::Mob);
+        if mob && pos(w, self.partner).is_some_and(|(px, py, _)| len(px, py, tx, ty) > CUSTOM_RANGE) {
+            return false;
+        }
+        let tid = w.resolve(target).map_or(0, |a| a.actor.actor_id.0);
+        self.cast_skill(w, id, 1, tid, tx, ty, true)
     }
 
     /// Moves the partner to its owner, `tiles` cells ahead of the owner's facing. RNG: `find_free_coord` of
@@ -231,16 +300,26 @@ impl PartnerAiState {
         true
     }
 
-    /// Casts a random equipped active-skill cube on `target`. RNG: `rnd(0, len - 1)` inclusive.
+    /// Casts a random learned active skill that suits `target` (support on the master, self or an ally, attack on an
+    /// enemy; under silence a non-magic one). RNG: `rnd(0, len - 1)` inclusive over the suitable ones; no draw when none
+    /// suits.
     pub(crate) fn cast_random_equipped_skill(&mut self, w: &mut World, target: ActorKey) -> bool {
-        let Some(cubes) = self.p(w).map(|p| p.equipcubes_activeskill.clone()).filter(|c| !c.is_empty()) else { return false };
-        let n = i32::try_from(cubes.len()).unwrap_or(i32::MAX);
-        // RNG: custom AI random cube
+        let Some(cubes) = self.p(w).map(|p| p.equipcubes_activeskill.clone()) else { return false };
+        let silenced = w.resolve(self.partner).is_some_and(|a| a.actor.buff.test(BuffFlag::Silence));
+        let pool: Vec<u32> = cubes
+            .iter()
+            .filter_map(|&c| gd().partners.cubes.get_cube_unique_id(c))
+            .map(|c| c.skill_id)
+            .filter(|&id| id != 0 && self.fits(w, id, target))
+            // silence leaves only the non-magic skills in the draw
+            .filter(|&id| !(silenced && gd().skills.get_skill(id, 1).is_some_and(|s| s.magical())))
+            .collect();
+        if pool.is_empty() {
+            return false;
+        }
+        let n = i32::try_from(pool.len()).unwrap_or(i32::MAX);
+        // RNG: custom AI random skill
         let i = usize::try_from(w.rnd(0, n - 1)).unwrap_or(0);
-        let Some(c) = cubes.get(i).and_then(|&c| gd().partners.cubes.get_cube_unique_id(c)).filter(|c| c.skill_id != 0) else { return false };
-        let Some((tx, ty, _)) = pos(w, target) else { return false };
-        let tid = w.resolve(target).map_or(0, |a| a.actor.actor_id.0);
-        self.cast_skill(w, c.skill_id, 1, tid, tx, ty, false);
-        true
+        pool.get(i).is_some_and(|&id| self.cast_rule_skill(w, id, target))
     }
 }

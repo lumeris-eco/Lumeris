@@ -13,7 +13,7 @@ use lumeris_db::ids::ActorKey;
 use lumeris_map_core::partner::now;
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
-use lumeris_map_core::timed::boost::{CAPACITY, CAST_SPEED, STAT, TRUST, VEGGIE, Window};
+use lumeris_map_core::timed::boost::{CAPACITY, CAST_SPEED, TRUST, VEGGIE, Window, stat_window};
 use lumeris_map_core::world::actors::{delete_actor, drop_actor};
 use lumeris_map_core::world::instance::{
     InstanceCreator, create_map_instance, delete_map_instance,
@@ -521,9 +521,9 @@ async fn quest_point_plus(ctx: &mut ScriptCtx, item: u32) -> ScriptResult {
     ctx.say_t(0, "Remaining quest count increased by 3.", "")
 }
 
-/// One stat boost at a time: takes `item`, then starts its stat boost for `minutes`; the deltas come from the item row.
+/// One boost per stat window at a time: takes `item`, then starts its stat boost for `minutes`; the deltas come from the item row.
 async fn stat_boost(ctx: &mut ScriptCtx, item: u32, minutes: u32) -> ScriptResult {
-    if is_active(ctx, STAT)? {
+    if is_active(ctx, stat_window(item))? {
         return ctx.say_t(0, STAT_BUSY, "");
     }
     // security: the take fails without the item, so the boost is never free

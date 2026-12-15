@@ -22,8 +22,8 @@ fn god_start(w: &mut World, a: ActorKey, _: &mut AdditionCore) {
     s.mdef_add_skill = s.mdef_add_skill.wrapping_add(50);
 }
 
-/// God possession end: removes the bonuses, clears the expiry/item temp keys and sends the cleared boost panel and
-/// god-soul partner state to the client.
+/// God possession end: removes the bonuses, clears the expiry/item temp keys and sends the cleared possession icon
+/// (0x09EF) and god-soul partner state to the client.
 fn god_end(w: &mut World, a: ActorKey, _: &mut AdditionCore) {
     let Ok(x) = w.actor_mut(a) else { return };
     let s = &mut x.status;
@@ -36,7 +36,7 @@ fn god_end(w: &mut World, a: ActorKey, _: &mut AdditionCore) {
     p.t_int.remove("GodPossessionItem");
     let id = p.actor_id.0;
     if let Some(sid) = w.session_of(a) {
-        w.send(sid, pk::item_boost_panel(0, 0));
+        w.send(sid, pk::godsoul(0, 0));
         w.send(sid, pk::godsoul_partner(id, 0));
     }
 }

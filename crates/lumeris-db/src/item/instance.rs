@@ -1,4 +1,4 @@
-//! Runtime `Item`: every persisted field of item blob v11 as the blob has it, then the runtime fields.
+//! Runtime `Item`: every persisted field of item blob v12 as the blob has it, then the runtime fields.
 
 use super::data::{ItemData, ItemDb};
 use super::types::EquipSlot;
@@ -15,7 +15,7 @@ pub const DEFAULT_RENTAL_TIME: i64 = BINARY_LOCAL | 630_822_816_000_000_000;
 const REFINE_DEF: usize = 8;
 const REFINE_MDEF: usize = 9;
 
-/// One item record, every field of item blob v11 plus the runtime fields.
+/// One item record, every field of item blob v12 plus the runtime fields.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Item {
     pub id: u32,
@@ -55,6 +55,9 @@ pub struct Item {
     pub partner_rebirth: u8,
     pub old: bool,
     pub potential: bool,
+    /// The potential enhance roll: `stats` index and the value added there, so a reset can take it back out.
+    /// Written as blob v12; `None` on older blobs.
+    pub potential_bonus: Option<(u8, i16)>,
     pub release: bool,
     pub max_durability: u16,
     pub life_enhance: u8,
@@ -161,7 +164,27 @@ impl Item {
         self.dye = 0;
         self.old = false;
         self.potential = false;
+        self.potential_bonus = None;
         self.release = false;
+    }
+
+    /// Whether [`Item::reset_potential`] would act: potential, abilities not released, and the roll recorded (an
+    /// older blob has none).
+    pub fn can_reset_potential(&self) -> bool {
+        self.potential && !self.release && self.potential_bonus.is_some_and(|(i, _)| usize::from(i) < self.stats.len())
+    }
+
+    /// Takes the potential enhance roll back out of `stats` and clears the potential flag, so the item can be
+    /// potential-enhanced again. False, with nothing changed, when [`Item::can_reset_potential`] is false.
+    pub fn reset_potential(&mut self) -> bool {
+        if !self.can_reset_potential() {
+            return false;
+        }
+        if let Some((i, v)) = self.potential_bonus.take() {
+            self.stats[usize::from(i)] = self.stats[usize::from(i)].wrapping_sub(v);
+        }
+        self.potential = false;
+        true
     }
 
     /// Refine bonuses from the refine stats and the first equip slot's coefficients. Leaves `refine_bonus`

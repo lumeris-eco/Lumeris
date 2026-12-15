@@ -621,3 +621,26 @@ fn shipped_templates_lay_out() {
         }
     }
 }
+
+/// A private dungeon is shared with the creator's party, a stranger gets a fresh copy, and a copy nobody stands in
+/// is removed at the next entry.
+#[test]
+fn private_dungeon_is_shared_with_the_party_and_empty_copies_go() {
+    let mut t = tw();
+    let (_, a) = add(&mut t);
+    let (_, b) = add(&mut t);
+    let (_, c) = add(&mut t);
+    for k in [a, b] {
+        t.w.pc_mut(k).expect("pc").party_id = Some(PartyId(11));
+    }
+    let exit = (FIXTURE_MAP, 1, 1);
+    let ida = t.step(|w| dg::private_dungeon(w, a, FIXTURE_MAP, exit)).expect("created");
+    assert!(dg::is_private_dungeon(&t.w, ida));
+    // someone stands inside, so the copy survives the next entries
+    t.add_pc(ida, 0, 0);
+    assert_eq!(t.step(|w| dg::private_dungeon(w, b, FIXTURE_MAP, exit)), Some(ida));
+    let idc = t.step(|w| dg::private_dungeon(w, c, FIXTURE_MAP, exit)).expect("created");
+    assert_ne!(idc, ida);
+    assert_eq!(t.step(|w| dg::private_dungeon(w, a, FIXTURE_MAP, exit)), Some(ida));
+    assert!(!dg::is_private_dungeon(&t.w, idc) && !t.w.maps.contains_key(&idc));
+}

@@ -152,6 +152,10 @@ async fn chip_box_trades_the_box_for_a_chip_for_dem_only() {
     a.activate(&s, STR_BOX).await;
     assert_eq!(s.step(|w| held(w, k)), [16011000], "a non-DEM keeps the box");
     s.step(|w| w.pc_mut(k).unwrap().race = PcRace::Dem);
+    let map = s.step(|w| std::mem::replace(&mut w.pc_mut(k).unwrap().map_id, 20080018));
+    a.activate(&s, STR_BOX).await;
+    assert_eq!(s.step(|w| held(w, k)), [16011000], "the box does not open in a World Tournament map");
+    s.step(|w| w.pc_mut(k).unwrap().map_id = map);
     a.activate(&s, STR_BOX).await;
     let got = s.step(|w| held(w, k));
     assert!(got.len() == 1 && STR_POOL.contains(&got[0]), "{got:?}");

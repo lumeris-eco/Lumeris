@@ -277,7 +277,7 @@ async fn check_map_flag_reads_hosted_maps_only() {
     s.stop().await;
 }
 
-/// The max HP boost starts the stat boost window of its item.
+/// The max HP boost starts the stat window of its item: the max HP window when the item row raises only max HP.
 #[tokio::test]
 async fn max_hp_boost_starts_the_stat_window() {
     let Some(s) = server().await else { return };
@@ -285,6 +285,7 @@ async fn max_hp_boost_starts_the_stat_window() {
     let k = key(&s, char_id);
     run(&s, &mut c, k, E_BOOST).await;
     let now = chrono::Local::now().naive_local();
-    s.step(|w| assert!(lumeris_map_core::timed::boost::STAT.is_active(w.pc(k).unwrap(), now)));
+    let win = lumeris_map_core::timed::boost::stat_window(16000601);
+    s.step(|w| assert!(win.is_active(w.pc(k).unwrap(), now)));
     s.stop().await;
 }

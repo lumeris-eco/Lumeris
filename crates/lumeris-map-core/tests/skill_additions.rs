@@ -577,6 +577,41 @@ fn factory_names() {
     let s = &t.w.actor(k).unwrap().status;
     assert_eq!((s.min_matk_skill, s.def_add_skill), (0, 0));
     let ops: Vec<u16> = t.sent(sid).iter().map(|p| op(p)).collect();
-    let panel = ops.iter().position(|&o| o == 0x065E).unwrap();
-    assert_eq!(ops[panel + 1], 0x09F0, "send_clear: panel then visual, before calc_status/send_player_info");
+    let off = ops.iter().position(|&o| o == 0x09EF).unwrap();
+    assert_eq!(ops[off + 1], 0x09F0, "send_clear: possession off then visual, before calc_status/send_player_info");
+    assert!(!ops.contains(&0x065E), "the possession icon is not an item boost panel");
+}
+
+#[tokio::test(start_paused = true)]
+async fn head_mushroom_clears_at_its_end() {
+    let mut t = TestWorld::new();
+    let (_, k) = pc(&mut t);
+    t.step(|w| ad::apply(w, k, ad::concrete::mushroom(60_000)));
+    let flag = |t: &TestWorld| t.w.pc(k).unwrap().base.buff.test(BuffFlag::Mushroom);
+    assert!(flag(&t));
+    t.advance(59_999).await;
+    assert!(flag(&t));
+    t.advance(1).await;
+    assert!(!flag(&t));
+    assert!(!ad::has(&t.w, k, "Mushroom"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn hot_spring_town_rate_flag_and_death() {
+    use lumeris_map_core::combat::additions::concrete::{HOT_SPRING, hot_spring};
+    let mut t = TestWorld::new();
+    let (sid, k) = pc(&mut t);
+    t.step(|w| ad::apply(w, k, hot_spring(60_000)));
+    let p = t.w.pc_mut(k).unwrap();
+    (p.max_hp, p.hp, p.vit) = (2000, 0, 30);
+    let flag = |t: &TestWorld| t.w.actor(k).unwrap().buff.test(BuffFlag::EffectOfHotSpring);
+    assert!(flag(&t));
+    t.advance(0).await;
+    // 2000 * (100 + 30/3) / 2000
+    assert_eq!(t.w.actor(k).unwrap().hp, 110);
+    t.advance(5000).await;
+    assert_eq!(t.w.actor(k).unwrap().hp, 220);
+    t.step(|w| lumeris_map_core::combat::skill::on_pc_die(w, sid));
+    assert!(!ad::has(&t.w, k, HOT_SPRING));
+    assert!(!flag(&t));
 }

@@ -488,6 +488,8 @@ fn cbfd(w: &mut World, s: ActorKey, d: ActorKey, mut damage: i32) -> Option<i32>
         // intentional: a division here, a percentage subtraction in `physical_attack`
         damage = numcast::cast_i32_f32(damage as f32 / if r > 1.0 { r } else { 1.0 + r });
     }
+    damage = crate::timed::boost::wind_guardian_cut(w, d, damage);
+    let dt = &w.resolve(d)?.actor;
     if dt.seals > 0 {
         damage = numcast::cast_i32_f32(damage as f32 * (1.0 + 0.05 * f32::from(dt.seals)));
     }

@@ -406,6 +406,31 @@ impl Db {
         Ok(())
     }
 
+    /// Posts (or re-posts) a lending: job type, level, due and comment are replaced, the renters are kept.
+    pub async fn post_tamaire_lending(&self, l: &TamaireLendingRow) -> Result<()> {
+        sqlx::query(
+            "INSERT INTO tamairelending(char_id,jobtype,baselv,postdue,comment) VALUES ($1,$2,$3,$4,$5) \
+             ON CONFLICT (char_id) DO UPDATE SET jobtype=$2,baselv=$3,postdue=$4,comment=$5",
+        )
+        .bind(i64::from(l.char_id))
+        .bind(i16::from(l.jobtype))
+        .bind(i16::from(l.baselv))
+        .bind(l.postdue)
+        .bind(&l.comment)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// The account owning character `char_id` (`None` = no such character).
+    pub async fn char_account(&self, char_id: u32) -> Result<Option<u32>> {
+        let a: Option<i64> = sqlx::query_scalar("SELECT account_id FROM \"char\" WHERE char_id=$1")
+            .bind(i64::from(char_id))
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(a.map(|a| a as u32))
+    }
+
     pub async fn delete_tamaire_lending(&self, char_id: u32) -> Result<()> {
         sqlx::query("DELETE FROM tamairelending WHERE char_id=$1").bind(i64::from(char_id)).execute(&self.pool).await?;
         Ok(())

@@ -223,29 +223,7 @@ pub fn on_logout(w: &mut World, sid: SessionId) -> HResult {
     if w.pc(k)?.marionette.is_some() {
         marionette::deactivate(w, k, true);
     }
-    // not yet done: possessors of this PC's equipment are not dropped again as item actors (with their saves) at
-    // logout; their possession fields are cleared instead so nobody keeps a host that left.
-    for other in crate::world::actors::possessed_actors(w, k) {
-        let Ok(o) = w.pc_mut(other) else { continue };
-        o.possession_target = 0;
-        o.possession_position = lumeris_db::global::PossessionPosition::None;
-        let c = o.char_id;
-        // the host's item must not keep pointing at a possessor that was released
-        if let Ok(h) = w.pc_mut(k) {
-            for s in [
-                EquipSlot::ChestAcce,
-                EquipSlot::UpperBody,
-                EquipSlot::RightHand,
-                EquipSlot::LeftHand,
-            ] {
-                if let Some(it) = h.inventory.equipment_mut(s)
-                    && it.possessioned_actor == Some(c)
-                {
-                    it.possessioned_actor = None;
-                }
-            }
-        }
-    }
+    possession::release_on_host_logout(w, k);
     let golem_logout = w.session(sid)?.golem_logout;
     if golem_logout && w.pc(k)?.possession_target == 0 {
         golem::place_golem(w, sid, k);
@@ -280,6 +258,7 @@ pub fn on_map_loaded(w: &mut World, sid: SessionId) -> HResult {
     if let Some(r) = w.session_mut(sid).ok().and_then(|s| s.partner.golem_results.take()) {
         golem::send_login_results(w, sid, r);
     }
+    managers::god_possession_resend(w, k);
     let Some(it) = w.pc(k)?.inventory.equipment(EquipSlot::Pet) else {
         return Ok(());
     };
@@ -303,15 +282,22 @@ pub fn partner_on_die(w: &mut World, partner: ActorKey) {
     let Some(owner) = partner_ref(w, partner).and_then(|p| p.owner) else {
         return;
     };
+    // a fallen capture unit is a failed capture: the unit and its bonus go, the partner item and record are untouched
+    if matches!(w.resolve(partner).map(|a| &a.actor), Some(lumeris_db::actor::Actor::PartnerUnit(_))) {
+        if w.pc(owner).is_ok_and(|p| p.partner_unit == Some(partner)) {
+            partner::deactivate_unit_mode(w, owner, false);
+        }
+        return;
+    }
     let no_injury = w.pc(owner).is_ok_and(|p| crate::timed::boost::NoInjuryBoost::is_active(p, now()));
-    let mode = w.pc(owner).map(|p| p.mode()).ok();
+    use lumeris_db::actor::PlayerMode as M;
+    let mood_kept = no_injury || w.pc(owner).is_ok_and(|p| matches!(p.mode(), M::ColiseumMode | M::KnightWar));
     if let Some(p) = partner_mut(w, partner)
         && !no_injury
     {
         p.is_injured = true;
         p.injury_start_time = Some(now());
-        use lumeris_db::actor::PlayerMode as M;
-        if p.mood > 0 && !matches!(mode, Some(M::ColiseumMode | M::KnightWar)) {
+        if p.mood > 0 && !mood_kept {
             p.mood -= 1;
         }
     }
@@ -321,7 +307,8 @@ pub fn partner_on_die(w: &mut World, partner: ActorKey) {
     if let Ok(pc) = w.pc_mut(owner)
         && let Some(it) = pc.inventory.equipment_mut(EquipSlot::Pet)
     {
-        if !no_injury && it.durability != 0 {
+        // the item durability is the partner's mood
+        if !mood_kept && it.durability != 0 {
             it.durability -= 1;
         }
         let slot = it.slot;
@@ -416,6 +403,11 @@ pub fn partner_on_master_attack(w: &mut World, partner: ActorKey, target: ActorK
         pc.partner_target = Some(target);
     }
     with_partner_ai(w, partner, |ai, w| ai.on_master_attack(w, target));
+}
+
+/// The partner reacts to damage dealt to itself (called from `apply_damage`).
+pub fn partner_on_attacked(w: &mut World, partner: ActorKey, attacker: ActorKey, damage: i32) {
+    with_partner_ai(w, partner, |ai, w| ai.on_self_attacked(w, attacker, damage));
 }
 
 /// The owner's partner reacts to an attack on its master (called from the monster attack path).
@@ -515,18 +507,14 @@ pub fn send_pet_basic_info(w: &mut World, sid: SessionId) {
         return;
     };
     let lv = p.level();
-    let ex = |l: u32| {
-        gd().exp
-            .get(l)
-            .map_or(lumeris_db::exp::EXP_UNKNOWN, |e| e.cexp2)
-    };
-    let (bexp, next) = (ex(u32::from(lv)), ex(u32::from(lv) + 1));
+    let (bexp, next) = crate::combat::partner_exp::lv_exp_bounds(lv, p.rebirth);
     let b = pk::InfoBasic {
         slot: c.slot,
         level: lv,
         exp_pct: status::exp_pct(p.exp, bexp, next),
         rebirth: p.rebirth,
-        rank: p.rank,
+        // the window shows the base rank plus the earned rank; the rank checks use the earned one
+        rank: p.rank.wrapping_add(p.base_data.as_ref().map_or(0, |d| d.base_rank as u8)),
         reliability: p.reliability,
         uprate: p.reliability_up_rate,
         next_feed: feed_remaining(p),

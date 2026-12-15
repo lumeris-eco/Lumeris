@@ -36,6 +36,23 @@ pub(crate) fn items() -> &'static ItemDb {
     &gd().items.items
 }
 
+/// Minutes of rental that start on the first equip of item `id` (the Rocket Boosters). Official text
+/// (recommendset.html): the 30 days count from the first equip, and an item never equipped never expires.
+pub fn first_equip_rental_minutes(id: u32) -> Option<i32> {
+    match id {
+        16002900 => Some(30 * 24 * 60),
+        // guess: the 7H and 1H variants follow the same first-equip rule with their own length
+        16002901 => Some(7 * 60),
+        16002902 => Some(60),
+        _ => None,
+    }
+}
+
+/// The World Tournament lobby maps (mapname.csv 20080018-20080025). Some items cannot be brought there.
+pub fn is_world_tournament_map(map_id: u32) -> bool {
+    (20080018..=20080025).contains(&map_id)
+}
+
 /// Sends to the PC's client, if it has one.
 pub(crate) fn send_pc(w: &mut World, pc: ActorKey, p: Vec<u8>) {
     if let Some(sid) = w.session_of(pc) {
@@ -103,10 +120,22 @@ pub(crate) fn bag_full(p: &lumeris_db::actor::ActorPc) -> bool {
     p.inventory.get_container(ContainerType::Body).len() + p.inventory.equipments().iter().flatten().count() > 100
 }
 
-/// security: the full-bag fallback stops at `warehouse_limit`, so the warehouse cannot grow without bound; the item
-/// then goes to the bag as without the fallback.
+/// Account variable counting the used Storage Extensions (item 10059900).
+pub const WARE_EXTENSION_KEY: &str = "StorageExtension";
+/// Warehouse slots one Storage Extension adds, and how many count (item.csv: "+20 SLOT, up to 10").
+pub const WARE_EXTENSION_SLOTS: i32 = 20;
+pub const WARE_EXTENSION_MAX: i32 = 10;
+
+/// The account's warehouse limit: `warehouse_limit` plus 20 per Storage Extension (at most 10 count).
+pub fn ware_limit(p: &lumeris_db::actor::ActorPc) -> i32 {
+    let n = p.a_int[WARE_EXTENSION_KEY].clamp(0, WARE_EXTENSION_MAX);
+    crate::config::cfg().warehouse_limit.saturating_add(n * WARE_EXTENSION_SLOTS)
+}
+
+/// security: the full-bag fallback stops at the warehouse limit, so the warehouse cannot grow without bound; the
+/// item then goes to the bag as without the fallback.
 pub(crate) fn ware_full(p: &lumeris_db::actor::ActorPc) -> bool {
-    p.inventory.ware_total_count() >= usize::try_from(crate::config::cfg().warehouse_limit).unwrap_or(0)
+    p.inventory.ware_total_count() >= usize::try_from(ware_limit(p)).unwrap_or(0)
 }
 
 /// Adds `item` to BODY and sends the result. `full_goes_to_ware`: a full bag sends the item to the warehouse page
@@ -343,9 +372,11 @@ pub fn enhance_bonus(item: &Item, base: &lumeris_db::item::ItemData, kind: i32) 
     crate::status_calc::enhance_bonus(item, kind as u8)
 }
 
-/// Sends the item boost panel with the remaining seconds.
-pub fn send_item_boost_panel(w: &mut World, sid: SessionId, item_id: u32, remaining_sec: u32) {
-    w.send(sid, pk::item_boost_panel(item_id, remaining_sec));
+/// Sends the item boost panel with the remaining seconds in icon `slot` (the client keeps one icon per slot).
+pub fn send_item_boost_panel(w: &mut World, sid: SessionId, slot: u32, item_id: u32, remaining_sec: u32) {
+    let mut pkt = pk::item_boost_panel(item_id, remaining_sec);
+    pkt[2..6].copy_from_slice(&slot.to_be_bytes());
+    w.send(sid, pkt);
 }
 
 /// The item cast timer: due = period = the item's cast time; it completes the cast once and stops.

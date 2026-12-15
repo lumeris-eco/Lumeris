@@ -327,6 +327,12 @@ fn warehouse_put_limit_and_window() {
         t.pc().inventory.add_ware_item(WarehousePlace::FarEast, it, &gd().items.items);
     }
     assert_eq!(put(&mut t), Some(P::ware_put_result(-4)));
+    // each Storage Extension adds 20 slots; only 10 count
+    t.pc().a_int[lumeris_map_core::item::WARE_EXTENSION_KEY] = 99;
+    assert_eq!(lumeris_map_core::item::ware_limit(t.pc()), 2 + 200);
+    t.pc().a_int[lumeris_map_core::item::WARE_EXTENSION_KEY] = 1;
+    assert_eq!(lumeris_map_core::item::ware_limit(t.pc()), 22);
+    assert_eq!(put(&mut t), Some(P::ware_put_result(0)));
 }
 
 /// security: with a full bag and a full warehouse a shop buy charges nothing and adds no warehouse entry.
@@ -345,6 +351,21 @@ fn shop_buy_refused_with_bag_and_warehouse_full() {
     shop::on_npc_shop_buy(&mut t.w, t.sid, &mut shop_pkt(0x0602, &[(POTION, 1)])).unwrap();
     assert_eq!(t.pc().gold(), 5000);
     assert_eq!(t.pc().inventory.ware_total_count(), 2);
+}
+
+/// A rental item cannot be stored.
+#[test]
+fn warehouse_put_refuses_rental() {
+    let mut t = T::new();
+    let slot = t.give(POTION, 1);
+    t.pc().inventory.get_item_mut(slot).unwrap().rental = true;
+    t.win().warehouse = Some((RUN, WarehousePlace::FarEast));
+    let mut d = hex("09 FC");
+    d.extend(slot.to_be_bytes());
+    d.extend(1u16.to_be_bytes());
+    ware::on_item_ware_put(&mut t.w, t.sid, &mut Packet::from_data(d)).unwrap();
+    assert_eq!(t.sent().pop(), Some(P::ware_put_result(-99)));
+    assert!(t.pc().inventory.get_item(slot).is_some());
 }
 
 #[test]
@@ -518,6 +539,20 @@ fn synthese_single_product_always_made() {
     }
     let power = t.pc().inventory.get_container(ContainerType::Body).iter().filter(|i| i.id == POWER);
     assert_eq!(power.map(|i| u32::from(i.stack)).sum::<u32>(), 200);
+}
+
+#[test]
+fn synthese_records_the_made_recipe() {
+    let mut t = T::new();
+    let k = t.k;
+    t.give(CHEAP, 2);
+    shop::craft(&mut t.w, k, &[(10, 1)], true);
+    let words = shop::recipe_words(t.pc());
+    assert_eq!(words[0], 1 << 9);
+    assert!(t.sent().contains(&P::recipe_record(&words)));
+    // a recipe already made is not sent again
+    shop::craft(&mut t.w, k, &[(10, 1)], true);
+    assert!(!t.sent().contains(&P::recipe_record(&words)));
 }
 
 #[test]

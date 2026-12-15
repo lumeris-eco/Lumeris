@@ -308,10 +308,17 @@ fn daily_dungeon_master_talk(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult>
 
 // ---- DEM chip boxes ---------------------------------------------------------------------------------------------
 
-/// DEM chip box (`Npc` kind): a DEM PC holding `box_item` trades it for one random chip of `pool`.
+/// DEM chip box (`Npc` kind): a DEM PC holding `box_item` trades it for one random chip of `pool`. The stat chip boxes
+/// (16011000-16011500) cannot be brought into the World Tournament maps (official demchip.html), so they do not open
+/// there.
 pub async fn open_chip_box(ctx: &mut ScriptCtx, box_item: u32, pool: &'static [u32]) -> ScriptResult {
     if !is_dem(ctx)? {
         return ctx.say_t(131, "This box can only be opened by DEM characters.", "");
+    }
+    let stat_box = (16011000..=16011500).contains(&box_item);
+    if stat_box && ctx.pc_mut(|pc| lumeris_map_core::item::is_world_tournament_map(pc.map_id))? {
+        // guess: the refusal text
+        return ctx.say_t(131, "This box cannot be used in the World Tournament area.", "");
     }
     if ctx.count_item(box_item)? <= 0 {
         return Ok(());

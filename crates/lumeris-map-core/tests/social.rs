@@ -538,6 +538,20 @@ fn ring_rights_cannot_take_over() {
 
 #[test]
 fn whisper_to_non_partner_fails_through_link() {
+    let (c, reply) = whisper_pochi(false);
+    assert_eq!((reply.char_id, reply.ok, reply.sender.as_str(), reply.content.as_str()), (c, false, "Pochi", ""));
+}
+
+/// Whispering one's own summoned partner gets a short answer from the partner, not a "not online" error.
+#[test]
+fn whisper_to_own_partner_gets_a_line() {
+    let (c, reply) = whisper_pochi(true);
+    assert_eq!((reply.char_id, reply.ok, reply.sender.as_str()), (c, true, "Pochi"));
+    assert!(!reply.content.is_empty());
+}
+
+/// Sends a 0xFFF3 whisper to "Pochi" for a PC (with a partner of that name when `partner`) and returns the reply.
+fn whisper_pochi(partner: bool) -> (u32, lumeris_lib::intern::PartnerWhisperReply) {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     rt.block_on(async {
         use lumeris_lib::frame::Prefix;
@@ -551,6 +565,16 @@ fn whisper_to_non_partner_fails_through_link() {
         let mut t = tw();
         let (_, k) = add(&mut t, FIXTURE_MAP, 100, 100);
         let c = char_of(&t, k);
+        if partner {
+            let mut a = lumeris_db::actor::ActorPartner::default();
+            a.base.name = "Pochi".into();
+            let pk = lumeris_map_core::world::actors::insert_actor(
+                &mut t.w,
+                lumeris_db::actor::Actor::Partner(Box::new(a)),
+                lumeris_map_core::world::HandlerKind::Partner,
+            );
+            t.w.pc_mut(k).unwrap().partner = Some(pk);
+        }
         let mut w = std::mem::replace(&mut t.w, lumeris_map_core::world::World::new());
         w.hosted_maps = vec![FIXTURE_MAP];
         let srv = Server::new(w, None);
@@ -566,9 +590,8 @@ fn whisper_to_non_partner_fails_through_link() {
         wt.send(&intern::build_config_answer(true, &Default::default())).await.unwrap();
         let m = intern::WhisperToPartner { char_id: c.0, target: "Pochi".into(), message: "hi".into() };
         wt.send(&intern::build_whisper_to_partner(&m).unwrap()).await.unwrap();
-        let reply = intern::parse_partner_whisper_reply(&rd.next().await.unwrap().unwrap()).unwrap();
-        assert_eq!((reply.char_id, reply.ok, reply.sender.as_str(), reply.content.as_str()), (c.0, false, "Pochi", ""));
-    });
+        (c.0, intern::parse_partner_whisper_reply(&rd.next().await.unwrap().unwrap()).unwrap())
+    })
 }
 
 fn gold_only(gold: u32) -> Vec<u8> {
@@ -991,6 +1014,7 @@ fn tamaire_rental_checks_lender() {
         let pg = common::PgFixture::new("tamaire").await;
         let mut t = tw();
         let (sid, k) = add(&mut t, FIXTURE_MAP, 100, 100);
+        t.w.pc_mut(k).unwrap().set_gold(150);
         let me = char_of(&t, k).0;
         let future = chrono::Local::now().naive_local() + chrono::Duration::days(5);
         let past = chrono::Local::now().naive_local() - chrono::Duration::days(1);
@@ -1011,8 +1035,42 @@ fn tamaire_rental_checks_lender() {
         }
         social::tamaire::on_tamaire_rental_request(&srv, sid, with_id("22 B2", 9003)).await;
         assert_eq!(lender(&srv), 9003);
+        // borrowing costs 100 gold
+        assert_eq!(srv.step(StepKind::Console, |w| w.pc(k).unwrap().gold()), 50);
         social::tamaire::on_tamaire_rental_request(&srv, sid, with_id("22 B2", 9004)).await;
         assert_eq!(lender(&srv), 9003);
+        pg.drop_db().await;
+    });
+}
+
+/// Security: the lender's daily EXP counts only renters whose own rental still runs on it, and only while the post runs.
+#[test]
+fn tamaire_reward_counts_live_renters_only() {
+    if std::env::var_os("LUMERIS_TEST_PG").is_none() {
+        eprintln!("LUMERIS_TEST_PG unset: skipped");
+        return;
+    }
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    rt.block_on(async {
+        use lumeris_db::persist::{TamaireLendingRow, TamaireRentalRow};
+        let pg = common::PgFixture::new("tamaire_reward").await;
+        let now = chrono::Local::now().naive_local();
+        let (future, past) = (now + chrono::Duration::days(1), now - chrono::Duration::days(1));
+        let l = TamaireLendingRow { char_id: 9010, postdue: future, ..Default::default() };
+        pg.db.create_tamaire_lending(&l).await.unwrap();
+        // 9201 renting now, 9202 expired, 9203 moved to another lender, 9204 without a rental row
+        let rentals = [(9201, future, 9010), (9202, past, 9010), (9203, future, 9011)];
+        for (char_id, rentdue, currentlender) in rentals {
+            let r = TamaireRentalRow { char_id, rentdue, currentlender, lastlender: 0 };
+            pg.db.create_tamaire_rental(&r).await.unwrap();
+        }
+        let l = TamaireLendingRow { renters: vec![9201, 9202, 9203, 9204], ..l };
+        pg.db.save_tamaire_lending(&l).await.unwrap();
+        assert_eq!(social::tamaire::live_renters(&pg.db, 9010, now).await.unwrap(), 1);
+        // a post that has run out pays nothing
+        let gone = TamaireLendingRow { postdue: past, ..l };
+        pg.db.save_tamaire_lending(&gone).await.unwrap();
+        assert_eq!(social::tamaire::live_renters(&pg.db, 9010, now).await.unwrap(), 0);
         pg.drop_db().await;
     });
 }
@@ -1032,6 +1090,9 @@ fn tamaire_concurrent_rentals_respect_cap() {
         let mut t = tw();
         let (s1, k1) = add(&mut t, FIXTURE_MAP, 100, 100);
         let (s2, k2) = add(&mut t, FIXTURE_MAP, 100, 100);
+        for k in [k1, k2] {
+            t.w.pc_mut(k).unwrap().set_gold(100);
+        }
         let future = chrono::Local::now().naive_local() + chrono::Duration::days(5);
         let l = TamaireLendingRow { char_id: 9005, postdue: future, ..Default::default() };
         pg.db.create_tamaire_lending(&l).await.unwrap();

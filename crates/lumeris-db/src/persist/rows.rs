@@ -197,12 +197,14 @@ pub struct TamaireLendingRow {
     pub renters: Vec<u32>,
 }
 
-/// `partnerequip` row: kind 1 COSTUME, 2 WEAPON, 3 food.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+/// `partnerequip` row: kind 1 COSTUME, 2 WEAPON, 3 food. `item` is the encoded item record of a worn piece (None for
+/// food and for rows written before it existed).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct PartnerEquipRow {
     pub kind: u8,
     pub item_id: u32,
     pub count: u16,
+    pub item: Option<Vec<u8>>,
 }
 
 /// A partner row plus its child tables in stored order. Unknown kinds, unknown item ids

@@ -6,8 +6,8 @@ use lumeris_db::global::{pos_x16to8, pos_y16to8};
 use lumeris_db::map::MapFlags;
 use lumeris_map_core::events::EventType;
 use lumeris_map_core::script::registry::{EventKind, event_def};
-use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
-use lumeris_map_core::timed::boost::{CAST_SPEED, STAT};
+use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult, USED_ITEM};
+use lumeris_map_core::timed::boost::{CAST_SPEED, stat_window};
 use lumeris_map_core::timed::{DropBoost, ExpBoost};
 use lumeris_map_core::world::World;
 use lumeris_map_core::{ActorKey, partner::now};
@@ -23,7 +23,7 @@ const STAT_BUSY: &str = "A stat-boosting effect is already active.$RYou can't us
 /// A boost cannot stack with a running one of the same kind; the check runs before the take, so a refused use keeps
 /// the item.
 async fn exp_boost(ctx: &mut ScriptCtx, item: u32, rate: u32, minutes: u32) -> ScriptResult {
-    if ctx.pc_mut(|pc| ExpBoost::base_active(pc, now()) || ExpBoost::job_active(pc, now()))? {
+    if ctx.pc_mut(|pc| ExpBoost::base_active(pc, now()))? {
         return ctx.say_t(0, EXP_BUSY, "");
     }
     ctx.take_item(item, 1)?;
@@ -50,9 +50,9 @@ async fn drop_boost(ctx: &mut ScriptCtx, item: u32, rate: u32, minutes: u32) -> 
     ctx.give_drop_boost(item, rate, minutes)
 }
 
-/// Max HP, MP and SP boosts share one stat window; the deltas come from the item row.
+/// Max HP, MP and SP boosts each run in their own window (`stat_window`); the deltas come from the item row.
 async fn stat_boost(ctx: &mut ScriptCtx, item: u32, minutes: u32) -> ScriptResult {
-    if ctx.pc_mut(|pc| STAT.is_active(pc, now()))? {
+    if ctx.pc_mut(|pc| stat_window(item).is_active(pc, now()))? {
         return ctx.say_t(0, STAT_BUSY, "");
     }
     ctx.take_item(item, 1)?;
@@ -766,11 +766,27 @@ fn quest_point_pack(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     })
 }
 
-/// Quest Points (90000207), item 16000000: adds 5 quest points.
+/// Quest Point Plus (90000207), items 16000000 and its ~/◎ variants 16000003, 16000004: adds 3 quest points and
+/// sends the new count. It is refused while 3 more would pass the maximum (official growth item page: 13 and 14 of
+/// 15 cannot use it), so the item is never spent for nothing.
 pub const QUEST_POINTS: EventDef = event_def(90000207, "Script.S90000207", EventKind::Npc, quest_points);
 
 fn quest_points(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move { add_quest_points(ctx, 16000000, 5) })
+    Box::pin(async move {
+        const ITEMS: [u32; 3] = [16000000, 16000003, 16000004];
+        let used = ctx.pc_mut(|pc| pc.base.t_int[USED_ITEM] as u32)?;
+        let item = if ITEMS.contains(&used) { used } else { ITEMS[0] };
+        let max = lumeris_map_core::config::cfg().quest_points_max;
+        if i32::from(ctx.pc_mut(|pc| pc.quest_remaining())?) + 3 > max {
+            return ctx.say_t(0, &format!("Cannot be used while remaining quest attempts are {} or more.", max - 2), "");
+        }
+        add_quest_points(ctx, item, 3)?;
+        ctx.with(|w, h| {
+            if let Some(sid) = h.sid {
+                lumeris_map_core::quest::quest::send_quest_points(w, sid);
+            }
+        })
+    })
 }
 
 // ---- Skill Card boxes -------------------------------------------------------------------------------------------

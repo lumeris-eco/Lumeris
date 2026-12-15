@@ -53,6 +53,8 @@ pub struct Session {
     map_auth: bool,
     /// Set once the client sends a signed 0xF101 challenge; that client expects no 0xFFFF preamble.
     signed_handshake: bool,
+    /// 0xF101 requests turned away by the signature budget (a few are allowed, then the challenge is ignored).
+    handshake_tries: u8,
 }
 
 pub async fn run(srv: Arc<Server>, mut sock: TcpStream, peer: SocketAddr) {
@@ -101,6 +103,7 @@ pub async fn run(srv: Arc<Server>, mut sock: TcpStream, peer: SocketAddr) {
         kind: Kind::Fresh,
         map_auth: false,
         signed_handshake: false,
+        handshake_tries: 0,
     };
     loop {
         let data = tokio::select! {
@@ -240,11 +243,15 @@ impl Session {
             return;
         };
         // One signature per connection: the RSA op is costly, so never let a client repeat it.
-        if self.signed_handshake || data.len() < 2 + lumeris_lib::handshake::HANDSHAKE_CHALLENGE_LEN {
+        if self.signed_handshake || self.handshake_tries >= 3 || data.len() < 2 + lumeris_lib::handshake::HANDSHAKE_CHALLENGE_LEN {
             return;
         }
-        self.signed_handshake = true;
-        self.send(pk::signed_handshake_reply(key, &data[2..]));
+        // past the signature budget nothing is sent; the client may ask again on this connection, up to 3 times
+        self.handshake_tries += 1;
+        if let Some(reply) = pk::signed_handshake_reply(key, &data[2..]) {
+            self.signed_handshake = true;
+            self.send(reply);
+        }
     }
 
     /// C_SEND_VERSION (0x0001).

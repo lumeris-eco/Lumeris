@@ -121,6 +121,7 @@ pub async fn handle_packet(srv: &Arc<Server>, sid: SessionId, data: Vec<u8>) {
     if let Some(t) = packet_tap::tap() {
         (t.recv)(sid, op, &data);
     }
+    tracing::trace!("{sid:?} recv 0x{op:04X} {:02X?}", data);
     let Some((gate, r)) = route(op) else {
         return tracing::debug!("Unknown Packet:0x{op:04X} {:02X?}", data);
     };

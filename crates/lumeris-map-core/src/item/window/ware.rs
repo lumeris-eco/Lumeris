@@ -6,7 +6,6 @@ use lumeris_lib::Packet;
 
 use super::{run_alive, state, sysmsg};
 use crate::HResult;
-use crate::config::cfg;
 use crate::ids::SessionId;
 use crate::packets::item_window as P;
 use crate::script::pending::{Pending, resolve_pending};
@@ -41,7 +40,8 @@ fn current(w: &World, sid: SessionId) -> Option<WarehousePlace> {
 pub fn send_ware_items(w: &mut World, sid: SessionId, place: WarehousePlace) {
     let Ok(pc) = w.session_pc(sid) else { return };
     let Some(items) = w.pc(pc).ok().and_then(|p| p.inventory.ware_items(place)) else { return };
-    let mut out = vec![P::ware_header(place as i32, items.len() as i32, cfg().warehouse_limit, unlock_mask(w, sid))];
+    let Ok(limit) = w.pc(pc).map(crate::item::ware_limit) else { return };
+    let mut out = vec![P::ware_header(place as i32, items.len() as i32, limit, unlock_mask(w, sid))];
     out.extend(items.iter().map(|i| P::ware_item(i.slot, WarehousePlace::Current as u8, i)));
     out.push(P::ware_footer());
     for p in out {
@@ -124,7 +124,9 @@ pub fn on_item_ware_put(w: &mut World, sid: SessionId, p: &mut Packet) -> HResul
             // security: equipped items (their bonuses would stay), transformed originals (change_mode) and their
             // products (change_mode2, which another character of the account could cancel) never leave
             Some(item) if item.change_mode || item.change_mode2 || !w.pc(pc)?.inventory.get_container_type(slot).is_bag() => -3,
-            Some(_) if w.pc(pc)?.inventory.ware_total_count() >= usize::try_from(cfg().warehouse_limit).unwrap_or(0) => -4,
+            // a rental item stays with its character (the client has no own message for it)
+            Some(item) if item.rental => -99,
+            Some(_) if crate::item::ware_full(w.pc(pc)?) => -4,
             Some(item) => {
                 // security: only what really left the bag is deposited
                 let count = crate::item::delete_item(w, pc, slot, count, false);

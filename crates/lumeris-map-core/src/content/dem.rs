@@ -47,6 +47,35 @@ pub fn ep_required(pc: &ActorPc) -> i16 {
     if pc.race == PcRace::Dem { ep_required_cl(pc.cl) } else { 0 }
 }
 
+/// The highest normal CL: six DEMIC pages of 81 cells (the two paid pages are extra panels, not CL). Source:
+/// http://manchi.extrem.ne.jp/ecohp/econline.gungho.jp/game_help/system/demic.html
+pub const MAX_CL: i16 = 6 * 81;
+
+/// Adds `n` CL to a DEM, clamped to `MAX_CL` (the rest is lost), with the base level the CL implies (at most 110),
+/// then sends the status, player info and cost-limit update. Returns the CL gained: 0 for a non-DEM or at the cap.
+pub fn add_cl(w: &mut World, k: ActorKey, n: i16) -> i16 {
+    use crate::combat::exp::{LevelType, send_level_up};
+    let Ok(p) = w.pc_mut(k) else { return 0 };
+    if p.race != PcRace::Dem || n <= 0 || p.cl >= MAX_CL {
+        return 0;
+    }
+    let old = p.cl;
+    p.cl = p.cl.saturating_add(n).min(MAX_CL);
+    let gained = p.cl - old;
+    // same level rule as spending EP, capped at the max base level
+    let should = ((i32::from(p.cl) - 9) / 4 + 1).clamp(1, 110) as u8;
+    if should > p.level() {
+        let up = should - p.level();
+        send_level_up(w, k, LevelType::CLevel, up);
+    }
+    calc_status(w, k);
+    // the player-info burst carries the cost-limit update
+    if let Some(sid) = crate::combat::exp::sid_of(w, k) {
+        info::send_player_info(w, sid);
+    }
+    gained
+}
+
 fn cl_update(pc: &ActorPc, result: u8) -> Vec<u8> {
     pk::dem_cost_limit_update(result, pc.ep_used, ep_required(pc).wrapping_sub(pc.ep_used), pc.cl)
 }
@@ -150,16 +179,98 @@ fn pages_mut(inv: &mut Inventory, dominion: bool) -> &mut Vec<(u8, DemicPanel)> 
     if dominion { inv.dominion_demic_mut() } else { inv.demic_mut() }
 }
 
-/// Makes sure the DEMIC pages `0..=cl/81` exist.
+/// The client page of Cost Limit Addition alpha: the client shows pages 0-5 from the CL, then alpha and beta.
+pub const ALPHA_PAGE: u8 = 6;
+/// The client page of Cost Limit Addition beta.
+pub const BETA_PAGE: u8 = 7;
+
+fn now() -> chrono::NaiveDateTime {
+    chrono::Local::now().naive_local()
+}
+
+/// True when `page` is the alpha or beta page and its window runs. The extra pages belong to the normal panels
+/// only: the client gets them in the normal DEMIC header.
+pub fn extra_page_open(pc: &ActorPc, page: u8, dominion: bool, now: chrono::NaiveDateTime) -> bool {
+    use crate::timed::boost::{COST_LIMIT_ALPHA, COST_LIMIT_BETA};
+    !dominion
+        && match page {
+            ALPHA_PAGE => COST_LIMIT_ALPHA.is_active(pc, now),
+            BETA_PAGE => COST_LIMIT_BETA.is_active(pc, now),
+            _ => false,
+        }
+}
+
+/// The valid-cell table of a page: alpha and beta are a full 81-cell grid while open and closed otherwise
+/// (independent of the CL), the other pages follow the CL.
+fn page_table(pc: &ActorPc, cl: i16, page: u8, dominion: bool, now: chrono::NaiveDateTime) -> [[bool; 9]; 9] {
+    match page {
+        ALPHA_PAGE | BETA_PAGE => [[extra_page_open(pc, page, dominion, now); 9]; 9],
+        _ => valid_table(cl, page),
+    }
+}
+
+/// Makes sure the DEMIC pages `0..=cl/81` exist, and the alpha and beta pages while they are open.
 pub fn ensure_pages(pc: &mut ActorPc, dominion: bool) {
     let cl = if dominion { pc.dominion_cl } else { pc.cl };
     let count = (i32::from(cl) / 81 + 1).clamp(0, 256);
+    let t = now();
+    let extra: Vec<u8> = [ALPHA_PAGE, BETA_PAGE].into_iter().filter(|&p| extra_page_open(pc, p, dominion, t)).collect();
     let pages = pages_mut(&mut pc.inventory, dominion);
-    for i in 0..count {
-        let p = i as u8;
+    for p in (0..count).map(|i| i as u8).chain(extra) {
         if !pages.iter().any(|(k, _)| *k == p) {
             pages.push((p, DemicPanel::default()));
         }
+    }
+}
+
+/// Gives the chips of a closed alpha or beta page back to the bag (normal panels only).
+pub fn return_expired_pages(w: &mut World, k: ActorKey, now: chrono::NaiveDateTime) {
+    let Ok(pc) = w.pc_mut(k) else { return };
+    if pc.race != PcRace::Dem {
+        return;
+    }
+    let mut removed = Vec::new();
+    for page in [ALPHA_PAGE, BETA_PAGE] {
+        if extra_page_open(pc, page, false, now) {
+            continue;
+        }
+        if let Some((_, pn)) = pc.inventory.demic_mut().iter_mut().find(|(p, _)| *p == page) {
+            removed.append(&mut pn.chips);
+            pn.engage_task1 = 255;
+            pn.engage_task2 = 255;
+        }
+    }
+    if !removed.is_empty() {
+        return_chips(w, k, &removed);
+        calc_status(w, k);
+        if let Some(sid) = w.session_of(k) {
+            info::send_player_info(w, sid);
+        }
+    }
+}
+
+/// Puts taken-off chips back in the bag and drops the chip skill levels they gave.
+fn return_chips(w: &mut World, k: ActorKey, removed: &[PlacedChip]) {
+    for c in removed {
+        let Some(d) = gd().econ.chips.by_chip_id(c.chip_id) else { continue };
+        let Ok(pc) = w.pc_mut(k) else { return };
+        for s in d.skills.into_iter().filter(|&s| s != 0) {
+            match pc.skills.get_mut(&s) {
+                // security: a chip-only skill (not saved) is removed outright, so a chip next to an engage cell
+                // (lv 2) leaves no level behind once it is back in the bag; calc_status re-grants what other chips
+                // give.
+                Some(sk) if sk.no_save => {
+                    pc.skills.remove(&s);
+                }
+                Some(sk) if sk.level > 1 => sk.level -= 1,
+                Some(_) => {
+                    pc.skills.remove(&s);
+                }
+                None => {}
+            }
+        }
+        let it = gd().items.items.new_item(d.item_id, true);
+        item::add_item(w, k, it, true, false);
     }
 }
 
@@ -195,7 +306,7 @@ pub fn insert_chip(pc: &mut ActorPc, page: u8, chip: PlacedChip, data: &ChipData
     }
     // the valid table is always built; a page without a panel is rejected below
     // security: a Dominion panel opens with the Dominion CL
-    let table = valid_table(if dominion { pc.dominion_cl } else { pc.cl }, page);
+    let table = page_table(pc, if dominion { pc.dominion_cl } else { pc.cl }, page, dominion, now());
     let cells = chip_cells(data, chip.x, chip.y);
     let Some((_, panel)) = pages_mut(&mut pc.inventory, dominion).iter_mut().find(|(k, _)| *k == page) else {
         return false;
@@ -234,13 +345,16 @@ pub fn calc_demic_chips(w: &mut World, pc: ActorKey) {
     let Ok(p) = w.pc_mut(pc) else { return };
     let dominion = in_dominion_world(p);
     ensure_pages(p, dominion);
+    let t = now();
+    let closed: Vec<u8> = [ALPHA_PAGE, BETA_PAGE].into_iter().filter(|&pg| !extra_page_open(p, pg, dominion, t)).collect();
     let pages = if dominion { p.inventory.dominion_demic() } else { p.inventory.demic() };
     let chips = &gd().econ.chips;
     let models = &gd().econ.chip_models;
     let mut stats = [0i16; 6]; // str agi vit dex int mag
     let mut rates = [0i32; 3]; // hp sp mp
     let mut skills: Vec<(u32, i32)> = Vec::new();
-    for (_, panel) in pages {
+    // chips left on a closed alpha or beta page count for nothing until they go back to the bag
+    for (_, panel) in pages.iter().filter(|(pg, _)| !closed.contains(pg)) {
         let engage: Vec<(u8, u8)> = [panel.engage_task1, panel.engage_task2]
             .into_iter()
             .map(|t| if t == 255 { (255, 255) } else { (t % 9, t / 9) })
@@ -491,7 +605,8 @@ pub fn on_dem_demic_close(w: &mut World, sid: SessionId, _p: &mut Packet) -> HRe
     Ok(())
 }
 
-/// Handles the DEMIC page initialize (0x1E4C): spends 1 EP, returns the page's chips and draws new engage cells.
+/// Handles the DEMIC page initialize (0x1E4C): spends 1 EP (none while the DEMIC customise window runs), returns
+/// the page's chips and draws new engage cells.
 pub fn on_dem_demic_initialize(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
     let page = p.get_u8_at(2)?;
     if !w.session(sid)?.content.demic {
@@ -502,43 +617,27 @@ pub fn on_dem_demic_initialize(w: &mut World, sid: SessionId, p: &mut Packet) ->
     let dominion = map_has_flag(w, map, MapFlags::DOMINION.0 as u32);
     let pc = w.pc_mut(k)?;
     ensure_pages(pc, dominion);
-    let table = valid_table(pc.cl, page);
+    let table = page_table(pc, pc.cl, page, dominion, now());
     let has_panel = pages_mut(&mut pc.inventory, dominion).iter().any(|(k, _)| *k == page);
     if !has_panel {
         w.send(sid, pk::dem_demic_initialized(page, pk::DEMIC_FAILED, 0, 0));
         return Ok(());
     }
-    if pc.ep == 0 {
-        w.send(sid, pk::dem_demic_initialized(page, pk::DEMIC_NOT_ENOUGH_EP, 0, 0));
-        return Ok(());
+    // a running DEMIC customise item makes the reset free; placing engage tasks still costs EP
+    let free = crate::timed::boost::DemicFree::is_active(pc, now());
+    if !free {
+        if pc.ep == 0 {
+            w.send(sid, pk::dem_demic_initialized(page, pk::DEMIC_NOT_ENOUGH_EP, 0, 0));
+            return Ok(());
+        }
+        pc.ep -= 1;
     }
-    pc.ep -= 1;
     let removed: Vec<PlacedChip> = pages_mut(&mut pc.inventory, dominion)
         .iter_mut()
         .find(|(k, _)| *k == page)
         .map(|(_, pn)| std::mem::take(&mut pn.chips))
         .unwrap_or_default();
-    for c in &removed {
-        let Some(d) = gd().econ.chips.by_chip_id(c.chip_id) else { continue };
-        let pc = w.pc_mut(k)?;
-        for s in d.skills.into_iter().filter(|&s| s != 0) {
-            match pc.skills.get_mut(&s) {
-                // security: a chip-only skill (not saved) is removed outright, so a chip next to an engage cell
-                // (lv 2) leaves no level behind once it is back in the bag; calc_status re-grants what other chips
-                // give.
-                Some(sk) if sk.no_save => {
-                    pc.skills.remove(&s);
-                }
-                Some(sk) if sk.level > 1 => sk.level -= 1,
-                Some(_) => {
-                    pc.skills.remove(&s);
-                }
-                None => {}
-            }
-        }
-        let it = gd().items.items.new_item(d.item_id, true);
-        item::add_item(w, k, it, true, false);
-    }
+    return_chips(w, k, &removed);
     let term = w.rnd(0, 99);
     let count = if term <= 10 {
         2
@@ -742,7 +841,9 @@ pub fn on_dem_parts_unequip(w: &mut World, sid: SessionId, p: &mut Packet) -> HR
 /// FOOTER.
 pub fn demic_window(pc: &mut ActorPc) -> Vec<Vec<u8>> {
     ensure_pages(pc, false);
-    let mut out = vec![pk::dem_demic_header(pc.cl)];
+    let t = now();
+    let (alpha, beta) = (extra_page_open(pc, ALPHA_PAGE, false, t), extra_page_open(pc, BETA_PAGE, false, t));
+    let mut out = vec![pk::dem_demic_header(pc.cl, alpha, beta)];
     for (page, panel) in pc.inventory.demic() {
         out.push(pk::dem_demic_data(*page, &chip_list(panel)));
     }

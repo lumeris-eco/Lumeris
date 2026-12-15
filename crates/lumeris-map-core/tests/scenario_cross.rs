@@ -731,7 +731,13 @@ async fn boost_panel_comes_back_after_relog() {
     let got = c.drain_for(300).await;
     let panel = got.iter().find(|p| op(p) == 0x065E).unwrap_or_else(|| panic!("boost panel: {:04X?}", ops(&got)));
     let want: Vec<_> =
-        (3590..=3600).map(|secs| lumeris_map_core::packets::item::item_boost_panel(BOOST, secs)).collect();
+        (3590..=3600)
+            .map(|secs| {
+                let mut p = lumeris_map_core::packets::item::item_boost_panel(BOOST, secs);
+                p[2..6].copy_from_slice(&8u32.to_be_bytes()); // the EP double window's icon slot
+                p
+            })
+            .collect();
     assert!(want.contains(panel), "{panel:02X?}");
     s.stop().await;
 }

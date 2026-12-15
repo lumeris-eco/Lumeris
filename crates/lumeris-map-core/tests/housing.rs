@@ -329,6 +329,13 @@ fn ware_put_rejects_count_zero_and_get_takes_from_ware() {
     body.extend_from_slice(&[0, 0]);
     t.packet(sid, &packet(0x1C2F, &body)).unwrap();
     assert_eq!(t.sent(sid), vec![hex("09 FD FF FF FF FD")]);
+    // a rental item stays in the bag (`bag_item` skips it)
+    t.w.pc_mut(k).unwrap().inventory.get_item_mut(slot).unwrap().rental = true;
+    let mut body = slot.to_be_bytes().to_vec();
+    body.extend_from_slice(&[0, 1]);
+    t.packet(sid, &packet(0x1C2F, &body)).unwrap();
+    assert_eq!(t.sent(sid), vec![hex("09 FD FF FF FF FE")]);
+    assert!(t.w.pc(k).unwrap().inventory.get_item(slot).is_some());
 
     let items = &gd().items.items;
     let mut it = items.new_item(CHAIR, true);

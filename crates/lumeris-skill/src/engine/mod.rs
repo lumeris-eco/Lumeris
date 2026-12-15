@@ -163,6 +163,10 @@ pub fn item_use(w: &mut World, s: ActorKey, d: Option<ActorKey>, arg: &mut Skill
     let b = item.base_data(&gd().items.items).clone();
     arg.affected_actors = vec![d];
     arg.init();
+    // a USE item with an event (max HP/MP/SP boosts) is the script's: its HP/MP/SP columns are the boost, not a heal
+    if b.item_type == ItemType::USE && b.event_id != 0 {
+        return;
+    }
     if b.duration > 0 {
         medicine(w, d, b.hp, b.mp, b.sp, b.duration);
         return;

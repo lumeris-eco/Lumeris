@@ -331,7 +331,7 @@ fn drops(w: &mut World, mob: ActorKey) {
     let pc_args = owner.and_then(|o| {
         let p = w.pc(o).ok()?;
         let gm = w.session_of(o).and_then(|s| w.session(s).ok()?.account.as_ref().map(|a| i32::from(a.gm_level)))?;
-        Some((gm, i32::from(p.level())))
+        Some((gm, i32::from(p.level()), crate::timed::DropBoost::factor(p, chrono::Local::now().naive_local())))
     });
     let drop = |w: &mut World, item_id: u32, group: Option<String>, party: bool, public: bool| {
         let party = party.then(|| owner.and_then(|o| w.pc(o).ok()?.party_id)).flatten();
@@ -359,15 +359,14 @@ fn drops(w: &mut World, mob: ActorKey) {
     let _ = w.rnd(0, 10000);
     let mut stamp = false;
     if let Some(s) = &data.stamp_drop
-        && w.rnd(0, 9999) as f32 <= s.rate as f32 * c.calc_stamp_drop_rate(pc_args)
+        && w.rnd(0, 9999) as f32 <= s.rate as f32 * c.calc_stamp_drop_rate(pc_args.map(|(g, l, _)| (g, l)))
     {
         drop(w, s.item_id, None, false, false);
         stamp = true;
     }
     // Knowledge special drops need a quest-state check and are not rolled
     let special = false;
-    let pc3 = pc_args.map(|(g, l)| (g, l, 1.0));
-    let global = c.calc_global_drop_rate(pc3);
+    let global = c.calc_global_drop_rate(pc_args);
     if (!stamp && !special) || c.multiple_drop {
         let total: i32 = data.drop_items.iter().map(|d| d.rate).fold(0i32, i32::saturating_add);
         if c.multiple_drop {

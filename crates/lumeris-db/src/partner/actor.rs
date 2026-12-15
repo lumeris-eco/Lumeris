@@ -36,7 +36,8 @@ impl ActorPartner {
         p.reliability = r.tlv;
         p.reliability_exp = r.texp;
         p.rebirth = r.rb;
-        p.rank = r.rank;
+        // rank 1 is the lowest rank
+        p.rank = r.rank.max(1);
         p.perk_point = r.perkspoints;
         (p.base.hp, p.base.max_hp, p.base.mp, p.base.max_mp, p.base.sp, p.base.max_sp) =
             (r.hp, r.maxhp, r.mp, r.maxmp, r.sp, r.maxsp);
@@ -57,7 +58,14 @@ impl ActorPartner {
                 tracing::warn!("partner {}: unknown equip item {} skipped", r.apid, e.item_id);
                 continue;
             }
-            let mut it = items.new_item(e.item_id, true);
+            // a worn piece comes back as it was put on; a row without the record is rebuilt from its id
+            let mut it = e
+                .item
+                .as_deref()
+                .and_then(|b| Item::decode(b).ok())
+                .map(|(it, _)| it)
+                .filter(|it| it.id == e.item_id)
+                .unwrap_or_else(|| items.new_item(e.item_id, true));
             it.stack = e.count;
             match e.kind {
                 1 => drop(p.equipments.insert(PartnerEquipSlot::Costume as u8, it)),
@@ -85,6 +93,11 @@ impl ActorPartner {
                 6 => p.ai_reactions_2.insert(index, value).is_some(),
                 7 => p.ai_intervals_2.insert(index, value).is_some(),
                 8 => p.ai_states_2.insert(index, value != 0).is_some(),
+                // the free-setting rows: HP % in the low byte, the target in the high byte
+                9 | 10 => {
+                    let [t, h] = value.to_be_bytes();
+                    if kind == 9 { &mut p.ai_free } else { &mut p.ai_free_2 }.insert(index, (h, t)).is_some()
+                }
                 _ => false,
             };
             if dup {
@@ -97,7 +110,7 @@ impl ActorPartner {
 
 impl PartnerRecord {
     /// The rows to save: the partner row, then equips COSTUME (1),
-    /// WEAPON (2), each food (3); cubes by kind 1-4 in list order; AI kinds 1-8 in key order.
+    /// WEAPON (2), each food (3); cubes by kind 1-4 in list order; AI kinds 1-10 in key order.
     pub fn capture(p: &ActorPartner) -> Self {
         let row = PartnerRow {
             apid: p.actor_partner_id,
@@ -136,11 +149,20 @@ impl PartnerRecord {
             custom_ai2: p.custom_ai2_unlocked,
             ai_slot_count_2: p.ai_slot_count_2,
         };
-        let eq = |kind, it: &Item| PartnerEquipRow { kind, item_id: it.id, count: it.stack };
+        let eq = |kind, it: &Item, keep: bool| PartnerEquipRow {
+            kind,
+            item_id: it.id,
+            count: it.stack,
+            item: keep.then(|| {
+                let mut b = Vec::new();
+                it.encode(&mut b);
+                b
+            }),
+        };
         let equips = [(1, PartnerEquipSlot::Costume), (2, PartnerEquipSlot::Weapon)]
             .into_iter()
-            .filter_map(|(k, s)| p.equipments.get(&(s as u8)).map(|it| eq(k, it)))
-            .chain(p.foods.iter().map(|it| eq(3, it)))
+            .filter_map(|(k, s)| p.equipments.get(&(s as u8)).map(|it| eq(k, it, true)))
+            .chain(p.foods.iter().map(|it| eq(3, it, false)))
             .collect();
         let cubes = [&p.equipcubes_condition, &p.equipcubes_action, &p.equipcubes_activeskill, &p.equipcubes_passiveskill]
             .into_iter()
@@ -153,7 +175,8 @@ impl PartnerRecord {
         let list = |ms: [&std::collections::BTreeMap<u8, u16>; 3]| ms.map(|m| m.iter().map(|(i, v)| (*i, *v)).collect::<Vec<_>>());
         let [c, r, i] = list(vals);
         let [c2, r2, i2] = list(vals2);
-        let ai = [c, r, i, flags(&p.ai_states), c2, r2, i2, flags(&p.ai_states_2)]
+        let free = |m: &std::collections::BTreeMap<u8, (u8, u8)>| m.iter().map(|(i, (h, t))| (*i, u16::from_be_bytes([*t, *h]))).collect::<Vec<_>>();
+        let ai = [c, r, i, flags(&p.ai_states), c2, r2, i2, flags(&p.ai_states_2), free(&p.ai_free), free(&p.ai_free_2)]
             .into_iter()
             .zip(1u8..)
             .flat_map(|(l, k)| l.into_iter().map(move |(i, v)| (k, i, v)))
@@ -163,7 +186,7 @@ impl PartnerRecord {
 }
 
 impl PartnerRow {
-    /// The row inserted for a new partner item: `hp=maxhp=init.hp` etc., `aimode` 1, `lv`/`tlv`/`rank`/perks 0
+    /// The row inserted for a new partner item: `hp=maxhp=init.hp` etc., `aimode` 1, `rank` 1 (the lowest rank), `lv`/`tlv`/perks 0
     /// as the actor defaults; the columns set nowhere here take the column defaults.
     /// `d` is the partner of the item's `pet_id`, so `pid = d.id`; `pictid` is not inserted (column default 0).
     pub fn new_for_item(d: &PartnerData) -> Self {
@@ -172,6 +195,7 @@ impl PartnerRow {
             pid: d.id,
             name: d.name.clone(),
             aimode: 1,
+            rank: 1,
             hp: i.hp,
             maxhp: i.hp,
             mp: i.mp,

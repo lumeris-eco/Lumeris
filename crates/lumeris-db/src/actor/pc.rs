@@ -635,6 +635,11 @@ hooked! {
 
 /// Cap for CP, ecoin and NC points.
 const POINT_CAP: u32 = 99_999_999;
+/// Cap for Abyss Matter points.
+pub const AM_CAP: u32 = 99_999_999;
+/// Elekitel Lab grades (Part-timer, Spelunker, Elekitel Rider, Ruin Diver) and each one's Lab Point cap.
+pub const LAB_CLASSES: [(&str, u32); 4] =
+    [("Part-timer", 4999), ("Spelunker", 9999), ("Elekitel Rider", 14999), ("Ruin Diver", 19999)];
 
 impl ActorPc {
     pub fn new() -> Self {
@@ -759,6 +764,35 @@ impl ActorPc {
 
     pub fn set_wait_type(&mut self, v: u8) {
         self.c_int["WaitType"] = i32::from(v);
+    }
+
+    /// Abyss Matter (AM) points, kept in the saved char var `AbyssMatter`.
+    pub fn am(&self) -> u32 {
+        self.c_int["AbyssMatter"].max(0) as u32
+    }
+
+    /// Adds `n` AM points, capped at [`AM_CAP`]; returns the new total.
+    pub fn add_am(&mut self, n: u32) -> u32 {
+        let v = self.am().saturating_add(n).min(AM_CAP);
+        self.c_int["AbyssMatter"] = v as i32;
+        v
+    }
+
+    /// Elekitel Lab class index into [`LAB_CLASSES`], kept in the saved char var `LabClass`.
+    pub fn lab_class(&self) -> usize {
+        (self.c_int["LabClass"].max(0) as usize).min(LAB_CLASSES.len() - 1)
+    }
+
+    /// Elekitel Lab Points, kept in the saved char var `LabPoints`.
+    pub fn lab_points(&self) -> u32 {
+        self.c_int["LabPoints"].max(0) as u32
+    }
+
+    /// Adds `n` Lab Points, capped at the class cap; returns the new total.
+    pub fn add_lab_points(&mut self, n: u32) -> u32 {
+        let v = self.lab_points().saturating_add(n).min(LAB_CLASSES[self.lab_class()].1);
+        self.c_int["LabPoints"] = v as i32;
+        v
     }
 
     /// Account var `RemainingQuestPoints`, truncated to u16.

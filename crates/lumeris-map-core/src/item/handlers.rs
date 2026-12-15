@@ -68,6 +68,9 @@ pub fn on_item_drop(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
         Some(-3)
     } else if trading {
         Some(-8)
+    } else if item.rental {
+        // "rental items cannot be dropped" (client message 17)
+        Some(-17)
     } else if b.no_trade {
         Some(-16)
     } else if b.item_type == ItemType::DEMIC_CHIP {
@@ -480,6 +483,10 @@ pub fn on_item_cast_complete(w: &mut World, pc: ActorKey, mut arg: SkillArg) {
             return;
         }
         e => {
+            // an event shared by several items reads which one was used (`USED_ITEM`)
+            if let Ok(p) = w.pc_mut(pc) {
+                p.base.t_int[crate::script::USED_ITEM] = item.id as i32;
+            }
             if let Some(s) = sid {
                 crate::script::event_activate(w, s, e);
             }
@@ -802,6 +809,11 @@ pub fn change_product(src: &lumeris_db::item::ItemData, product: u32, durability
     n
 }
 
+/// The persisted character variable (`c_int`) that marks transform condition flag `flag` as unlocked.
+pub fn transform_flag_key(flag: u16) -> String {
+    format!("ItemTransform_{flag:04x}")
+}
+
 /// Handles c-item-change (0x1EBE): locks the original in its bag and adds the transform product.
 pub fn on_item_change(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
     let (change_id, slot) = pk::parse_item_change(p)?;
@@ -824,7 +836,9 @@ pub fn on_item_change(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult 
     // security: one transform at a time. The cancel unlocks the first locked original (`get_item2`), so with two
     // active, giving one product away and cancelling the other would free the wrong original.
     let busy = w.pc(pc)?.inventory.get_item2().is_some();
-    if item.change_mode || item.change_mode2 || wrong || busy {
+    // security: a gated transform needs its condition flag unlocked on this character (an unlock item's script)
+    let locked = tr.cond_flag.is_some_and(|f| w.pc(pc).map_or(true, |p| p.c_int[transform_flag_key(f).as_str()] == 0));
+    if item.change_mode || item.change_mode2 || wrong || busy || locked {
         w.send(sid, pk::item_change_result(-1));
         return Ok(());
     }

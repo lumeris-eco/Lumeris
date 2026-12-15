@@ -16,6 +16,7 @@ use crate::hooks::SpawnAi;
 use crate::ids::SessionId;
 use crate::packets::partner as pk;
 use crate::social::trade::transferable;
+use crate::timed::boost::GOLEM_GATHER;
 use crate::world::{HandlerKind, World};
 
 fn golem_mut(w: &mut World, sid: SessionId) -> Option<&mut ActorGolem> {
@@ -551,12 +552,21 @@ pub fn open_golem_buy(w: &mut World, sid: SessionId, golem: ActorKey) {
     }
 }
 
-/// Script call: sets the session golem's type; always answers with `golem_set_type`.
-pub fn set_golem_type(w: &mut World, sid: SessionId, t: GolemType) {
-    if let Some(g) = golem_mut(w, sid) {
+/// Script call: sets the session golem's type and answers with `golem_set_type`. A gather type needs an active Golem
+/// Gathering Permission: without one the type stays, the answer carries the kept type and the call returns false.
+pub fn set_golem_type(w: &mut World, sid: SessionId, t: GolemType, now: chrono::NaiveDateTime) -> bool {
+    let pc = w.session_pc(sid).ok().and_then(|k| w.pc(k).ok());
+    let permitted = !is_gatherer(t) || pc.is_some_and(|pc| GOLEM_GATHER.is_active(pc, now));
+    let Some(g) = golem_mut(w, sid) else {
+        w.send(sid, pk::golem_set_type(t as u8));
+        return permitted;
+    };
+    if permitted {
         g.golem_type = t;
     }
-    w.send(sid, pk::golem_set_type(t as u8));
+    let kept = g.golem_type;
+    w.send(sid, pk::golem_set_type(kept as u8));
+    permitted
 }
 
 /// Golem hand-over at login: the sales already moved the logged-out owner actor's items and gold, so the freshly
@@ -612,6 +622,6 @@ pub fn send_login_results(w: &mut World, sid: SessionId, results: Vec<Vec<u8>>) 
 }
 
 /// `GolemType::Plant..=Strange`: the golems that gather and run a mob AI while standing.
-fn is_gatherer(t: GolemType) -> bool {
+pub(crate) fn is_gatherer(t: GolemType) -> bool {
     (GolemType::Plant as u8..=GolemType::Strange as u8).contains(&(t as u8))
 }

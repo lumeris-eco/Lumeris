@@ -90,11 +90,14 @@ impl KujiDb {
     }
 }
 
-/// An item transform: the product and its material item ids.
+/// An item transform: the product, its material item ids and its condition flag.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ItemTransform {
     pub product: u32,
     pub stuffs: Vec<u32>,
+    /// The character flag (hex in column 3) that must be unlocked before the transform; `0` is none. A non-hex
+    /// value (the automata rows whose value starts with Xc) is not gated either: nothing is known to unlock it.
+    pub cond_flag: Option<u16>,
 }
 
 /// Transform id -> transform.
@@ -104,8 +107,8 @@ pub struct ItemTransformDb(Table<u32, ItemTransform>);
 impl ItemTransformDb {
     /// Rows as in `s_rows`; a row with an empty first field is skipped. A `TRANSFORM` line starts transform `col1`
     /// with product `col2`; other lines add `col0` to the last transform id. A duplicate id still becomes the current
-    /// id (its stuffs go to the first entry), and stuffs before any transform fail (id 0 is unknown). The
-    /// stat-transfer columns are ignored.
+    /// id (its stuffs go to the first entry), and stuffs before any transform fail (id 0 is unknown). Column 3 is the
+    /// condition flag. The stat-transfer columns are ignored.
     pub fn parse(&mut self, file: &str, text: &str) -> LoadStat {
         let mut tid = 0u32;
         s_rows(file, text, |f| {
@@ -115,11 +118,13 @@ impl ItemTransformDb {
             if f[0] == "TRANSFORM" {
                 let product = num(f, 2)?;
                 tid = num(f, 1)?;
+                let cond_flag = f.get(3).and_then(|v| u16::from_str_radix(v.trim(), 16).ok()).filter(|&v| v != 0);
                 if !self.0.insert(
                     tid,
                     ItemTransform {
                         product,
                         stuffs: Vec::new(),
+                        cond_flag,
                     },
                     Dup::FirstWins,
                 ) {

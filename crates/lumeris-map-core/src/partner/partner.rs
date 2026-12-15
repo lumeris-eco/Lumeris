@@ -112,6 +112,8 @@ pub fn on_partner_ai_mode_selection(w: &mut World, sid: SessionId, p: &mut Packe
         a.ai_mode = mode;
         a.last_master_action_time = now();
     }
+    // an AI switch resets the row reuse times, also for the same mode (at most once per 2 s)
+    with_partner_ai(w, c.partner, |ai, _| ai.reset_rule_timers());
     if mode == 2 {
         w.pc_mut(c.pc)?.partner_target = None;
         with_partner_ai(w, c.partner, |ai, w| ai.stop_attacking(w));
@@ -142,6 +144,7 @@ pub(crate) fn ai_open(w: &mut World, sid: SessionId) {
             reactions: &a.ai_reactions,
             intervals: &a.ai_intervals,
             states: &a.ai_states,
+            free: &a.ai_free,
             basic: a.basic_ai_mode,
         },
         pk::AiSheet {
@@ -149,6 +152,7 @@ pub(crate) fn ai_open(w: &mut World, sid: SessionId) {
             reactions: &a.ai_reactions_2,
             intervals: &a.ai_intervals_2,
             states: &a.ai_states_2,
+            free: &a.ai_free_2,
             basic: a.basic_ai_mode_2,
         },
     ];
@@ -177,6 +181,8 @@ pub fn on_partner_ai_setup(w: &mut World, sid: SessionId, p: &mut Packet) -> HRe
         return Ok(());
     };
     let (rank, rel) = (a.rank, a.reliability);
+    // security: rows past the sheet's unlocked slot count (5, or 10 after the slot contract) are stored empty
+    let n = usize::from(if s.page == 1 { a.ai_slot_count_2 } else { a.ai_slot_count });
     // security: only cubes the partner learned are accepted, not any cube id within rank and reliability
     let learned = |id: &u16, react: bool| {
         if react {
@@ -186,13 +192,12 @@ pub fn on_partner_ai_setup(w: &mut World, sid: SessionId, p: &mut Packet) -> HRe
         }
     };
     for (ids, what, react) in [(&s.conditions, "Condition", false), (&s.reactions, "Reaction", true)] {
-        for &id in ids.iter().filter(|&&i| i != 0) {
-            let Some(q) = gd().partners.cubes.get_cube_unique_id(id) else {
-                continue;
-            };
-            if !learned(&id, react) {
+        for &id in ids.iter().take(n).filter(|&&i| i != 0) {
+            // security: an unknown or unlearned cube refuses the whole setup, so no such id is ever stored
+            let Some(q) = gd().partners.cubes.get_cube_unique_id(id).filter(|_| learned(&id, react)) else {
+                sys(w, sid, &format!("{what} cube {id} is not learned by this partner."));
                 return Ok(());
-            }
+            };
             if rank < q.partner_rank {
                 let m = fmt(
                     &format!("{what} cube requires rank {{0}}, your partner is rank {{1}}."),
@@ -215,8 +220,15 @@ pub fn on_partner_ai_setup(w: &mut World, sid: SessionId, p: &mut Packet) -> HRe
         sys(w, sid, "Custom AI 2 is not unlocked for this partner.");
         return Ok(());
     }
-    let rows = |v: &[u16; 10]| (0..10u8).zip(v.iter().copied()).collect();
+    let rows = |v: &[u16; 10]| (0..10u8).zip(v.iter().enumerate().map(|(i, &x)| if i < n { x } else { 0 })).collect();
     let states = (0..10u8).map(|i| (i, s.states & (1 << i) != 0)).collect();
+    // the HP % (0-100) and target (1 master, 2 self, 3 enemy, 4 ally) the player set, kept only for a free-setting
+    // condition cube; out-of-range values are dropped and that row then never fires
+    let free = (0..n.min(10))
+        .filter(|&i| gd().partners.cubes.get_cube_unique_id(s.conditions[i]).is_some_and(|q| q.free))
+        .filter(|&i| s.hps[i] <= 100 && (1..=4).contains(&s.targets[i]))
+        .map(|i| (i as u8, (s.hps[i], s.targets[i])))
+        .collect();
     let Some(a) = partner_mut(w, c.partner) else {
         return Ok(());
     };
@@ -224,16 +236,20 @@ pub fn on_partner_ai_setup(w: &mut World, sid: SessionId, p: &mut Packet) -> HRe
         (a.ai_conditions_2, a.ai_reactions_2, a.ai_intervals_2) =
             (rows(&s.conditions), rows(&s.reactions), rows(&s.intervals));
         a.ai_states_2 = states;
+        a.ai_free_2 = free;
         a.basic_ai_mode_2 = s.basic;
         a.ai_mode = 4;
     } else {
         (a.ai_conditions, a.ai_reactions, a.ai_intervals) =
             (rows(&s.conditions), rows(&s.reactions), rows(&s.intervals));
         a.ai_states = states;
+        a.ai_free = free;
         a.basic_ai_mode = s.basic;
         a.ai_mode = 3;
     }
     a.last_master_action_time = now();
+    // the rows may now hold other cubes under the same slot: their reuse times start over
+    with_partner_ai(w, c.partner, |ai, _| ai.reset_rule_timers());
     // repeated setups coalesce in the DB queue (`save_record`)
     save(w, c.partner);
     w.send(sid, pk::ai_setup_result(c.slot));
@@ -255,19 +271,20 @@ fn cooldown_exempt(w: &World, pc: ActorKey) -> bool {
             .is_some_and(|t| t.actor.map_id == map)
 }
 
-/// Checks the partner equip requirements; the first failing check wins (negative result code).
+/// Whether the 30 s partner lock refuses a PET-slot partner equip: it runs from the last summon (a map change
+/// re-summons, so it restarts the lock) and is waived on exempt maps. Unequipping is never locked.
+pub fn equip_locked(w: &World, pc: ActorKey) -> bool {
+    let Ok(p) = w.pc(pc) else { return false };
+    p.c_int.contains_key("LastPartnerEquipTick")
+        && (0..30000).contains(&super::tick().wrapping_sub(p.c_int["LastPartnerEquipTick"]))
+        && !cooldown_exempt(w, pc)
+}
+
+/// Checks the partner gear equip requirements; the first failing check wins (negative result code).
 pub fn check_equip_requirement(w: &mut World, pc: ActorKey, item: &lumeris_db::item::Item) -> i32 {
     let ty = item.base_data(items()).item_type;
     let ride = matches!(ty, ItemType::RIDE_PET | ItemType::RIDE_PARTNER);
     let Ok(p) = w.pc(pc) else { return 0 };
-    let last = p.c_int["LastPartnerEquipTick"];
-    if p.c_int.contains_key("LastPartnerEquipTick")
-        && (0..30000).contains(&super::tick().wrapping_sub(last))
-        && !ride
-        && !cooldown_exempt(w, pc)
-    {
-        return -33;
-    }
     use BuffFlag as B;
     if [
         B::Dead,
@@ -320,6 +337,11 @@ pub fn check_equip_requirement(w: &mut World, pc: ActorKey, item: &lumeris_db::i
     0
 }
 
+/// The start (ms tick) of the PC's current one-second gear window, the changes in it, and the most it allows.
+const GEAR_TICK: &str = "PartnerGearTick";
+const GEAR_COUNT: &str = "PartnerGearCount";
+const GEAR_PER_SECOND: i32 = 5;
+
 /// Handles equipping an item on the partner (0x218A).
 pub fn on_partner_item_equip(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
     let (slot, eq) = pk::parse_set_equip(p)?;
@@ -331,6 +353,17 @@ pub fn on_partner_item_equip(w: &mut World, sid: SessionId, p: &mut Packet) -> H
     let Some(c) = gpet_sid(w, sid) else {
         return Ok(());
     };
+    // security: every gear change saves the partner and the owner's items, so past a few changes a second (a swap
+    // is two) the rest of that second is refused
+    let now = super::tick();
+    let p = w.pc_mut(c.pc)?;
+    if !p.t_int.contains_key(GEAR_TICK) || !(0..1000).contains(&now.wrapping_sub(p.t_int[GEAR_TICK])) {
+        (p.t_int[GEAR_TICK], p.t_int[GEAR_COUNT]) = (now, 0);
+    }
+    if p.t_int[GEAR_COUNT] >= GEAR_PER_SECOND {
+        return Ok(());
+    }
+    p.t_int[GEAR_COUNT] += 1;
     if slot == 0xFFFF_FFFF {
         unequip(w, c, eq);
         return Ok(());
@@ -372,6 +405,7 @@ pub fn on_partner_item_equip(w: &mut World, sid: SessionId, p: &mut Packet) -> H
     }
     w.send(sid, pk::equip_result(c.slot, item.id, slot0, 0));
     save(w, c.partner);
+    save_owner_items(w, c.pc);
     item_skills(w, c.partner, &item, true);
     calc(w, c.partner);
     basic_detail(w, sid);
@@ -388,14 +422,16 @@ fn unequip(w: &mut World, c: Ctx, eq: u8) {
     else {
         return;
     };
-    item_skills(w, c.partner, &ori, false);
     if let Some(s) = ori.base_data(items()).item_type.partner_equip_slot()
         && let Some(it) = partner_mut(w, c.partner).and_then(|a| a.equipments.remove(&s))
         && it.stack != 0
     {
         crate::item::add_item(w, c.pc, it, false, false);
     }
+    // after the piece left `equipments`, so a skill another worn piece or a cube also gives is kept
+    item_skills(w, c.partner, &ori, false);
     save(w, c.partner);
+    save_owner_items(w, c.pc);
     let Some(sid) = w.session_of(c.pc) else {
         return;
     };
@@ -403,6 +439,15 @@ fn unequip(w: &mut World, c: Ctx, eq: u8) {
     calc(w, c.partner);
     basic_detail(w, sid);
     pc_calc(w, c.pc, true);
+}
+
+/// Queues the owner's items right behind a partner gear save. The two are still separate commits: this narrows the
+/// window in which a crash duplicates or loses the piece to one queue step; it does not close it.
+fn save_owner_items(w: &mut World, pc: ActorKey) {
+    let Ok(p) = w.pc(pc) else { return };
+    let scope = lumeris_db::persist::SaveScope { item_info: true, full_info: false };
+    let save = lumeris_db::persist::CharSave::capture(p, scope, &gd().maps);
+    w.db.push(crate::db_writer::DbJob::SaveChar(Box::new(save), None));
 }
 
 /// Adds or removes the skills an equipment piece gives the partner.
@@ -414,7 +459,15 @@ fn item_skills(w: &mut World, partner: ActorKey, item: &lumeris_db::item::Item, 
             return;
         };
         if !add {
-            a.skills.remove(&id);
+            // a skill another worn piece or an active-skill cube also gives stays
+            let cube = a.equipcubes_activeskill.iter().any(|&c| gd().partners.cubes.get_cube_unique_id(c).is_some_and(|q| q.skill_id == id));
+            let worn = a.equipments.values().any(|it| {
+                let d = it.base_data(items());
+                u32::from(d.possible_skill) == id || u32::from(d.passive_skill) == id
+            });
+            if !worn && !cube {
+                a.skills.remove(&id);
+            }
         } else if !a.skills.contains_key(&id)
             && let Some(s) = gd().skills.get_skill(id, 1)
         {
@@ -442,8 +495,8 @@ pub fn on_partner_food_list_set(w: &mut World, sid: SessionId, p: &mut Packet) -
             sys(w, sid, "Partner auto-feed list is full (max 20)");
             return Ok(());
         }
-        // an unknown item id is ignored
-        if items().get(id).is_none() {
+        // security: only a partner food may enter the list (the auto-feed skips anything else anyway)
+        if gd().partners.get_partner_food(id).is_none() || items().get(id).is_none() {
             return Ok(());
         }
     }
@@ -482,12 +535,23 @@ pub(crate) fn try_auto_feed(w: &mut World, pc: ActorKey) {
     if !a.auto_feed_enabled || a.foods.is_empty() || feeding || a.next_feed_time > now() {
         return;
     }
-    let ids: Vec<u32> = a.foods.iter().map(|f| f.id).collect();
+    let ids: Vec<u32> = a
+        .foods
+        .iter()
+        .map(|f| f.id)
+        .filter(|&id| gd().partners.get_partner_food(id).is_some_and(|f| food_fits(f, a)))
+        .collect();
     let Ok(p) = w.pc(pc) else { return };
-    let slot = ids.iter().find_map(|&id| {
-        let it = p.inventory.get_item_by(id, SearchType::ItemId)?;
-        (it.stack >= 1 && gd().partners.get_partner_food(id).is_some()).then_some(it.slot)
-    });
+    // the snack with the lowest usable rank goes first
+    let slot = ids
+        .iter()
+        .filter_map(|&id| {
+            let it = p.inventory.get_item_by(id, SearchType::ItemId)?;
+            let food = gd().partners.get_partner_food(id)?;
+            (it.stack >= 1).then_some((food.rank_min, it.slot))
+        })
+        .min_by_key(|&(rank_min, _)| rank_min)
+        .map(|(_, slot)| slot);
     if let Some(s) = slot {
         on_partner_feed(w, pc, s);
     }
@@ -583,6 +647,9 @@ pub fn on_partner_motion(w: &mut World, sid: SessionId, p: &mut Packet) -> HResu
     else {
         return Ok(());
     };
+    if m.position != 0 {
+        line_up(w, pc, partner, &m);
+    }
     crate::social::chat::send_motion(
         w,
         sid,
@@ -608,6 +675,29 @@ pub fn on_partner_motion(w: &mut World, sid: SessionId, p: &mut Packet) -> HResu
         a.motion_loop = true;
     }
     Ok(())
+}
+
+/// Lines a joint motion up: the partner steps to a walkable cell south, west, north or east of the master (random
+/// first pick) and both turn by the row's facings, counted from the direction the master looks at the partner.
+fn line_up(w: &mut World, pc: ActorKey, partner: ActorKey, m: &lumeris_db::partner::PartnerMotion) {
+    use crate::world::movement::{MoveKind, move_actor};
+    use lumeris_db::global::{pos_x16to8, pos_y16to8};
+    let Ok(p) = w.pc(pc) else { return };
+    let (map, x, y) = (p.map_id, p.x, p.y);
+    let Some(info) = w.maps.get(&map).map(|m| m.info) else { return };
+    let first = usize::try_from(w.rnd(0, 3)).unwrap_or(0);
+    let Some((cx, cy)) = (0..4)
+        .map(|i| [(0, 100), (-100, 0), (0, -100), (100, 0)][(first + i) % 4])
+        .map(|(dx, dy)| (x.wrapping_add(dx), y.wrapping_add(dy)))
+        .find(|&(cx, cy)| info.walkable_at(pos_x16to8(cx, info.width), pos_y16to8(cy, info.height)) == Some(2))
+    else {
+        return;
+    };
+    let d = crate::world::spatial::calc_dir(x, y, cx, cy);
+    let turn = |n: u8| (d + u16::from(n) * 45) % 360;
+    let run = crate::events::MoveType::RUN;
+    move_actor(w, MoveKind::Stop, partner, [cx, cy, 0], turn(m.partner_dir), 0, true, run);
+    move_actor(w, MoveKind::Stop, pc, [x, y, 0], turn(m.master_dir), 0, true, run);
 }
 
 /// Handles partner food cooking (0x21A2).
@@ -758,6 +848,8 @@ pub(crate) fn apply_passive_cubes(w: &mut World, partner: ActorKey) {
     {
         a.base.t_int.0.insert((*k).into(), v);
     }
+    // passive born skills work from the summon on, like a passive cube
+    procs.extend(a.base_data.as_ref().map(|d| d.born_skills.clone()).unwrap_or_default());
     // the passive skills run after the stash; no passive handler reads these keys or `killer_bonus`
     for id in procs {
         let Some(s) = gd().skills.get_skill(id, 1).filter(|s| !s.data.active) else { continue };
@@ -772,6 +864,13 @@ pub(crate) fn apply_passive_cubes(w: &mut World, partner: ActorKey) {
         return;
     };
     super::status::refresh_mp_sp_recovery(a, owner);
+}
+
+/// Whether the partner's rank and system allow `food`.
+fn food_fits(food: &lumeris_db::partner::PartnerFood, a: &ActorPartner) -> bool {
+    let system = a.base_data.as_ref().map_or(0, |d| d.partner_system_id);
+    (food.rank_min..=food.rank_max).contains(&a.rank.max(1))
+        && (food.system_id == 0 || u16::from(food.system_id) == system)
 }
 
 /// Feeds the partner from inventory `slot`; true if fed.
@@ -800,6 +899,10 @@ pub fn on_partner_feed(w: &mut World, pc: ActorKey, slot: u32) -> bool {
     let Some(a) = partner_ref(w, c.partner) else {
         return false;
     };
+    if !food_fits(&food, a) {
+        sys(w, sid, "This partner cannot eat this food.");
+        return false;
+    }
     let wait = (a.next_feed_time - now()).as_seconds_f64();
     if wait > 0.0 {
         sys(
@@ -877,6 +980,11 @@ pub fn learn_partner_cube(w: &mut World, pc: ActorKey, cube_item: u32, consume: 
     let Some(a) = partner_ref(w, c.partner) else {
         return false;
     };
+    let event = items().get(cube_item).map_or(0, |d| d.event_id);
+    if cube_partner_allow_list(event).is_some_and(|l| !l.contains(&a.partner_id)) {
+        // guess: the exact refusal text is not documented
+        return msg(w, "このアクトキューブは現在のパートナーでは習得できません。");
+    }
     let sys_id = a.base_data.as_ref().map_or(0, |d| d.partner_system_id);
     if q.system_id != 0 && u16::from(q.system_id) != sys_id {
         return msg(
@@ -955,6 +1063,59 @@ pub fn learn_partner_cube(w: &mut World, pc: ActorKey, cube_item: u32, consume: 
     true
 }
 
+/// The partner ids (partner_info.csv) that may learn the act cubes of item event `event`, from each cube's item
+/// text ("can only be used with the following partners"); `None` lets any partner learn it.
+pub fn cube_partner_allow_list(event: u32) -> Option<&'static [u32]> {
+    Some(match event {
+        // Kikudzuki's Guardian Mage Heart, Nagatsuki's Guardian Heart (not Guardian Spirit Kikudzuki 1578xxxx)
+        90000786 => &[19010108, 19019808, 19010109, 19019809],
+        // Mercenary in Blue
+        90000801 => &[10540003],
+        // Holy King Arthur
+        90000811 => &[18330000],
+        // Princess Keri
+        90000816 => &[18440000],
+        // Black Wolf
+        90000815 => &[10136009, 10136013],
+        // Cannon Carriers and Mini Cannon Carriers in the eight colours
+        90000822 => &[
+            18420000, 18420001, 18420100, 18420101, 18420200, 18420201, 18420400, 18420401, 18420800,
+            18420801, 18421200, 18421201, 18422000, 18422001, 18426000, 18426001,
+        ],
+        // Tiny Zero, Tiny Zero Alma, Tiny Zero Alma+ (the item text does not name Tiny Zero (Mary))
+        90000762..=90000764 => &[20250000, 17460000, 17460001],
+        _ => return None,
+    })
+}
+
+/// Returns every spent growth point of the summoned partner to its pool. False, with nothing changed, without a
+/// summoned partner or when no point is spent.
+pub fn reset_perks(w: &mut World, pc: ActorKey) -> bool {
+    let Some(c) = gpet(w, pc) else {
+        sys_pc(w, pc, "Equip or summon a partner before using this item.");
+        return false;
+    };
+    let Some(a) = partner_mut(w, c.partner) else { return false };
+    let v = perks(a);
+    if v == [0; 6] {
+        // guess: the refusal text is not documented
+        sys_pc(w, pc, "This partner has no growth points to reset.");
+        return false;
+    }
+    a.perk_point = rebirth_perk_points(a.perk_point, v);
+    set_perks(a, [0; 6]);
+    calc(w, c.partner);
+    save(w, c.partner);
+    if let Some(sid) = w.session_of(pc) {
+        if let Some(b) = partner_ref(w, c.partner).map(|a| pk::perk_confirm(c.slot, a)) {
+            w.send(sid, b);
+        }
+        basic_detail(w, sid);
+    }
+    pc_calc(w, pc, false);
+    true
+}
+
 /// Item use of a partner action cube; the item is consumed.
 pub fn on_partner_cube_learn(w: &mut World, pc: ActorKey, item_id: u32) {
     learn_partner_cube(w, pc, item_id, true);
@@ -973,7 +1134,11 @@ pub fn on_ai_slot_release(w: &mut World, pc: ActorKey) -> bool {
     let Some(a) = partner_mut(w, c.partner) else {
         return false;
     };
-    let m = if a.ai_slot_count < 10 {
+    // the player picks the sheet by running it: with Custom AI 2 active the contract opens AI 2 first
+    let m = if a.ai_mode == 4 && a.custom_ai2_unlocked && a.ai_slot_count_2 < 10 {
+        a.ai_slot_count_2 = 10;
+        "Custom AI 2 slots unlocked: now up to 10."
+    } else if a.ai_slot_count < 10 {
         a.ai_slot_count = 10;
         "Custom AI 1 slots unlocked: now up to 10."
     } else if !a.custom_ai2_unlocked {
@@ -1028,10 +1193,12 @@ pub fn on_custom_ai2_release(w: &mut World, pc: ActorKey) -> bool {
 /// Summons the partner of the PET item. The record comes from the store; a miss (or apid 0) is created/loaded off
 /// the lock and the summon re-runs after re-checking the PET item.
 pub fn send_partner(w: &mut World, pc: ActorKey, item_slot: u32) {
+    // security: only the item worn in the PET slot summons; a deferred summon may find it back in the bag
     let Some(item) = w
         .pc(pc)
         .ok()
-        .and_then(|p| p.inventory.get_item(item_slot))
+        .and_then(|p| p.inventory.equipment(EquipSlot::Pet))
+        .filter(|i| i.slot == item_slot)
         .cloned()
     else {
         return;
@@ -1127,9 +1294,8 @@ pub fn send_partner(w: &mut World, pc: ActorKey, item_slot: u32) {
     if let Ok(rt) = w.actor_rt_mut(k) {
         rt.partner_ai = ai;
     }
-    // attack skills, born skills (AI half), then the AI starts
+    // attack skills and born skills (AI half), then the AI starts
     set_partner_skills(w, k);
-    born_skills(w, k);
     with_partner_ai(w, k, |ai, w| ai.start(w));
     crate::world::visibility::on_actor_visibility_change(w, k);
     crate::world::visibility::send_visible_actors_to_actor(w, k);
@@ -1184,6 +1350,9 @@ pub fn send_partner(w: &mut World, pc: ActorKey, item_slot: u32) {
             .0
             .insert("LastPartnerEquipTick".into(), super::tick());
     }
+    // the appear packets carried the saved HP/MP/SP; the summon refilled them, so the bars and the owner's window
+    // get the new values
+    crate::world::broadcast::broadcast(w, crate::events::EventType::HpmpspUpdate, None, k, true);
 }
 
 /// The AI attack list and the `skills` UI list from the active-skill cubes. Nothing happens without an AI.
@@ -1201,8 +1370,8 @@ pub fn set_partner_skills(w: &mut World, k: ActorKey) {
         }
         m.event_attacking.clear();
         for &id in &ids {
-            // a duplicate skill id is skipped; the rest are still added
-            if !m.event_attacking.iter().any(|e| e.0 == id) {
+            // a duplicate skill id is skipped; the rest are still added; a passive skill is never cast
+            if !m.event_attacking.iter().any(|e| e.0 == id) && is_active(id) {
                 m.event_attacking.push((id, 20));
             }
             m.event_attacking_skill_rate = 60;
@@ -1211,6 +1380,8 @@ pub fn set_partner_skills(w: &mut World, k: ActorKey) {
     if ready.is_none() {
         return;
     }
+    // the born skills stay castable after a cube is learned or deleted, not only after a summon
+    born_skills(w, k);
     let Some(a) = partner_mut(w, k) else { return };
     a.skills.clear();
     for id in ids.into_iter().filter(|&i| i > 0) {
@@ -1220,11 +1391,23 @@ pub fn set_partner_skills(w: &mut World, k: ActorKey) {
             a.skills.insert(id, s);
         }
     }
+    // the worn gear's skills are rebuilt too, else a resummon or a cube change drops them
+    let worn: Vec<lumeris_db::item::Item> = a.equipments.values().cloned().collect();
+    for it in &worn {
+        item_skills(w, k, it, true);
+    }
 }
 
-/// Born skills join the AI attack list with weight 20, rate 60. The born cubes are added by `send_partner` itself.
+/// Whether the lv-1 skill `id` is an active skill (passive ones work by being learned and are never cast).
+fn is_active(id: u32) -> bool {
+    gd().skills.get_skill(id, 1).is_some_and(|s| s.data.active)
+}
+
+/// Active born skills join the AI attack list with weight 20, rate 60; passive ones are applied with the passive
+/// cubes. The born cubes are added by `send_partner` itself.
 fn born_skills(w: &mut World, k: ActorKey) {
-    let born = partner_ref(w, k).and_then(|a| a.base_data.as_ref()).map(|d| d.born_skills.clone()).unwrap_or_default();
+    let mut born = partner_ref(w, k).and_then(|a| a.base_data.as_ref()).map(|d| d.born_skills.clone()).unwrap_or_default();
+    born.retain(|&id| is_active(id));
     if born.is_empty() {
         return;
     }
@@ -1239,7 +1422,8 @@ fn born_skills(w: &mut World, k: ActorKey) {
     });
 }
 
-/// Creates (apid 0) and/or loads the record without the lock, then summons if the PET item is unchanged.
+/// Creates (apid 0, or a record that is gone) and/or loads the record without the lock, then summons if
+/// the PET item is unchanged.
 fn load_then_summon(w: &mut World, pc: ActorKey, slot: u32, item: lumeris_db::item::Item) {
     let Some(d) = gd()
         .partners
@@ -1254,36 +1438,43 @@ fn load_then_summon(w: &mut World, pc: ActorKey, slot: u32, item: lumeris_db::it
         move |db| {
             Box::pin(async move {
                 dbq.barrier().await;
-                let apid = if apid == 0 {
-                    db.create_partner(&lumeris_db::persist::PartnerRow::new_for_item(&d))
-                        .await
-                        .ok()?
-                } else {
-                    apid
-                };
+                let existing = if apid == 0 { None } else { db.get_partner(apid).await.ok()? };
+                if let Some(rec) = existing {
+                    return Some((apid, rec));
+                }
+                // a missing record (apid 0, or a cleaned row) gets a fresh one, so the item is never a dead partner
+                let apid = db
+                    .create_partner(&lumeris_db::persist::PartnerRow::new_for_item(&d))
+                    .await
+                    .ok()?;
                 let rec = db.get_partner(apid).await.ok()??;
                 Some((apid, rec))
             })
         },
         move |w: &mut World, r: Option<(u32, PartnerRecord)>| {
-            let Some((apid, rec)) = r else { return };
-            let Some(it) = w
-                .pc_mut(pc)
-                .ok()
-                .and_then(|p| p.inventory.get_item_mut(slot))
-            else {
-                return;
-            };
-            if it.id != item.id || (it.actor_partner_id != 0 && it.actor_partner_id != apid) {
-                return;
-            }
-            it.actor_partner_id = apid;
-            w.partner.store.insert(apid, rec);
-            if w.pc(pc).is_ok_and(|p| p.partner.is_none()) {
-                send_partner(w, pc, slot);
+            if let Some((apid, rec)) = r {
+                bind_loaded_partner(w, pc, slot, &item, apid, rec);
             }
         },
     );
+}
+
+/// The load step of a deferred summon: binds the record `apid` to the partner item at `slot` wherever it sits now (so
+/// a fresh row is never orphaned), then summons only while that item is still worn in the PET slot.
+pub fn bind_loaded_partner(w: &mut World, pc: ActorKey, slot: u32, item: &lumeris_db::item::Item, apid: u32, rec: PartnerRecord) {
+    let Some(it) = w.pc_mut(pc).ok().and_then(|p| p.inventory.get_item_mut(slot)) else { return };
+    if it.id != item.id || ![item.actor_partner_id, apid].contains(&it.actor_partner_id) {
+        return;
+    }
+    it.actor_partner_id = apid;
+    w.partner.store.insert(apid, rec);
+    // security: summoned only while the item is still worn in the PET slot
+    let worn = w.pc(pc).is_ok_and(|p| p.inventory.equipment(EquipSlot::Pet).is_some_and(|i| i.slot == slot));
+    if worn && w.pc(pc).is_ok_and(|p| p.partner.is_none()) {
+        send_partner(w, pc, slot);
+        // the equip-time status pass ran before this partner existed
+        pc_calc(w, pc, true);
+    }
 }
 
 /// Stops the summoned partner's AI and tasks, saves it and removes it.
@@ -1385,26 +1576,45 @@ pub struct UnitBonus {
     pub crit_avoid: u8,
 }
 
-/// Per unit type (by partner system id 1-13): HP, MP, SP as (base, per unit level / 10), then the ATK, MATK, DEF and
-/// MDEF shares of the partner's max_atk1, max_matk, def_add and mdef_add. Any other id is a beginner unit.
+/// Per unit type (rows 0-12, picked by [`unit_row`]): HP, MP, SP as (base, per unit level / 10), then the ATK, MATK,
+/// DEF and MDEF shares of the partner's max_atk1, max_matk, def_add and mdef_add.
 type UnitType = ((f32, f32), (f32, f32), (f32, f32), [f64; 4]);
 
 #[rustfmt::skip]
 const UNIT_TYPES: [UnitType; 13] = [
-    ((20.0, 50.0), (3.0, 15.0), (1.0, 2.0), [0.05, 0.03, 0.05, 0.03]),      // 1 dog
-    ((20.0, 80.0), (4.0, 16.0), (2.0, 8.0), [0.06, 0.04, 0.06, 0.04]),      // 2 bird
-    ((100.0, 250.0), (50.0, 50.0), (50.0, 50.0), [0.10, 0.10, 0.10, 0.10]), // 3 human
-    ((100.0, 200.0), (70.0, 100.0), (90.0, 60.0), [0.08, 0.08, 0.08, 0.08]), // 4 bug
-    ((350.0, 350.0), (70.0, 100.0), (120.0, 80.0), [0.10, 0.08, 0.10, 0.08]), // 5 machine
-    ((100.0, 250.0), (40.0, 100.0), (50.0, 50.0), [0.08, 0.10, 0.08, 0.10]), // 6 plant
-    ((100.0, 250.0), (20.0, 70.0), (50.0, 70.0), [0.08, 0.08, 0.08, 0.08]), // 7 tiny
-    ((100.0, 250.0), (40.0, 100.0), (20.0, 50.0), [0.10, 0.10, 0.10, 0.10]), // 8 nekomata
-    ((100.0, 250.0), (20.0, 50.0), (20.0, 50.0), [0.08, 0.08, 0.08, 0.08]), // 9 automata
-    ((100.0, 250.0), (20.0, 50.0), (6.0, 15.0), [0.08, 0.05, 0.08, 0.05]),  // 10 animal
-    ((40.0, 60.0), (40.0, 100.0), (70.0, 50.0), [0.06, 0.10, 0.06, 0.10]),  // 11 magic beast
-    ((40.0, 100.0), (40.0, 100.0), (20.0, 50.0), [0.06, 0.12, 0.06, 0.12]), // 12 magic user
-    ((100.0, 250.0), (70.0, 30.0), (70.0, 30.0), [0.08, 0.10, 0.08, 0.10]), // 13 mandrake
+    ((20.0, 50.0), (3.0, 15.0), (1.0, 2.0), [0.05, 0.03, 0.05, 0.03]),      // dog
+    ((20.0, 80.0), (4.0, 16.0), (2.0, 8.0), [0.06, 0.04, 0.06, 0.04]),      // bird
+    ((100.0, 250.0), (50.0, 50.0), (50.0, 50.0), [0.10, 0.10, 0.10, 0.10]), // human
+    ((100.0, 200.0), (70.0, 100.0), (90.0, 60.0), [0.08, 0.08, 0.08, 0.08]), // bug
+    ((350.0, 350.0), (70.0, 100.0), (120.0, 80.0), [0.10, 0.08, 0.10, 0.08]), // machine
+    ((100.0, 250.0), (40.0, 100.0), (50.0, 50.0), [0.08, 0.10, 0.08, 0.10]), // plant
+    ((100.0, 250.0), (20.0, 70.0), (50.0, 70.0), [0.08, 0.08, 0.08, 0.08]), // tiny
+    ((100.0, 250.0), (40.0, 100.0), (20.0, 50.0), [0.10, 0.10, 0.10, 0.10]), // nekomata
+    ((100.0, 250.0), (20.0, 50.0), (20.0, 50.0), [0.08, 0.08, 0.08, 0.08]), // automata
+    ((100.0, 250.0), (20.0, 50.0), (6.0, 15.0), [0.08, 0.05, 0.08, 0.05]),  // animal
+    ((40.0, 60.0), (40.0, 100.0), (70.0, 50.0), [0.06, 0.10, 0.06, 0.10]),  // magic beast
+    ((40.0, 100.0), (40.0, 100.0), (20.0, 50.0), [0.06, 0.12, 0.06, 0.12]), // magic user
+    ((100.0, 250.0), (70.0, 30.0), (70.0, 30.0), [0.08, 0.10, 0.08, 0.10]), // mandrake
 ];
+
+/// The [`UNIT_TYPES`] row of a partner system id (partner_info.csv), by the unit a partner of that kind belongs to
+/// first (a dog is a dog unit before an animal one, a Mandra a Mandra unit before a plant one). Any other id is a
+/// beginner unit (None).
+fn unit_row(sys: u16) -> Option<usize> {
+    Some(match sys {
+        1 => 0,  // dogs
+        2 => 3,  // carriers (insect models)
+        3 => 2,  // mercenaries and other humans
+        4 => 1,  // birds
+        5 => 4,  // machines
+        6 => 12, // Pulul, Mandra
+        7 => 9,  // animals
+        8 => 6,  // Tiny
+        9 => 7,  // Nekomata
+        14 => 8, // Automata
+        _ => return None,
+    })
+}
 
 /// The unit bonus of partner `p` at unit level `unit_lv`, from its unit type, reliability, rank and computed status.
 pub fn unit_bonus(p: &ActorPartner, unit_lv: u8) -> UnitBonus {
@@ -1415,8 +1625,8 @@ pub fn unit_bonus(p: &ActorPartner, unit_lv: u8) -> UnitBonus {
     let s = &p.status;
     let sys = p.base_data.as_ref().map_or(0, |d| d.partner_system_id);
     let share = |v: f64, r: f64| (v * r * f64::from(mult)) as i32;
-    let (hp, mp, sp, [atk, matk, def, mdef]) = match UNIT_TYPES.get(usize::from(sys).wrapping_sub(1)) {
-        Some(&(hp, mp, sp, r)) => (
+    let (hp, mp, sp, [atk, matk, def, mdef]) = match unit_row(sys).map(|i| UNIT_TYPES[i]) {
+        Some((hp, mp, sp, r)) => (
             hp,
             mp,
             sp,
@@ -1681,22 +1891,37 @@ pub fn rebirth_perk_points(point: u16, perks: [u8; 6]) -> u16 {
         .fold(point, |a, &p| a.saturating_add(u16::from(p)))
 }
 
-/// Restores the summoned partner's mood by `amount`, up to 100.
+/// The partner item a mood restore applies to: the equipped partner, else the body partner item with the lowest mood.
+/// A partner's mood is its item's durability.
+pub fn mood_target(w: &World, pc: ActorKey) -> Option<u32> {
+    let p = w.pc(pc).ok()?;
+    let is_partner = |it: &&lumeris_db::item::Item| it.base_data(items()).item_type.is_partner() && it.max_durability > 0;
+    if let Some(it) = p.inventory.equipment(EquipSlot::Pet).filter(is_partner) {
+        return Some(it.slot);
+    }
+    let body = p.inventory.get_container(lumeris_db::item::ContainerType::Body);
+    body.iter().filter(is_partner).min_by_key(|it| it.durability).map(|it| it.slot)
+}
+
+/// Restores the partner item's mood (durability) by `amount`, up to its maximum; the partner need not be summoned.
 pub fn restore_mood(w: &mut World, pc: ActorKey, amount: u8) {
-    let Some(k) = super::summoned(w, pc) else {
+    let Some(slot) = mood_target(w, pc) else { return };
+    let Some(it) = w.pc_mut(pc).ok().and_then(|p| p.inventory.get_item_mut(slot)) else { return };
+    let old = it.durability;
+    it.durability = old.saturating_add(u16::from(amount)).min(it.max_durability);
+    let (new, name) = (it.durability, it.base_data(items()).name.clone());
+    if new <= old {
         return;
-    };
-    let Some(a) = partner_mut(w, k) else { return };
-    let old = a.mood;
-    a.mood = old.saturating_add(amount).min(100);
-    if a.mood > old {
-        let m = fmt(
-            "Partner {0}'s mood has been restored. ({1} → {2})",
-            &[&a.name, &old, &a.mood],
-        );
-        sys_pc(w, pc, &m);
+    }
+    crate::item::send_item_info(w, pc, slot, true);
+    if let Some(k) = super::summoned(w, pc)
+        && let Some(a) = partner_mut(w, k)
+    {
+        a.mood = a.mood.saturating_add(amount).min(100);
         save(w, k);
     }
+    let m = fmt("Partner {0}'s mood has been restored. ({1} → {2})", &[&name, &old, &new]);
+    sys_pc(w, pc, &m);
 }
 
 /// Summoned talk after the PET equip.
@@ -1711,6 +1936,87 @@ pub fn rare_item_whisper(w: &mut World, pc: ActorKey, item_name: &str, price: u3
     let _ = (w, pc, item_name, price);
 }
 
+/// Changes the summoned partner's PET item from `from` to `to` for the first pair whose `from` is the PET item id.
+/// The partner record (level, exp, trust, rank, cubes, AI, equipment) is kept and its partner id and default name
+/// follow the new item; with `fresh` the item gets a new record instead (Lv1, nothing learned) and the partner's
+/// equipment goes back to the bag first. `min_level` applies to a partner that is not reborn. The partner is
+/// dismissed and summoned again, so the client sees the new partner. Returns the old item id, `None` (nothing
+/// changed) without a summoned partner of a listed item or below `min_level`.
+pub fn change_partner(w: &mut World, pc: ActorKey, pairs: &[(u32, u32)], min_level: u8, fresh: bool) -> Option<u32> {
+    let c = gpet(w, pc)?;
+    let from = w.pc(pc).ok()?.inventory.get_item(c.slot)?.id;
+    let to = pairs.iter().find(|p| p.0 == from)?.1;
+    let a = partner_ref(w, c.partner)?;
+    if a.level() < min_level && !a.rebirth {
+        return None;
+    }
+    let pet = |id: u32| items().get(id).map(|d| d.pet_id);
+    let name = |pid: Option<u32>| pid.and_then(|p| gd().partners.get_partner_data(p)).map(|d| d.name.clone());
+    let (old_name, new_pid) = (name(pet(from)), pet(to)?);
+    let new_name = name(Some(new_pid));
+    if fresh {
+        for eq in [lumeris_db::partner::PartnerEquipSlot::Costume, lumeris_db::partner::PartnerEquipSlot::Weapon] {
+            unequip(w, c, eq as u8);
+        }
+    }
+    // the dismiss saves the record to the store
+    delete_partner(w, pc);
+    let it = w.pc_mut(pc).ok()?.inventory.get_item_mut(c.slot)?;
+    it.id = to;
+    if fresh {
+        (it.actor_partner_id, it.partner_level, it.partner_rebirth) = (0, 0, 0);
+    }
+    let apid = it.actor_partner_id;
+    if let Some(mut rec) = w.partner.store.get(&apid).cloned() {
+        rec.row.pid = new_pid;
+        // a name the player gave is kept; the default name becomes the new partner's
+        if Some(&rec.row.name) == old_name.as_ref()
+            && let Some(n) = new_name
+        {
+            rec.row.name = n;
+        }
+        super::save_record(w, rec);
+    }
+    crate::item::send_pc(w, pc, crate::packets::world::item::item_delete(c.slot));
+    crate::item::send_item_info(w, pc, c.slot, true);
+    crate::item::send_equip(w, pc);
+    send_partner(w, pc, c.slot);
+    pc_calc(w, pc, true);
+    Some(from)
+}
+
+/// The summoned partner's PET item id and its look (picture id, 0 = the item's own look).
+pub fn partner_look(w: &World, pc: ActorKey) -> Option<(u32, u32)> {
+    let c = gpet(w, pc)?;
+    let it = w.pc(pc).ok()?.inventory.get_item(c.slot)?;
+    Some((it.id, it.pict_id))
+}
+
+/// Sets the look of the summoned partner's PET item to picture `pict` (0 = its own look) when the item id is in
+/// `required` and the partner is at least `min_level` (any level once reborn). The picture id is saved with the item, so it survives unequip, relog and restart, and the item info
+/// carries it to the client. The partner is dismissed and summoned again so the client draws the new look. False,
+/// with nothing changed, without a summoned partner of a listed item or below `min_level`.
+pub fn set_partner_look(w: &mut World, pc: ActorKey, required: &[u32], min_level: u8, pict: u32) -> bool {
+    let Some(c) = gpet(w, pc) else { return false };
+    if partner_ref(w, c.partner).is_none_or(|a| a.level() < min_level && !a.rebirth) {
+        return false;
+    }
+    let Some(it) = w.pc_mut(pc).ok().and_then(|p| p.inventory.get_item_mut(c.slot)) else {
+        return false;
+    };
+    if !required.contains(&it.id) {
+        return false;
+    }
+    it.pict_id = pict;
+    // the dismiss saves the record to the store
+    delete_partner(w, pc);
+    crate::item::send_pc(w, pc, crate::packets::world::item::item_delete(c.slot));
+    crate::item::send_item_info(w, pc, c.slot, true);
+    crate::item::send_equip(w, pc);
+    send_partner(w, pc, c.slot);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1720,6 +2026,13 @@ mod tests {
         let (mut point, mut v) = (3u16, [99, 0, 0, 0, 0, 0]);
         confirm_perks(&mut point, &mut v, [5, 0, 0, 0, 0, 0]);
         assert_eq!((v[0], point), (100, 2));
+    }
+
+    #[test]
+    fn cube_allow_list_by_event() {
+        assert!(cube_partner_allow_list(90000811).is_some_and(|l| l == [18330000]));
+        assert!(cube_partner_allow_list(90000763).is_some_and(|l| l.contains(&17460001) && !l.contains(&17790000)));
+        assert!(cube_partner_allow_list(90000529).is_none());
     }
 
     #[test]

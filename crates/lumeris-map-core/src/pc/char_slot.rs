@@ -4,7 +4,6 @@ use lumeris_db::actor::{Actor, ActorPc};
 use lumeris_db::data::gd;
 use lumeris_db::exp::PcLevel;
 use lumeris_db::global::{PcRace, pos_x8to16, pos_y8to16};
-use lumeris_db::ids::CharId;
 use lumeris_db::item::EquipSlot;
 use lumeris_lib::Packet;
 
@@ -65,6 +64,29 @@ fn exp_floor(level: u8, col: fn(&PcLevel) -> u64) -> u64 {
 }
 
 /// Puts a loaded character into the world.
+/// A saved possession target still holds only if the actor with that id on the character's map names this character
+/// as its possessor: a PC host's equipment (id below 10000) or a dropped item (10000 and up).
+fn possession_target_holds(w: &World, pc: &ActorPc) -> bool {
+    let Some(a) = w
+        .maps
+        .get(&pc.map_id)
+        .and_then(|m| m.actors_by_id.get(&lumeris_db::ids::ActorId(pc.possession_target)))
+        .and_then(|&k| w.resolve(k))
+    else {
+        return false;
+    };
+    let me = Some(pc.char_id);
+    match &a.actor {
+        Actor::Pc(h) if pc.possession_target < 10000 => {
+            [EquipSlot::ChestAcce, EquipSlot::UpperBody, EquipSlot::RightHand, EquipSlot::LeftHand]
+                .iter()
+                .any(|&s| h.inventory.equipment(s).is_some_and(|it| it.possessioned_actor == me))
+        }
+        Actor::Item(ai) if pc.possession_target >= 10000 => ai.item.possessioned_actor == me,
+        _ => false,
+    }
+}
+
 pub fn enter_world(w: &mut World, sid: SessionId, mut pc: ActorPc, echo: &[u8]) {
     let Some(account) = w.session(sid).ok().filter(|s| s.state == SessionState::Authenticated).and_then(|s| s.account.as_ref())
     else {
@@ -110,13 +132,10 @@ pub fn enter_world(w: &mut World, sid: SessionId, mut pc: ActorPc, echo: &[u8]) 
     }
     // a golem standing for this character is handed back (after the duplicate check above)
     crate::partner::golem::reclaim_on_login(w, sid, &mut pc);
-    // not yet done: possession is not resolved at login beyond clearing a stale target below; riding pets and the
-    // per-character statistics are not set up here.
-    if pc.possession_target != 0
-        && pc.possession_target < 10000
-        && !w.pc_by_char.contains_key(&CharId(pc.possession_target))
-    {
+    // not yet done: riding pets and the per-character statistics are not set up here.
+    if pc.possession_target != 0 && !possession_target_holds(w, &pc) {
         pc.possession_target = 0;
+        pc.possession_position = lumeris_db::global::PossessionPosition::None;
     }
     pc.online = true;
 

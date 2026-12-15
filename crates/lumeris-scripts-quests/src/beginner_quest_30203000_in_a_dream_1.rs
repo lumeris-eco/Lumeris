@@ -101,7 +101,8 @@ async fn long_dream(
 }
 
 // ---- The first dream: the Picture Showhouse (2016-2017 tutorial) ------------------------------------------------
-// Lines follow the recorded dream scene; the client's own data has no NPC lines.
+// Lines, motions and stage effects follow the 2017 recording of the dream scene (a Dominion PC: the Dominion pages and
+// the VIT lesson); the client's own data has no NPC lines.
 
 const SHOWHOUSE: &str = "Picture Showhouse";
 const UNKNOWN: &str = "???";
@@ -120,6 +121,23 @@ const SHELF_EFFECT: u32 = 5601;
 const STURDY_HAMMER: u32 = 60044200;
 /// UI type of the status window (the client's show-UI list).
 const UI_STATUS: u32 = 1;
+/// Her tile in the Dominion dream; the Dominion PC hears its own race pages and the VIT lesson.
+const DOMINION_SHOWHOUSE: u32 = 18001638;
+/// Her stage pose: arm out, one hand on the story cabinet (the cabinet comes with the motion).
+const STAGE: u16 = 400;
+/// Her stage pose with a raised finger and a wink, the cabinet closed beside her.
+const STAGE_FINGER: u16 = 560;
+/// Her deep stage bow.
+const BOW: u16 = 159;
+
+/// The stat the status lesson asks for: VIT 5 in the Dominion dream, STR 10 elsewhere.
+fn lesson_stat(ctx: &mut ScriptCtx, npc: u32) -> Result<bool, ScriptError> {
+    if npc == DOMINION_SHOWHOUSE {
+        ctx.pc_mut(|pc| pc.vit >= 5)
+    } else {
+        ctx.pc_mut(|pc| pc.str >= 10)
+    }
+}
 
 /// The masked NPC (named with three question marks) of every race's first dream (`npc` on its dream map): the Picture Showhouse's talk, the Sturdy Hammer,
 /// the camera and status lessons, then waking up on Amis' airship. Each talk carries on from `Dream_Step`.
@@ -236,22 +254,21 @@ async fn picture_showhouse(ctx: &mut ScriptCtx, npc: u32) -> ScriptResult {
     // the original drops the camera low behind the PC, facing her (tuned in the client against the 2020
     // recording); her tile is (15, 20) in the Emil and Titania dreams and (17, 19) in the Dominion one. The warp
     // out of the dream frees the camera again.
-    let (dx, dy) = if npc == 18001638 { (200, 100) } else { (0, 0) };
+    let (dx, dy) = if npc == DOMINION_SHOWHOUSE { (200, 100) } else { (0, 0) };
     ctx.lock_view_angle(-140 + dx, 220 + dy, 120, -10, -20, 1000, 1)?;
     let step = ctx.pc_mut(|pc| pc.c_int[DREAM_STEP])?;
     let r = match step {
         0 => showhouse_meet(ctx, npc),
         1 => showhouse_hammer(ctx, npc).await,
-        // the explanation asks for STR 10 before she goes on
-        2 if ctx.pc_mut(|pc| pc.str)? < 10 => {
+        // the explanation asks for STR 10 (VIT 5 in the Dominion dream) before she goes on
+        2 if !lesson_stat(ctx, npc)? => {
             ctx.show_ui(UI_STATUS)?;
-            say_gal(
-                ctx,
-                npc,
-                131,
-                "Not done yet? Raise [STR]$R;to [10], press [OK], then$R;talk to me again~$R;",
-                SHOWHOUSE,
-            )
+            let line = if npc == DOMINION_SHOWHOUSE {
+                "Not done yet? Raise [VIT]$R;to [5], press [OK], then$R;talk to me again~$R;"
+            } else {
+                "Not done yet? Raise [STR]$R;to [10], press [OK], then$R;talk to me again~$R;"
+            };
+            say_gal(ctx, npc, 131, line, SHOWHOUSE)
         }
         _ => showhouse_wake(ctx, npc),
     };
@@ -271,42 +288,72 @@ fn showhouse_meet(ctx: &mut ScriptCtx, npc: u32) -> ScriptResult {
     }
     ctx.pc_mut(|pc| pc.c_int["Country"] = 0)?;
     for line in [
-        "Welcome!$R;$PYou can actually move the$R;conversation box by dragging$R;its top edge...$R;but for now, let's use this one~$R;",
+        "Welcome!$R;",
+        "...Maybe the conversation box$R;is right in front of you, covering$R;me so you can't see me?$R;",
+        "Then let's do this.$R;Hup!$R;",
+        "You can actually move the$R;conversation box by dragging$R;its top edge...$R;but for now, let's use this one~$R;",
+    ] {
+        say_gal(ctx, npc, 131, line, UNKNOWN)?;
+    }
+    // a deep stage bow with the box closed before she goes on
+    ctx.npc_motion(npc, BOW)?;
+    ctx.wait(2500)?;
+    for line in [
         "It's been a long time since anyone$R;came here... even though it feels$R;like I only just arrived.$R;$PWell, it's strange to tell$R;you this, but right now$R;you are in the [Dream World].$R;",
         "Eh, you don't know me yet?$R;It seems this is our first$R;meeting. I haven't told you$R;my name either.$R;",
     ] {
         say_gal(ctx, npc, 131, line, UNKNOWN)?;
     }
-    for line in [
-        "Well then... for now you$R;can call me the$R;[Picture Showhouse]~$R;$PWhile you dream, I'd like you$R;to learn a little about this world...$R;",
-        "First of all, there are the$R;[Emil World], the [Titania World]$R;and the [Dominion World].$R;$PLong ago people travelled$R;freely between the three.$R;Now it rarely happens.$R;",
-        "The reason is [the war of the past].$R;The three worlds met by chance$R;and began to fight.$R;There were many lovely meetings,$R;but sad things as well.$R;$PThen a very powerful invader$R;appeared. The Emil World drove$R;it away... though no one can be$R;sure it is truly over.$R;",
-        "...Ah, enough! No more$R;gloomy stories!$R;$PThe Emil World, where you will$R;wake up and adventure, is$R;peaceful now~ That is why young$R;people of every race come$R;here.$R;",
-        "You want to be an adventurer, right?$R;Whatever your reason, it is$R;your own. Enjoy your adventure$R;to the fullest. This world is$R;a wonderful place~$R;$PNow, let me take a little look$R;at this young adventurer's talent... Hup!$R;",
-    ] {
-        say_gal(ctx, npc, 131, line, SHOWHOUSE)?;
+    let dominion = npc == DOMINION_SHOWHOUSE;
+    let race_pages: &[&str] = if dominion {
+        &[
+            "I heard that young people of$R;your Dominion race flee the wars$R;covering their homeland and$R;spend the years until they grow$R;strong here in the Emil World.$R;$P...I don't know how much of that$R;is true, but the invaders seem$R;to be real.$R;",
+            "But you can worry about that$R;after you've grown much stronger!$R;The Emil World isn't perfect,$R;but it's fairly stable for now.$R;$P...So don't force yourself to grow$R;up. First, take your time and$R;enjoy the world, I think~$R;",
+            "Well, coming from me, of a$R;different race than you, it may$R;not sound very convincing...$R;",
+            "Haven't you ever felt that getting$R;to know the world and finding$R;friends must be important?$R;Hold on to that feeling~$R;",
+        ]
+    } else {
+        &["You want to be an adventurer, right?$R;Whatever your reason, it is$R;your own. Enjoy your adventure$R;to the fullest. This world is$R;a wonderful place~$R;"]
+    };
+    let look = if dominion {
+        "I got quite off track there.$R;Now, let me take a little look$R;at this ambitious young$R;adventurer's talent~ Hup!$R;"
+    } else {
+        "Now, let me take a little look$R;at this young adventurer's talent... Hup!$R;"
+    };
+    let pages = [
+        (131, "Well then... for now you$R;can call me the$R;[Picture Showhouse]~$R;$PWhile you dream, I'd like you$R;to learn a little about this world...$R;"),
+        (STAGE, "First of all, there are the$R;[Emil World], the [Titania World]$R;and the [Dominion World].$R;$PLong ago people travelled$R;freely between the three.$R;Now it rarely happens.$R;"),
+        (STAGE, "The reason is [the war of the past].$R;The three worlds met by chance$R;and began to fight.$R;There were many lovely meetings,$R;but sad things as well.$R;$PThen a very powerful invader$R;appeared. The Emil World drove$R;it away... though no one can be$R;sure it is truly over.$R;"),
+        (131, "...Ah, enough! No more$R;gloomy stories!$R;"),
+        (STAGE, "The Emil World, where you will$R;wake up and adventure, is$R;peaceful now~ That is why young$R;people of every race come$R;here.$R;"),
+    ];
+    for (motion, line) in pages.into_iter().chain(race_pages.iter().map(|l| (STAGE, *l))) {
+        say_gal(ctx, npc, motion, line, SHOWHOUSE)?;
     }
+    say_gal(ctx, npc, 131, look, SHOWHOUSE)?;
     // the story stage appears beside her while she reads the PC's talent, then goes again
     ctx.send_raw(quest_packets::showpict_location(SHELF_NPC, 14, 20, 4))?;
     ctx.npc_change_view(SHELF_NPC, SHELF_PICT)?;
     ctx.show_effect_at(14, 20, SHELF_EFFECT)?;
     ctx.play_sound(2122, false, 100, 50)?;
+    for (motion, line) in [
+        (326, "Oh~ how lovely.$R;Your heart is such a big vessel...$R;you will become someone great~$R;"),
+        (131, "Eh, what is this, you ask?$R;It looks different to each person,$R;so I can't tell what you're$R;seeing...$R;"),
+        (131, "The size of your heart...$R;or how big a vessel you have$R;for taking in other people's$R;feelings, perhaps?$R;"),
+        (131, "You have more than enough$R;talent as an adventurer. You$R;will surely have a grand adventure!$R;"),
+    ] {
+        say_gal(ctx, npc, motion, line, SHOWHOUSE)?;
+    }
+    // the shelf goes in the same sparkle before the gift
+    ctx.show_effect_at(14, 20, SHELF_EFFECT)?;
+    ctx.npc_hide(SHELF_NPC)?;
     say_gal(
         ctx,
         npc,
-        326,
-        "Oh~ how lovely.$R;Your heart is such a big vessel...$R;you will become someone great~$R;$PYou have more than enough$R;talent as an adventurer. You$R;will surely have a grand adventure!$R;",
-        SHOWHOUSE,
-    )?;
-    say_gal(
-        ctx,
-        npc,
-        326,
+        STAGE_FINGER,
         "For the adventure you are$R;about to begin, a gift from me~$R;$PA heavy weapon to drive off$R;monsters, the [Sturdy Hammer]!$R;It's a bit heavy, but it will$R;surely help you right now.$R;$PTry equipping it, then talk$R;to me again, okay?$R;",
         SHOWHOUSE,
     )?;
-    ctx.show_effect_at(14, 20, SHELF_EFFECT)?;
-    ctx.npc_hide(SHELF_NPC)?;
     // gift: once, the step leaves 0 in the same segment
     ctx.give_item(STURDY_HAMMER, 1, 0, 0)?;
     ctx.pc_mut(|pc| pc.c_int[DREAM_STEP] = 1)?;
@@ -346,31 +393,30 @@ async fn showhouse_hammer(ctx: &mut ScriptCtx, npc: u32) -> ScriptResult {
     )?;
     say_gal(
         ctx,
-        0,
+        npc,
         131,
-        "You can change the camera$R;angle by holding the right$R;mouse button and moving$R;the mouse up, down,$R;left or right.$R;$PYou can also use$R;CTRL + the arrow keys$R;on the keyboard.$R;",
-        "",
+        "Oh, unlike before, you can$R;adjust the view now. Move the$R;mouse while holding the right$R;button... I don't really get it,$R;but it changes how things look,$R;so give it a try~$R;",
+        SHOWHOUSE,
     )?;
     say_gal(ctx, npc, 131, "And one more little gift~$R;", SHOWHOUSE)?;
     // 60/60 in the 2020 recording under a 1.5x EXP event
     // gift: the dream lesson EXP, given once: the step moves in the same segment, before any wait
     ctx.give_exp(40, 40)?;
     ctx.pc_mut(|pc| pc.c_int[DREAM_STEP] = 2)?;
-    ctx.show_effect(5606)?;
     say_gal(
         ctx,
-        npc,
-        140,
-        "You just learned to use a$R;weapon, an adventurer's$R;very first step!$R;$PWhat kind of adventurer do$R;you want to be? Fighting with$R;swords or bows? Or magic with$R;staves and books, healing$R;your friends?$R;$PNo need to decide now.$R;Try all sorts of things first,$R;you can always start over~$R;",
-        SHOWHOUSE,
-    )?;
-    say_gal(
-        ctx,
-        npc,
+        0,
         131,
-        "Let's start by feeling your$R;growth. If you don't want$R;the explanation, choose$R;\"Let's finish quickly!\"~$R;",
-        SHOWHOUSE,
+        "(Received EXP from the$R;Picture Showhouse!)$R;",
+        "",
     )?;
+    for (motion, line) in [
+        (131, "You just learned to use a$R;weapon, an adventurer's$R;very first step!$R;"),
+        (131, "What kind of adventurer do$R;you want to be? Fighting with$R;swords or bows? Or magic with$R;staves and books, healing$R;your friends?$R;$PNo need to decide now.$R;Try all sorts of things first,$R;you can always start over~$R;"),
+        (131, "Let's start by feeling your$R;growth. If you don't want$R;the explanation, choose$R;\"Let's finish quickly!\"~$R;"),
+    ] {
+        say_gal(ctx, npc, motion, line, SHOWHOUSE)?;
+    }
     let quick = ctx
         .select(
             "Bagaimana?",
@@ -387,9 +433,14 @@ async fn showhouse_hammer(ctx: &mut ScriptCtx, npc: u32) -> ScriptResult {
         return showhouse_wake(ctx, npc);
     }
     ctx.show_ui(UI_STATUS)?;
+    let raise = if npc == DOMINION_SHOWHOUSE {
+        "Bonus points for your stats$R;are given automatically each$R;time your character levels up.$R;$PTry raising [VIT] to [5].$R;Press [Auto-assign] to assign$R;your stats automatically.$R;$PTo assign them yourself, press$R;the \"+\" right of [VIT] in the$R;status window until [VIT 5],$R;then press [OK] to confirm.$R;"
+    } else {
+        "Bonus points for your stats$R;are given automatically each$R;time your character levels up.$R;$PTry raising [STR] to [10].$R;Press \"+\" beside STR, then$R;the [OK] button to confirm.$R;The auto-assign button$R;works too.$R;"
+    };
     for line in [
         "The status window is now open.$R;Characters grow stronger by$R;raising their stats. Press \"+\"$R;and \"-\" beside a stat to$R;assign points.$R;",
-        "Bonus points for your stats$R;are given automatically each$R;time your character levels up.$R;$PTry raising [STR] to [10].$R;Press \"+\" beside STR, then$R;the [OK] button to confirm.$R;The auto-assign button$R;works too.$R;",
+        raise,
         "Until you are used to the game,$R;use auto-assign every time$R;you level up.$R;$PWhen you are done, talk to$R;the Picture Showhouse again.$R;",
     ] {
         say_gal(ctx, 0, 131, line, ONE_POINT)?;
@@ -399,24 +450,21 @@ async fn showhouse_hammer(ctx: &mut ScriptCtx, npc: u32) -> ScriptResult {
 
 fn showhouse_wake(ctx: &mut ScriptCtx, npc: u32) -> ScriptResult {
     // 140/140 in the 2020 recording under a 1.5x EXP event; paid once, the step moves past 2 below
-    // her closing motion (141) rides on the first page when the status lesson has just been finished
-    let first = if ctx.pc_mut(|pc| pc.c_int[DREAM_STEP])? == 2 { 141 } else { 131 };
-    if first == 141 {
+    let gift = ctx.pc_mut(|pc| pc.c_int[DREAM_STEP])? == 2;
+    if gift {
         // gift: the dream lesson EXP, given once
         ctx.give_exp(93, 93)?;
         ctx.pc_mut(|pc| pc.c_int[DREAM_STEP] = 3)?;
     }
-    for (i, line) in [
-        "Yes, I can feel$R;your growth. You look$R;a little tougher now~$R;",
-        "Now, it's time to wake up.$R;Eh, this is a dream? Didn't I$R;tell you earlier that this$R;seems to be inside your dream?$R;$PWhen you wake, a great teacher$R;named [Amis] will be near you$R;to guide you. Go and talk$R;to her~$R;",
-        "Then, as the Picture$R;Showhouse, allow me to open$R;the story.$R;$PCome, everyone, those leaving,$R;those arriving, those with time$R;to spare, stop for a moment$R;and listen.$R;",
-        "The story that begins now...$R;is a story without an end, and$R;you are its main character...$R;that's how it goes~$R;",
-        "Have a wonderful adventure~~$R;I hope you enjoy and$R;love this world, together with$R;everyone who lives in it...$R;",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        say_gal(ctx, npc, if i == 0 { first } else { 131 }, line, SHOWHOUSE)?;
+    for (motion, line) in [
+        (131, "Yes, I can feel$R;your growth. You look$R;a little tougher now~$R;"),
+        (131, "Now, it's time to wake up.$R;Eh, this is a dream? Didn't I$R;tell you earlier that this$R;seems to be inside your dream?$R;$PWhen you wake, a great teacher$R;named [Amis] will be near you$R;to guide you. Go and talk$R;to her~$R;"),
+        (131, "Aww, I thought we'd finish on a$R;nice, touching note. Things never$R;go the way you want, do they.$R;$PThen once more, as the Picture$R;Showhouse, my opening words.$R;"),
+        (STAGE, "Come, everyone, those leaving,$R;those arriving, those with time$R;to spare, stop for a moment$R;and listen.$R;"),
+        (STAGE, "The story that begins now...$R;is a story without an end, and$R;you are its main character...$R;that's how it goes~$R;"),
+        (STAGE, "Have a wonderful adventure~~$R;I hope you enjoy and$R;love this world, together with$R;everyone who lives in it...$R;"),
+    ] {
+        say_gal(ctx, npc, motion, line, SHOWHOUSE)?;
     }
     ctx.fade(1, 1)?;
     ctx.wait(1500)?;

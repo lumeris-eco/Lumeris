@@ -12,11 +12,12 @@ async fn write_children(c: &mut PgConnection, p: &PartnerRecord) -> Result<()> {
     }
     // identity keys grow in insert order, which is the list order on read
     for e in &p.equips {
-        sqlx::query("INSERT INTO partnerequip(apid,type,item_id,count) VALUES ($1,$2,$3,$4)")
+        sqlx::query("INSERT INTO partnerequip(apid,type,item_id,count,item) VALUES ($1,$2,$3,$4,$5)")
             .bind(apid)
             .bind(i16::from(e.kind))
             .bind(i64::from(e.item_id))
             .bind(i32::from(e.count))
+            .bind(e.item.as_deref())
             .execute(&mut *c)
             .await?;
     }
@@ -60,10 +61,13 @@ impl Db {
         row.ai_slot_count = row.ai_slot_count.max(5);
         row.ai_slot_count_2 = row.ai_slot_count_2.max(5);
         let id = i64::from(apid);
-        let rows = sqlx::query("SELECT type,item_id,count FROM partnerequip WHERE apid=$1 ORDER BY partnerequip_id").bind(id).fetch_all(&mut *tx).await?;
+        let rows = sqlx::query("SELECT type,item_id,count,item FROM partnerequip WHERE apid=$1 ORDER BY partnerequip_id").bind(id).fetch_all(&mut *tx).await?;
         let equips = rows
             .iter()
-            .map(|r| Ok(PartnerEquipRow { kind: int(r, "type")?, item_id: int(r, "item_id")?, count: int(r, "count")? }))
+            .map(|r| {
+                let (kind, item_id, count) = (int(r, "type")?, int(r, "item_id")?, int(r, "count")?);
+                Ok(PartnerEquipRow { kind, item_id, count, item: r.try_get("item")? })
+            })
             .collect::<Result<_>>()?;
         let rows = sqlx::query("SELECT type,unique_id FROM partnercube WHERE apid=$1 ORDER BY partnercube_id").bind(id).fetch_all(&mut *tx).await?;
         let cubes = rows.iter().map(|r| Ok((int(r, "type")?, int(r, "unique_id")?))).collect::<Result<_>>()?;

@@ -346,10 +346,12 @@ fn may_stand(w: &World, k: ActorKey, from: [i16; 2], x: i16, y: i16) -> bool {
         return false;
     }
     let Some(info) = w.actor(k).ok().and_then(|a| w.maps.get(&a.map_id)).map(|m| m.info) else { return true };
-    // pos_x16to8 / pos_y16to8 without their clamp, so an off-map position stays off the map
+    // pos_x16to8 / pos_y16to8 put a cell's centre on the whole number, so the cell is that number +-0.5: +0.5 before
+    // the floor gives the cell the client stands in (without it the server's cells sat half a cell off the client's and
+    // refused paths the client walks, e.g. Downtown 140-142,167-169). No clamp: an off-map position stays off the map.
     let walkable = |x: i16, y: i16| {
-        let tx = (f64::from(x) - 50.0) / 100.0 + f64::from(info.width) / 2.0;
-        let ty = -(f64::from(y) + 50.0) / 100.0 + f64::from(info.height) / 2.0;
+        let tx = (f64::from(x) - 50.0) / 100.0 + f64::from(info.width) / 2.0 + 0.5;
+        let ty = -(f64::from(y) + 50.0) / 100.0 + f64::from(info.height) / 2.0 + 0.5;
         let inside = (0.0..f64::from(info.width)).contains(&tx) && (0.0..f64::from(info.height)).contains(&ty);
         inside.then(|| info.tile_passable_at(tx as u8, ty as u8).unwrap_or(false))
     };
@@ -392,12 +394,13 @@ pub fn on_move(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
     let mt = MoveType(mv.move_type);
     // security: every client move is bounded, so no x/y can teleport; a step past the budget is answered with the
     // server position instead. CHANGE_DIR counts too, since it moves the actor as well.
-    if matches!(mt, MoveType::RUN | MoveType::WALK | MoveType::CHANGE_DIR)
-        && (!may_stand(w, k, cur, mv.x, mv.y)
-            || !take_step(&mut w.session_mut(sid)?.player, Instant::now(), speed, cur, [mv.x, mv.y]))
-    {
-        move_actor(w, MoveKind::Stop, k, [cur[0], cur[1], 0], mv.dir, speed, true, MoveType::RUN);
-        return Ok(());
+    if matches!(mt, MoveType::RUN | MoveType::WALK | MoveType::CHANGE_DIR) {
+        let stand = may_stand(w, k, cur, mv.x, mv.y);
+        if !stand || !take_step(&mut w.session_mut(sid)?.player, Instant::now(), speed, cur, [mv.x, mv.y]) {
+            tracing::debug!("move refused: {cur:?} -> ({}, {}), {}", mv.x, mv.y, if stand { "step budget" } else { "blocked" });
+            move_actor(w, MoveKind::Stop, k, [cur[0], cur[1], 0], mv.dir, speed, true, MoveType::RUN);
+            return Ok(());
+        }
     }
     let pos = [mv.x, mv.y, 0];
     match mt {

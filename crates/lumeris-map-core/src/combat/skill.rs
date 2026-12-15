@@ -1074,6 +1074,13 @@ pub fn on_skill_cast_complete(w: &mut World, sid: SessionId, mut arg: SkillArg) 
                     return;
                 }
                 skill_cast(w, k, d, &mut arg);
+                // an offensive skill engages the partner like a normal attack (it keeps only a live mob)
+                if !skill.support()
+                    && let Some(k) = current_key(w, k)
+                    && let Some(partner) = w.pc(k).ok().and_then(|p| p.partner)
+                {
+                    crate::partner::partner_on_master_attack(w, partner, d);
+                }
             }
         }
     } else {

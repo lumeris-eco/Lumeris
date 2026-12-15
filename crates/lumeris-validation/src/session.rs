@@ -46,6 +46,8 @@ struct Session {
     server_list_count: u32,
     /// Set once the client sends a signed 0xF101 challenge; that client expects no 0xFFFF preamble.
     signed_handshake: bool,
+    /// 0xF101 requests turned away by the signature budget (a few are allowed, then the challenge is ignored).
+    handshake_tries: u8,
 }
 
 pub async fn run(srv: Arc<Server>, mut sock: TcpStream, peer: SocketAddr) {
@@ -66,6 +68,7 @@ pub async fn run(srv: Arc<Server>, mut sock: TcpStream, peer: SocketAddr) {
         client_version: None,
         server_list_count: 0,
         signed_handshake: false,
+        handshake_tries: 0,
     };
     loop {
         let data = match reader.next().await {
@@ -167,11 +170,18 @@ impl Session {
             return Ok(());
         };
         // One signature per connection: the RSA op is costly, so never let a client repeat it.
-        if self.signed_handshake || data.len() < 2 + lumeris_lib::handshake::HANDSHAKE_CHALLENGE_LEN {
+        if self.signed_handshake || self.handshake_tries >= 3 || data.len() < 2 + lumeris_lib::handshake::HANDSHAKE_CHALLENGE_LEN {
             return Ok(());
         }
-        self.signed_handshake = true;
-        self.send(pk::signed_handshake_reply(key, &data[2..])).await
+        // past the signature budget nothing is sent; the client may ask again on this connection, up to 3 times
+        self.handshake_tries += 1;
+        match pk::signed_handshake_reply(key, &data[2..]) {
+            Some(reply) => {
+                self.signed_handshake = true;
+                self.send(reply).await
+            }
+            None => Ok(()),
+        }
     }
 
     /// 0x0001 (C_SEND_VERSION). Unlike the login server, no request-nya follows.

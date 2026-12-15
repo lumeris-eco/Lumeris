@@ -214,10 +214,10 @@ async fn validation_server_end_to_end() {
     assert_eq!(c.expect(0x0032).await, [0x00, 0x32]);
     let ip = "127.0.0.1:12001";
     let ips = format!("T{ip},{ip},{ip},{ip}\0");
-    let name = format!("{}\0", shipped.server_name);
+    let server_name = format!("{}\0", shipped.server_name);
     let want = [
-        &[0x00, 0x33, name.len() as u8][..],
-        name.as_bytes(),
+        &[0x00, 0x33, server_name.len() as u8][..],
+        server_name.as_bytes(),
         &[ips.len() as u8],
         ips.as_bytes(),
     ]
@@ -257,10 +257,5 @@ async fn validation_server_end_to_end() {
         None
     );
 
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "DROP DATABASE \"{name}\" WITH (FORCE)"
-    )))
-    .execute(admin.pool())
-    .await
-    .unwrap();
+    lumeris_db::pg::drop_database(admin.pool(), &name).await.unwrap();
 }

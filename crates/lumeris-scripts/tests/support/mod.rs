@@ -139,6 +139,8 @@ pub async fn enter(s: &TestServer, user: &str) -> Player {
     c.drain_for(300).await;
     c.send(&hex("11 FE")).await;
     c.drain_for(300).await;
+    // a quiet 300 ms does not prove the character is loaded on a busy machine: wait for it
+    wait_until(s, 10_000, |w| w.pc_by_char.contains_key(&char_id)).await;
     Player { c, char_id }
 }
 

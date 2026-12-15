@@ -286,6 +286,14 @@ impl ScriptCtx {
         }
     }
 
+    /// Opens the client recipe window after sending the character's made-recipe record (the stars and unlocked
+    /// pages are drawn by the client from it).
+    pub fn open_recipe_book(&mut self) -> ScriptResult {
+        let words = self.pc_mut(|p| shop::recipe_words(p))?;
+        self.send_raw(P::recipe_record(&words))?;
+        self.send_raw(P::recipe_window_open())
+    }
+
     /// Opens the synthesis window of skill `skill_id` at `skill_lv` and crafts the chosen recipes.
     pub async fn synthese(&mut self, skill_id: u16, skill_lv: u8, no_money: bool) -> ScriptResult {
         self.window_state(|s| s.synthese = Some(Vec::new()))?;

@@ -384,6 +384,21 @@ pub fn synthese_result(r: u8) -> Vec<u8> {
     p.data
 }
 
+/// Made-recipe record (0x13EC): `u8 n, u64 word[n]`; bit j (low bit first) of word i is recipe id `64i + j + 1`.
+/// The client sizes its record to `64n` bits and refreshes an open recipe window. Read from the client switch.
+pub fn recipe_record(words: &[u64]) -> Vec<u8> {
+    let words = &words[..words.len().min(0xFC)];
+    let mut p = fixed(0x13EC, 3 + 8 * words.len());
+    p.put_u8_at(words.len() as u8, 2);
+    words.iter().for_each(|&w| p.put_u64(w));
+    p.data
+}
+
+/// Opens the client recipe window (0x13EE, no body).
+pub fn recipe_window_open() -> Vec<u8> {
+    fixed(0x13EE, 2).data
+}
+
 /// Mannequin open (0x1C40): the appearance block is cut or zero-padded to 0x200 bytes.
 pub fn mannequin_open(sex_race: u8, sub: u8, appearance: &[u8]) -> Vec<u8> {
     let mut p = fixed(0x1C40, 516);
@@ -436,6 +451,12 @@ mod tests {
         assert_eq!(r.bytes(), hex("13 C6 FD 00 64 00 03 00 04"));
         assert_eq!(EnhanceResult::default().result(1).bytes(), hex("13 C6 01 00 64"));
         assert_eq!(EnhanceResult::default().full(0, 4, 3).bytes(), hex("13 C6 00 00 64 00 04 00 03"));
+    }
+
+    #[test]
+    fn recipe_vectors() {
+        assert_eq!(recipe_record(&[0x8000_0000_0000_0001]), hex("13 EC 01 80 00 00 00 00 00 00 01"));
+        assert_eq!(recipe_window_open(), hex("13 EE"));
     }
 
     #[test]

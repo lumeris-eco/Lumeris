@@ -204,20 +204,29 @@ fn inbound(srv: &Server, p: &[u8]) -> Result<bool, LinkEnd> {
     }
 }
 
-/// A whisper that matched no online player (0xFFF3). If the target is the named partner of the player `char_id`, it
-/// is meant for the partner AI, which has no reply hook, so it is only logged; otherwise the login server is told
-/// the whisper failed.
+/// The partner's whisper answers while there is no partner chat service.
+const PARTNER_WHISPER_LINES: [&str; 4] = [
+    "Sorry, I spaced out for a moment... ask me again?",
+    "Hmm? I was daydreaming. Say that once more?",
+    "My mind wandered off... try me again!",
+    "I didn't quite catch that, could you repeat it?",
+];
+
+/// A whisper that matched no online player (0xFFF3). If the target is the named partner of the player `char_id`, the
+/// partner whispers back one of [`PARTNER_WHISPER_LINES`]; otherwise the login server is told the whisper failed.
 pub fn whisper_to_partner(w: &mut World, m: intern::WhisperToPartner) {
-    let partner_named = w
+    let partner_name = w
         .online_players()
         .find(|s| w.sessions[s].char_id.is_some_and(|c| c.0 == m.char_id))
         .and_then(|s| w.sessions[&s].pc)
         .and_then(|k| w.pc(k).ok()?.partner)
         .and_then(|p| w.actor(p).ok())
-        .is_some_and(|p| !p.name.is_empty() && p.name.to_lowercase() == m.target.to_lowercase());
-    if partner_named {
-        // the partner AI has no whisper-reply hook: log and drop
-        tracing::debug!("partner whisper for char {} not wired", m.char_id);
+        .map(|p| p.name.clone())
+        .filter(|n| !n.is_empty() && n.to_lowercase() == m.target.to_lowercase());
+    if let Some(name) = partner_name {
+        let n = PARTNER_WHISPER_LINES.len() - 1;
+        let line = PARTNER_WHISPER_LINES[usize::try_from(w.rnd(0, n as i32)).unwrap_or(0).min(n)];
+        w.link.send_partner_whisper_reply(m.char_id, true, &name, line);
         return;
     }
     w.link.send_partner_whisper_reply(m.char_id, false, &m.target, "");

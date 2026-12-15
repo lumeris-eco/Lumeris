@@ -248,6 +248,21 @@ fn death_penalty_dominion_stats() {
     }
 }
 
+/// A running Hyper Mana Guardian window skips the Dominion death penalty.
+#[test]
+fn death_penalty_dominion_skipped_by_mana_guardian() {
+    let mut t = world();
+    let (_, k) = field_pc(&mut t, DOM_MAP);
+    let now = chrono::Local::now().naive_local();
+    lumeris_map_core::timed::boost::give_mana_guardian(&mut t.w, k, 16007400, 30, now);
+    let p = t.w.pc_mut(k).unwrap();
+    p.set_dominion_level(10);
+    (p.dominion_cexp, p.dominion_jexp) = (5000, 40000);
+    death_penalty(&mut t.w, k);
+    let p = t.w.pc(k).unwrap();
+    assert_eq!((p.dominion_level(), p.dominion_cexp, p.dominion_jexp), (10, 5000, 40000));
+}
+
 // ---- process_wrp ----
 
 #[test]
