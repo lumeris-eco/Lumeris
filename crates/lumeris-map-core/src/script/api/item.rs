@@ -55,6 +55,48 @@ impl ScriptCtx {
         self.with(|w, h| item::add_item(w, h.pc, it, true, true))
     }
 
+    /// Exchanges item ticket `code` for its item: the ticket is marked used in the database, then the item is given
+    /// in the world step that sees the result. `None` when the code is unknown or used. A PC gone before the give,
+    /// or an item missing from the item data, puts the ticket back.
+    pub async fn exchange_item_ticket(&mut self, code: &str) -> Result<Option<(u32, u16)>, ScriptError> {
+        let code = code.to_owned();
+        let rx = self.with(|w, h| {
+            let pc = h.pc;
+            let char_id = w.pc(pc).ok()?.char_id.0;
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let back = code.clone();
+            w.spawn.db_then(
+                move |db| Box::pin(async move { db.claim_item_ticket(&code, char_id).await }),
+                move |w, r| {
+                    let got = match r {
+                        Ok(got) => got,
+                        Err(e) => {
+                            tracing::warn!("claim_item_ticket: {e}");
+                            None
+                        }
+                    };
+                    let given = got.filter(|&(id, _)| gd().items.items.get(id).is_some() && w.pc(pc).is_ok());
+                    if let Some((id, n)) = given {
+                        add_new(w, pc, id, n, 0, 0);
+                        item::send_items(w, pc);
+                    } else if got.is_some() {
+                        w.db.push(crate::db_writer::DbJob::Write {
+                            name: "unclaim_item_ticket",
+                            run: Box::new(move |db| {
+                                let back = back.clone();
+                                Box::pin(async move { db.unclaim_item_ticket(&back, char_id).await })
+                            }),
+                        });
+                    }
+                    let _ = tx.send(given);
+                },
+            );
+            Some(rx)
+        })?;
+        let Some(rx) = rx else { return Ok(None) };
+        Ok(rx.await.ok().flatten())
+    }
+
     /// Gives `n` of item `id`, always identified. Stackable: one add of stack `n`; otherwise `n` adds. Then
     /// `send_items`.
     pub fn give_item(&mut self, id: u32, n: u16, pict_id: u32, rental_min: i32) -> Result<(), ScriptError> {

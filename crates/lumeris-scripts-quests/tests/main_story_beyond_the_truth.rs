@@ -1,5 +1,5 @@
-//! Beyond the Truth (Main Story, navi event 7) on the real server: the whole chapter in order with every hand-in,
-//! a hand-in without the items, and skipped steps.
+//! Beyond the Truth (Main Story, navi event 7) on the real server: the whole chapter in order with its menus and
+//! hand-ins, the three gift hunt routes, a hand-in without the items, and skipped steps.
 
 #[path = "../../lumeris-scripts/tests/support/mod.rs"]
 mod support;
@@ -37,6 +37,13 @@ const EMIL_UPTOWN: u32 = 11004763;
 
 const FLUFFY_MEAT: u32 = 10082300;
 const KARAFURU_MUSHROOM: u32 = 10082700;
+const BLACK_GUNPOWDER: u32 = 10001550;
+const PAPER: u32 = 10020000;
+const WISP_DUST: u32 = 10001150;
+const WATER_DRAGON_FIN: u32 = 10076000;
+const ANIMAL_WASTE: u32 = 10015350;
+const FLUFFY_COTTON: u32 = 10019651;
+const SPORANGIUM: u32 = 10082900;
 
 /// NPCs scripted in other crates, as their scripts reach the chapter: the hook first.
 fn hooked(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
@@ -58,7 +65,15 @@ static OTHERS: &[EventDef] = &[
 ];
 
 async fn start() -> Option<TestServer> {
-    support::start(&[EVENTS, main_story::EVENTS, OTHERS], &[]).await
+    // the abyss field (Phantom Abyss, Warped Abyss: Remains, Abyss), the whale field (Abyssal End), the other
+    // dimension of the mystery man and the plains of the rampaging Emil
+    support::start(
+        &[EVENTS, main_story::EVENTS, OTHERS],
+        &[
+            120022000, 120023000, 120024000, 120025000, 50172000, 50184000,
+        ],
+    )
+    .await
 }
 
 fn e7(s: &TestServer, k: ActorKey) -> i32 {
@@ -69,8 +84,13 @@ fn set(s: &TestServer, k: ActorKey, v: i32) {
     s.step(|w| w.pc_mut(k).unwrap().c_int[E7.key] = v);
 }
 
+/// Opens the chapter for a PC at its Lv99 start level.
 fn open(s: &TestServer, k: ActorKey) {
-    s.step(|w| w.pc_mut(k).unwrap().c_mask.set_flag(MainStory::WorldInMotionDone, true));
+    s.step(|w| {
+        let pc = w.pc_mut(k).unwrap();
+        pc.c_mask.set_flag(MainStory::WorldInMotionDone, true);
+        pc.set_level(99);
+    });
 }
 
 #[test]
@@ -83,7 +103,8 @@ fn registry_holds_every_event() {
     assert_eq!(EVENTS.len(), 10);
 }
 
-/// The whole chapter in order: one entry per visit, with the progress after it and the items a hand-in needs.
+/// The whole chapter in order on the first gift hunt route: one entry per visit, with the progress after it, the
+/// items a hand-in needs and the option picked at each menu.
 #[tokio::test]
 async fn chapter_start_to_finish() {
     if no_pg() {
@@ -95,62 +116,73 @@ async fn chapter_start_to_finish() {
     a.activate(&s, MERCENARY).await;
     assert_eq!(e7(&s, k), 0, "locked before World in Motion is done");
     open(&s, k);
-    type Visit = (u32, i32, &'static [(u32, u16)]);
+    type Visit = (u32, i32, &'static [(u32, u16)], &'static [u8]);
     let walk: &[Visit] = &[
-        (MERCENARY, 1, &[]),
-        (LEADER, 2, &[]),
-        (MARSHA_TOWER, 3, &[]),
-        (TITUS, 4, &[]),
-        (OLD_MAN, 5, &[]),
-        (SOLDIER, 7, &[(FLUFFY_MEAT, 2), (KARAFURU_MUSHROOM, 2)]),
-        (MARSHA_OCEAN, 8, &[]),
-        (GUIDE, 9, &[]),
-        (MARSHA_SKY, 10, &[]),
-        (IRRITATED_MAN, 11, &[]),
-        (PRESIDENT, 12, &[]),
-        (TATARABE, 13, &[]),
-        (EMIL_FACTORY, 14, &[(10001550, 10)]),
-        (PRESIDENT, 15, &[]),
-        (SNUB, 17, &[(10077600, 2), (10077800, 2), (10077500, 1)]),
-        (GUIDE, 18, &[]),
-        (MARSHA_SKY, 19, &[]),
-        (PRESIDENT, 20, &[]),
-        (EMIL_FACTORY, 21, &[]),
-        (LAKESIDE_TITA, 22, &[]),
-        (TRANSFER_PORTAL, 23, &[]),
-        (GUIDE, 24, &[]),
-        (EMIL_HOUSE, 26, &[(10001150, 10), (10020000, 10)]),
-        (LEADER, 28, &[(10076000, 5), (10015350, 5)]),
-        (TRANSFER_PORTAL, 30, &[(10019651, 10), (10082900, 10)]),
-        (GUIDE, 31, &[]),
-        (TOWER_LOBBY, 32, &[]),
-        (LAKESIDE_TITA, 33, &[]),
-        (TOWER_LOBBY, 37, &[]),
-        (NIANA, 38, &[]),
-        (BOY, 39, &[]),
-        (TOWER_LOBBY, 40, &[]),
-        (HERSCHEL, 41, &[]),
-        (EMIL_DRAGON, 42, &[]),
-        (PIERRE, 43, &[]),
-        (EMIL_HOUSE, 44, &[]),
-        (EMIL_UPTOWN, 45, &[]),
+        (MERCENARY, 1, &[], &[1]),
+        (LEADER, 2, &[], &[]),
+        (MARSHA_TOWER, 3, &[], &[1]),
+        (TITUS, 4, &[], &[]),
+        (OLD_MAN, 5, &[], &[]),
+        (SOLDIER, 7, &[(FLUFFY_MEAT, 2), (KARAFURU_MUSHROOM, 2)], &[]),
+        (MARSHA_OCEAN, 8, &[], &[]),
+        (GUIDE, 9, &[], &[]),
+        (MARSHA_SKY, 10, &[], &[1]),
+        (IRRITATED_MAN, 11, &[], &[]),
+        (PRESIDENT, 12, &[], &[]),
+        (TATARABE, 13, &[], &[1]),
+        (EMIL_FACTORY, 14, &[(BLACK_GUNPOWDER, 10)], &[1]),
+        (PRESIDENT, 15, &[], &[]),
+        (
+            SNUB,
+            17,
+            &[(10077600, 2), (10077800, 2), (10077500, 1)],
+            &[],
+        ),
+        (GUIDE, 18, &[], &[]),
+        (MARSHA_SKY, 19, &[], &[1]),
+        (PRESIDENT, 20, &[], &[1, 1, 1, 1]),
+        (EMIL_FACTORY, 21, &[], &[1]),
+        (LAKESIDE_TITA, 22, &[], &[]),
+        (TRANSFER_PORTAL, 23, &[], &[]),
+        (GUIDE, 24, &[], &[1]),
+        // the Emil and Marsha route; the other two routes are passed over
+        (EMIL_HOUSE, 30, &[(WISP_DUST, 10), (PAPER, 10)], &[1, 1]),
+        (GUIDE, 31, &[], &[]),
+        (TOWER_LOBBY, 32, &[], &[]),
+        (LAKESIDE_TITA, 33, &[], &[1]),
+        (TOWER_LOBBY, 37, &[], &[1, 1]),
+        (NIANA, 38, &[], &[]),
+        (BOY, 39, &[], &[1]),
+        (TOWER_LOBBY, 40, &[], &[1]),
+        (HERSCHEL, 41, &[], &[1]),
+        (EMIL_DRAGON, 42, &[], &[]),
+        (PIERRE, 43, &[], &[]),
+        (EMIL_HOUSE, 44, &[], &[1]),
+        (EMIL_UPTOWN, 45, &[], &[1]),
     ];
-    for &(ev, after, items) in walk {
+    for &(ev, after, items, picks) in walk {
         for &(id, n) in items {
             give(&s, k, id, n);
         }
-        let out = a.activate(&s, ev).await;
-        if !items.is_empty() {
+        let mut out = a.activate(&s, ev).await;
+        for &n in picks {
             has(&out, 0x05F6);
-            a.select(1).await;
-            for &(id, _) in items {
-                assert_eq!(s.step(|w| count(w, k, id)), 0, "item {id} taken at event {ev}");
-            }
+            out = a.select(n).await;
+        }
+        for &(id, _) in items {
+            assert_eq!(s.step(|w| count(w, k, id)), 0, "item {id} taken at event {ev}");
+        }
+        // these talks open a story field (the mystery man, the abyss, the rampaging Emil, the whale); the last
+        // boss finishes the step
+        if [33, 41, 44, 45].contains(&after) {
+            assert_eq!(e7(&s, k), after - 1, "event {ev} opens a story field");
+            clear_story_field(&s, &mut a, k).await;
         }
         assert_eq!(e7(&s, k), after, "after event {ev}");
     }
     assert!(!flag(&s, k, MainStory::BeyondTheTruthDone));
-    a.activate(&s, EMIL_HOUSE).await;
+    has(&a.activate(&s, EMIL_HOUSE).await, 0x05F6);
+    a.select(1).await;
     assert_eq!(e7(&s, k), 46);
     assert!(flag(&s, k, MainStory::BeyondTheTruthDone));
     a.activate(&s, EMIL_HOUSE).await;
@@ -176,21 +208,77 @@ async fn skipped_step_does_nothing() {
 
     set(&s, k, 6);
     give(&s, k, FLUFFY_MEAT, 2);
-    has(&a.activate(&s, SOLDIER).await, 0x05F6);
-    a.select(1).await;
+    a.activate(&s, SOLDIER).await;
     assert_eq!(e7(&s, k), 6, "one of the two items is missing");
     assert_eq!(s.step(|w| count(w, k, FLUFFY_MEAT)), 2);
 
-    give(&s, k, KARAFURU_MUSHROOM, 2);
-    has(&a.activate(&s, SOLDIER).await, 0x05F6);
-    a.select(2).await;
-    assert_eq!(e7(&s, k), 6, "\"Not yet\" keeps the step");
-
-    has(&a.activate(&s, SOLDIER).await, 0x05F6);
-    set(&s, k, 5);
+    set(&s, k, 13);
+    give(&s, k, BLACK_GUNPOWDER, 5);
+    has(&a.activate(&s, EMIL_FACTORY).await, 0x05F6);
     a.select(1).await;
-    assert_eq!(e7(&s, k), 5, "the step moved while the menu was open");
-    assert_eq!(s.step(|w| count(w, k, FLUFFY_MEAT)), 2);
-    assert_eq!(s.step(|w| count(w, k, KARAFURU_MUSHROOM)), 2);
+    assert_eq!(e7(&s, k), 13, "five of the ten are missing");
+    assert_eq!(s.step(|w| count(w, k, BLACK_GUNPOWDER)), 5);
+
+    give(&s, k, BLACK_GUNPOWDER, 5);
+    has(&a.activate(&s, EMIL_FACTORY).await, 0x05F6);
+    a.select(2).await;
+    assert_eq!(e7(&s, k), 13, "\"Don't deliver yet\" keeps the step");
+
+    has(&a.activate(&s, EMIL_FACTORY).await, 0x05F6);
+    set(&s, k, 12);
+    a.select(1).await;
+    assert_eq!(e7(&s, k), 12, "the step moved while the menu was open");
+    assert_eq!(s.step(|w| count(w, k, BLACK_GUNPOWDER)), 10);
+    s.stop().await;
+}
+
+/// The gift hunt: the route picked at the Titania Dragon is the only one played; the other routes' NPCs do nothing
+/// and their items stay in the bag.
+#[tokio::test]
+async fn gift_hunt_routes() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "btt_route").await;
+    let k = a.key(&s);
+    open(&s, k);
+    let all = [
+        (PAPER, 10),
+        (WISP_DUST, 10),
+        (WATER_DRAGON_FIN, 5),
+        (ANIMAL_WASTE, 5),
+        (FLUFFY_COTTON, 10),
+        (SPORANGIUM, 10),
+    ];
+    // (route option, NPC of the route, items it takes, progress after the pick)
+    let routes = [
+        (2, LEADER, [WATER_DRAGON_FIN, ANIMAL_WASTE], 26),
+        (3, TRANSFER_PORTAL, [FLUFFY_COTTON, SPORANGIUM], 28),
+    ];
+    for (pick, npc, taken, after_pick) in routes {
+        set(&s, k, 23);
+        for (id, n) in all {
+            let have = s.step(|w| count(w, k, id)) as u16;
+            if have < n {
+                give(&s, k, id, n - have);
+            }
+        }
+        has(&a.activate(&s, GUIDE).await, 0x05F6);
+        a.select(pick).await;
+        assert_eq!(e7(&s, k), after_pick, "route {pick} skips earlier ones");
+        a.activate(&s, EMIL_HOUSE).await;
+        assert_eq!(e7(&s, k), after_pick, "route 1's NPC idles on route {pick}");
+        let mut out = a.activate(&s, npc).await;
+        for _ in 0..2 {
+            has(&out, 0x05F6);
+            out = a.select(1).await;
+        }
+        assert_eq!(e7(&s, k), 30, "route {pick} ends the gift hunt");
+        for (id, n) in all {
+            let left = if taken.contains(&id) { 0 } else { u32::from(n) };
+            assert_eq!(s.step(|w| count(w, k, id)), left, "item {id}, route {pick}");
+        }
+    }
     s.stop().await;
 }

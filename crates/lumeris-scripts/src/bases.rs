@@ -622,3 +622,134 @@ async fn token_jewel_sell(ctx: &mut ScriptCtx) -> ScriptResult {
     ctx.pc_mut(|pc| pc.set_gold(pc.gold() + value))?;
     ctx.say_npc_t(0, 131, &format!("Obtained {value}G.$R;"), TOKEN_JEWEL_TITLE)
 }
+
+// ---- Item Ticket Exchange Machine ----------------------------------------------------------------------------------
+
+/// The input box type for a ticket number.
+const INPUT_ITEM_CODE: i32 = 3;
+const TICKET_WARNING: &str = "Wait a moment!$R;Before exchanging, please confirm$R;weight/volume/quantity carried,$R;exchange in the lightest state possible.$R;$RItems that cannot be received because$R;weight/volume/quantity exceeds the limit$R;will NOT have their item tickets restored,$R;please be careful!$R;";
+
+/// The 16 digits of a ticket number as typed, with spaces and hyphens dropped; `None` when it is not 16 digits.
+pub fn ticket_number(typed: &str) -> Option<String> {
+    let code: String = typed.chars().filter(|c| !matches!(c, ' ' | '-')).collect();
+    (code.len() == 16 && code.bytes().all(|b| b.is_ascii_digit())).then_some(code)
+}
+
+/// The machine's exchange: the player types the 16-digit number of an item ticket and receives its item once.
+/// security: codes are 16 random digits made by `lumeris-login create-ticket`, so guessing one is not feasible, and
+/// the database marks a code used in one statement before the item is given.
+pub async fn exchange_item_ticket(ctx: &mut ScriptCtx) -> ScriptResult {
+    ctx.say_npc_t(0, 65535, TICKET_WARNING, " ")?;
+    let typed = ctx.input_box("Please enter the item ticket number", INPUT_ITEM_CODE).await?;
+    if typed.is_empty() {
+        return Ok(());
+    }
+    let got = match ticket_number(&typed) {
+        Some(code) => ctx.exchange_item_ticket(&code).await?,
+        None => None,
+    };
+    if got.is_none() {
+        return ctx.say_npc_t(0, 65535, "Incorrect number entered!$R;$RPlease enter the number again.$R;", " ");
+    }
+    ctx.play_sound(4006, false, 100, 50)?;
+    ctx.say_npc_t(0, 65535, "The item has been placed$R;in the glass box.$R;$RPlease take it with you!$R;", " ")
+}
+
+
+// ---- Item Box: medal draws ------------------------------------------------------------------------------------------
+
+pub const COPPER_MEDAL: u32 = 10009500;
+/// Also handed out as the "Emil Badge" by the beginner tutorial.
+pub const EMIL_MEDAL: u32 = 10009550;
+
+/// One medal for one draw from the handle's treasure group (the Downtown item box groups).
+pub async fn medal_draw(ctx: &mut ScriptCtx, medal: u32, title: &str, none: &str) -> ScriptResult {
+    if ctx.count_item(medal)? < 1 {
+        return ctx.say_npc(0, 131, none);
+    }
+    ctx.play_sound(2060, false, 100, 50)?;
+    let group = match ctx.select(title, "", &["'Cute'", "'Cool'", "'Practical'"]).await? {
+        1 => "COPPER_D1",
+        2 => "COPPER_D2",
+        3 => "COPPER_D3",
+        _ => return Ok(()),
+    };
+    ctx.play_sound(2429, false, 100, 50)?;
+    ctx.wait(1000)?;
+    // security: the medal is taken before the draw, and the take fails when it left the bag during the menu
+    ctx.take_item(medal, 1)?;
+    ctx.give_random_treasure(group)?;
+    ctx.say_npc(0, 131, "Item obtained!$R;")
+}
+
+/// The badge item box: an Emil Badge (Emil Medal) or a Bronze Badge (Copper Medal) buys one draw, as at the
+/// Downtown item box.
+pub fn badge_item_box(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        ctx.play_sound(2559, false, 100, 50)?;
+        ctx.say_npc_t(0, 65535, "What amazing item could it be?$R;What an exciting item box!$R;", " ")?;
+        match ctx.select("Which badge to insert?", "", &["Emil Badge", "Bronze Badge", "Not interested"]).await? {
+            1 => medal_draw(ctx, EMIL_MEDAL, "Which handle will you pull?", "No Emil Badge!$R;").await,
+            2 => medal_draw(ctx, COPPER_MEDAL, "Which handle will you pull?", "No Bronze Badge!$R;").await,
+            _ => Ok(()),
+        }
+    })
+}
+
+// ---- DEM: EP Battery ----------------------------------------------------------------------------------------------
+
+/// The character variable holding the EP Battery charge.
+pub const EP_BATTERY: &str = "EPBattery";
+
+/// Adds `ep` to the EP Battery; events that reward a DEM with battery charge call this.
+pub fn charge_ep_battery(ctx: &mut ScriptCtx, ep: u32) -> ScriptResult {
+    ctx.pc_mut(|pc| {
+        let v = &mut pc.c_int[EP_BATTERY];
+        *v = v.saturating_add(i32::try_from(ep).unwrap_or(i32::MAX));
+    })
+}
+
+/// How much of `stored` fits under the EP limit, and what stays in the battery.
+fn battery_split(stored: u32, ep: u32, max_ep: u32) -> (u32, u32) {
+    let moved = stored.min(max_ep.saturating_sub(ep));
+    (moved, stored - moved)
+}
+
+/// Moves the EP Battery charge into the PC's EP, up to the EP limit; the rest stays in the battery. Returns
+/// (moved, left).
+pub fn discharge_ep_battery(ctx: &mut ScriptCtx) -> Result<(u32, u32), ScriptError> {
+    ctx.pc_mut(|pc| {
+        let (moved, left) = battery_split(u32::try_from(pc.c_int[EP_BATTERY]).unwrap_or(0), pc.ep, pc.max_ep);
+        pc.ep += moved;
+        pc.c_int[EP_BATTERY] = i32::try_from(left).unwrap_or(i32::MAX);
+        (moved, left)
+    })
+}
+
+#[cfg(test)]
+mod ticket_tests {
+    #[test]
+    fn ticket_number_shapes() {
+        use super::ticket_number;
+        assert_eq!(ticket_number("1234-5678-9012-3456").as_deref(), Some("1234567890123456"));
+        assert_eq!(ticket_number(" 1234 5678 9012 3456 ").as_deref(), Some("1234567890123456"));
+        assert_eq!(ticket_number("123456789012345"), None, "15 digits");
+        assert_eq!(ticket_number("12345678901234567"), None, "17 digits");
+        assert_eq!(ticket_number("12345678901234５6"), None, "a full-width digit");
+        assert_eq!(ticket_number("abcd567890123456"), None);
+    }
+}
+
+#[cfg(test)]
+mod battery_tests {
+    use super::battery_split;
+
+    #[test]
+    fn battery_fills_up_to_the_limit() {
+        assert_eq!(battery_split(0, 10, 100), (0, 0));
+        assert_eq!(battery_split(30, 10, 100), (30, 0));
+        assert_eq!(battery_split(30, 90, 100), (10, 20));
+        assert_eq!(battery_split(30, 100, 100), (0, 30));
+        assert_eq!(battery_split(5, 120, 100), (0, 5), "EP above the limit takes nothing");
+    }
+}

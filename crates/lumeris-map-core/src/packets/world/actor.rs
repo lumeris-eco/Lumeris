@@ -107,8 +107,8 @@ pub fn another_mob_appear(
 
 pub const ACTOR_DELETE: u16 = 0x1211;
 pub const MOB_DELETE: u16 = 0x1225;
-/// intentional: the opcode is 0x0919 (decimal 2329), not 0x2329 like `another_mob_appear`.
-pub const ANOTHER_MOB_DELETE: u16 = 0x0919;
+/// Removes an actor shown with `another_mob_appear`.
+pub const ANOTHER_MOB_DELETE: u16 = 0x2329;
 pub const SKILL_DELETE: u16 = 0x13A6;
 pub const EVENT_DISAPPEAR: u16 = 0x0BB9;
 pub const FG_ACTOR_DISAPPEAR: u16 = 0x1C0D;

@@ -287,6 +287,8 @@ pub struct ActorPc {
     pub another_papers: BTreeMap<u32, AnotherDetail>,
     /// Paper in use.
     pub using_paper_id: u16,
+    /// Unspent Another page EXP.
+    pub page_exp: u64,
     /// Title id.
     pub player_title_id: u16,
     /// Title text.
@@ -333,6 +335,8 @@ pub struct ActorPc {
     pub save_y: u8,
     /// Equipped fishing bait (runtime).
     pub equiped_bait_id: u32,
+    /// Story field level sync (runtime): the stats count at most this base level; 0 = none.
+    pub level_sync: u8,
     /// Inventory.
     pub inventory: Inventory,
     /// Account variables: strings, integers, longs, masks.
@@ -520,6 +524,7 @@ impl Default for ActorPc {
             equips: None,
             another_papers: BTreeMap::new(),
             using_paper_id: 0,
+            page_exp: 0,
             player_title_id: 0,
             player_title: String::new(),
             first_name: String::new(),
@@ -552,6 +557,7 @@ impl Default for ActorPc {
             save_x: 0,
             save_y: 0,
             equiped_bait_id: 0,
+            level_sync: 0,
             inventory: Inventory::default(),
             a_str: VarHolder::default(),
             a_int: VarHolder::default(),
@@ -733,6 +739,11 @@ impl ActorPc {
 
     pub fn rebirth(&self) -> bool {
         job::is_rebirth(self.job)
+    }
+
+    /// The base level the stats are computed at: the level, capped by a story field's level sync.
+    pub fn stat_level(&self) -> u8 {
+        if self.level_sync > 0 { self.level.min(self.level_sync) } else { self.level }
     }
 
     /// Level of the current job: the dual job level when a dual job is active, else the level of the job tier.

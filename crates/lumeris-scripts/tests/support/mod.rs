@@ -210,3 +210,52 @@ pub fn input(text: &str) -> Vec<u8> {
     p.push(0);
     p
 }
+
+/// Fires the dying hook of every mob on `map`, credited to `by`, as if `by` killed them all.
+pub fn kill_all_mobs(s: &TestServer, map: u32, by: ActorKey) {
+    let mobs: Vec<ActorKey> = s.step(|w| {
+        w.maps[&map]
+            .actors_by_id
+            .values()
+            .copied()
+            .filter(|&m| w.resolve(m).is_some_and(|a| a.actor.as_mob().is_some()))
+            .collect()
+    });
+    for m in mobs {
+        s.step(|w| script::runner::fire_mob_hook(w, m, lumeris_map_core::combat::MobCallbackKind::Dying, Some(by)));
+    }
+}
+
+/// Clears the PC's open Main Story field stage by stage: kills each stage's mobs once (a killed mob is never killed
+/// twice), waits for the next stage, and returns once the field has closed.
+pub async fn clear_story_field(s: &TestServer, a: &mut Player, k: ActorKey) {
+    let field = move |w: &World| w.pc(k).unwrap().t_int["MainStory_Field"] as u32;
+    let stage = move |w: &World| w.pc(k).unwrap().t_int["MainStory_FieldStage"];
+    wait_until(s, 3000, move |w| field(w) != 0).await;
+    let mut killed = std::collections::HashSet::new();
+    let mut last = 0;
+    loop {
+        let (inst, at) = s.step(|w| (field(w), stage(w)));
+        if inst == 0 {
+            break;
+        }
+        last = inst;
+        wait_until(s, 3000, move |w| w.pc(k).unwrap().map_id == inst).await;
+        let mobs: Vec<ActorKey> = s.step(|w| {
+            w.maps[&inst]
+                .actors_by_id
+                .values()
+                .copied()
+                .filter(|&m| w.resolve(m).is_some_and(|a| a.actor.as_mob().is_some()))
+                .collect()
+        });
+        for m in mobs {
+            if killed.insert(m) {
+                s.step(|w| script::runner::fire_mob_hook(w, m, lumeris_map_core::combat::MobCallbackKind::Dying, Some(k)));
+            }
+        }
+        a.c.drain_for(300).await;
+        wait_until(s, 6000, move |w| field(w) != inst || stage(w) != at).await;
+    }
+    wait_until(s, 6000, move |w| !w.maps.contains_key(&last)).await;
+}

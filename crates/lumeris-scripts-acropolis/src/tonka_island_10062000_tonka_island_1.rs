@@ -19,6 +19,9 @@ pub const GOSSIP_WOMAN_1: EventDef = event_def(GOSSIP_A, "Script.M10062000.S1100
 
 fn gossip_woman_1(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         ctx.say(131, "Are you there, ma'am, did you hear?$R;")?;
         ctx.say_npc(GOSSIP_B, 131, "Oh my,$R;really?$R;$RTell me again.$R;")
     })
@@ -395,6 +398,9 @@ pub const MAIMAI_ISLAND_GUIDE: EventDef =
 
 fn maimai_island_guide(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         ctx.say(131, "Departing for Maimai Island shortly.$R;")?;
         let (fan, name) =
             ctx.pc_mut(|pc| (pc.skills2.contains_key(&706) || pc.skills_reserve.contains_key(&706), pc.name.clone()))?;

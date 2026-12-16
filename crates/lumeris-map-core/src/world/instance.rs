@@ -321,6 +321,15 @@ impl crate::script::ctx::ScriptCtx {
         })
     }
 
+    /// Sets the level sync of instance `id` (0 = none); PCs that enter it afterwards get their stats at that level.
+    pub fn set_instance_level_sync(&mut self, id: u32, level: u8) -> crate::script::ScriptResult {
+        self.with(|w, _| {
+            if let Some(i) = w.maps.get_mut(&id).and_then(|m| m.inst.as_mut()) {
+                i.level_sync = level;
+            }
+        })
+    }
+
     /// Script command: deletes instance `id`. Returns false and deletes nothing for a map that is not an instance
     /// or an instance another character created.
     pub fn delete_map_instance(&mut self, id: i32) -> Result<bool, crate::script::ScriptError> {

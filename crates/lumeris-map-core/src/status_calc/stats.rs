@@ -248,7 +248,7 @@ pub fn calc_stats(pc: &mut ActorPc, env: &Env, items: &ItemDb) {
             tmag.total(),
         )
     };
-    let level = pc.level();
+    let level = pc.stat_level();
     let atk_rate = calc_atk_rate(pc, items);
     let high_vit = high_bonus(tvit.sum7());
     let high_int = high_bonus(tint.sum7());
@@ -920,7 +920,7 @@ fn capa_factor(job: PcJob) -> (f32, f32) {
 
 /// Max HP, MP and SP from level, stats, job factors and the item/iris/possession terms.
 pub fn calc_hpmpsp(pc: &mut ActorPc, env: &Env) {
-    let level = pc.level();
+    let level = pc.stat_level();
     let lv = f64::from(level);
     let [fhp, fmp, fsp] = hpmpsp_factor(factor_job(pc));
     let vit = Terms::of(pc, Stat::Vit).total();

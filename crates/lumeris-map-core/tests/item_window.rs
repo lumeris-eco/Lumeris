@@ -32,6 +32,9 @@ const CHEAP: u32 = 60000011;
 const POWER: u32 = 90000044;
 const SHOP: u32 = 7;
 const HIGH_SWORD: u32 = 60000003;
+const ARM_PART: u32 = 60000004;
+const BODY_PART: u32 = 60000005;
+const HEAD_PART: u32 = 60000006;
 
 fn data() {
     static ONCE: Once = Once::new();
@@ -53,6 +56,9 @@ fn data() {
             row(POTION, "POTION", 1000, true),
             row(CHEAP, "POTION", 1, true),
             row(POWER, "USE", 10, true),
+            row(ARM_PART, "PARTS_SLASH", 100, false),
+            row(BODY_PART, "PARTS_BODY", 100, false),
+            row(HEAD_PART, "PARTS_HEAD", 100, false),
             {
                 let mut f: Vec<String> = row(HIGH_SWORD, "SWORD", 100, false).split(',').map(String::from).collect();
                 f[92] = "50".into();
@@ -406,6 +412,24 @@ fn enhance_once(success: bool) -> (T, u32) {
     t.sent();
     enhance::on_item_enhance_confirm(&mut t.w, t.sid, &mut enhance_pkt(slot, POWER)).unwrap();
     (t, slot)
+}
+
+/// The customization room lists only the DEM arm and body parts; the smithy leaves every DEM part out. An arm part
+/// enhances like a weapon.
+#[test]
+fn enhance_parts_window_and_arm_part_values() {
+    let mut t = T::new();
+    let sword = t.give(SWORD, 1);
+    let arm = t.give(ARM_PART, 1);
+    let body = t.give(BODY_PART, 1);
+    t.give(HEAD_PART, 1);
+    let power = t.give(POWER, 1);
+    assert_eq!(enhance::opener_list(&t.w, t.k, true), vec![arm, body, power]);
+    assert_eq!(enhance::opener_list(&t.w, t.k, false), vec![sword, power]);
+    let it = gd().items.items.new_item(ARM_PART, true);
+    assert_eq!(enhance::find_enhancement_value(&it, POWER), 10);
+    let it = gd().items.items.new_item(BODY_PART, true);
+    assert_eq!(enhance::find_enhancement_value(&it, 90000043), 100);
 }
 
 #[test]

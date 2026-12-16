@@ -313,6 +313,21 @@ fn title_page_math() {
     assert_eq!(pc::actor::title_page(128), (3, 0));
 }
 
+/// Unlocking sets the owned and new bits once; `check_title` then sees it, and ids without a bit stay locked.
+#[test]
+fn unlock_title_sets_owned_and_new_bits_once() {
+    let mut pc = ActorPc::new();
+    assert!(pc::actor::unlock_title(&mut pc, 29));
+    assert_eq!(pc::actor::check_title(&pc, 29), Some(true));
+    assert_eq!(pc.a_str["称号记录1"], (1u64 << 28).to_string());
+    assert_eq!(pc.a_str["N称号记录1"], (1u64 << 28).to_string());
+    assert!(!pc::actor::unlock_title(&mut pc, 29), "a second unlock changes nothing");
+    assert!(pc::actor::unlock_title(&mut pc, 65));
+    assert_eq!(pc.a_str["称号记录2"], "1");
+    assert!(!pc::actor::unlock_title(&mut pc, 128), "no bit");
+    assert!(!pc::actor::unlock_title(&mut pc, 100001), "event titles have no bit");
+}
+
 /// security: the compound mask is the level's own page byte, shifted in u64, so lv 5 gets byte 4 and not byte 0.
 #[test]
 fn compound_mask_is_the_level_byte() {
@@ -716,6 +731,7 @@ fn task_ping_never_times_out() {
 #[test]
 fn ano_compound_needs_full_page_set() {
     let mut t = T::new(sample_pc());
+    pc::actor::unlock_another(t.pc());
     let d = lumeris_db::actor::AnotherDetail { lv: 0, value: 1 };
     t.pc().another_papers.insert(3, d);
     let mut p = Packet::from_data(hex("23 A8 00 03 00 00 00 00"));
@@ -738,4 +754,48 @@ fn lab_points_cap_and_card_packet() {
     let mut want = hex("06 0A 00 00 00 01 00 00 00 64 00 00 13 87 0B");
     want.extend_from_slice(b"Part-timer\0");
     assert_eq!(pk::lab_card(100, 4999, "Part-timer"), want);
+}
+
+/// security: an unfinished page cannot be worn, and a second change waits out the 1-minute cooldown.
+#[test]
+fn ano_equip_needs_finished_page_and_cooldown() {
+    let mut t = T::new(sample_pc());
+    pc::actor::unlock_another(t.pc());
+    t.pc().another_papers.insert(3, lumeris_db::actor::AnotherDetail { lv: 0, value: 0 });
+    t.pc().another_papers.insert(4, lumeris_db::actor::AnotherDetail { lv: 1, value: 0xFF });
+    let equip = |t: &mut T, id: u8| {
+        let mut p = Packet::from_data(hex(&format!("23 AA 00 {id:02X}")));
+        pc::actor::on_ano_paper_equip(&mut t.w, t.sid, &mut p).unwrap();
+        t.pc().using_paper_id
+    };
+    assert_eq!(equip(&mut t, 3), 0, "level 0 page");
+    assert_eq!(equip(&mut t, 4), 4);
+    let mut p = Packet::from_data(hex("23 AC"));
+    pc::actor::on_ano_paper_take_off(&mut t.w, t.sid, &mut p).unwrap();
+    assert_eq!(t.pc().using_paper_id, 4, "take-off inside the cooldown");
+    let back = tokio::time::Instant::now() - pc::actor::PAPER_CHANGE_COOLDOWN;
+    t.w.session_mut(t.sid).unwrap().player.paper_change_stamp = Some(back);
+    let mut p = Packet::from_data(hex("23 AC"));
+    pc::actor::on_ano_paper_take_off(&mut t.w, t.sid, &mut p).unwrap();
+    assert_eq!(t.pc().using_paper_id, 0);
+}
+
+/// security: before the Another Book is unlocked every Another packet is ignored.
+#[test]
+fn ano_packets_ignored_before_unlock() {
+    let mut t = T::new(sample_pc());
+    assert!(!pc::actor::another_unlocked(t.pc()));
+    t.pc().another_papers.insert(4, lumeris_db::actor::AnotherDetail { lv: 1, value: 0xFF });
+    let mut p = Packet::from_data(hex("23 AA 00 04"));
+    pc::actor::on_ano_paper_equip(&mut t.w, t.sid, &mut p).unwrap();
+    assert_eq!(t.pc().using_paper_id, 0);
+    t.pc().another_papers.get_mut(&4).unwrap().value = 0xFFFF;
+    let mut p = Packet::from_data(hex("23 A8 00 04 00 00 00 00"));
+    pc::actor::on_ano_paper_compound(&mut t.w, t.sid, &mut p).unwrap();
+    assert_eq!(t.pc().another_papers[&4].lv, 1);
+    pc::actor::unlock_another(t.pc());
+    assert!(pc::actor::another_unlocked(t.pc()));
+    let mut p = Packet::from_data(hex("23 AA 00 04"));
+    pc::actor::on_ano_paper_equip(&mut t.w, t.sid, &mut p).unwrap();
+    assert_eq!(t.pc().using_paper_id, 4);
 }

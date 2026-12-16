@@ -605,7 +605,7 @@ mod tests {
             let n = t.count(&format!("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='{gone}'")).await;
             assert_eq!(n, 0, "{gone}");
         }
-        for (table, col) in [("login", "exstorage"), ("login", "lastip2"), ("char", "ncpoint"), ("char", "dualjobid"), ("char", "exstatpoint"), ("char", "exskillpoint"), ("tamairelending", "postdue"), ("tamairerental", "currentlender")] {
+        for (table, col) in [("login", "exstorage"), ("login", "lastip2"), ("char", "ncpoint"), ("char", "dualjobid"), ("char", "exstatpoint"), ("char", "exskillpoint"), ("char", "pageexp"), ("tamairelending", "postdue"), ("tamairerental", "currentlender")] {
             let n = t.count(&format!("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='{table}' AND column_name='{col}'")).await;
             assert_eq!(n, 1, "{table}.{col}");
         }

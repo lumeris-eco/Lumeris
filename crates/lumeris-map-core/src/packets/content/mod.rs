@@ -1,6 +1,8 @@
 //! DEM, Iris card, dual job, faction war and daily dungeon packets. Every builder returns the full `data` (opcode
 //! first). Count and length bytes are capped so they always equal what follows.
 
+pub mod ancient_ark;
+
 use lumeris_lib::text::encode_max;
 
 /// Zeroed packet of `len` bytes with `op` at 0.

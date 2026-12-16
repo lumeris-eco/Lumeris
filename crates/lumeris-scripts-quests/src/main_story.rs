@@ -6,9 +6,14 @@ use futures::future::BoxFuture;
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
 
+use lumeris_db::global::PcRace;
+use lumeris_scripts::bases::charge_ep_battery;
+
+use crate::main_story_rewards::{Rule, rule};
+use crate::main_story_walk::{Chapter, field_of, open_field};
 use crate::{
     main_story_beyond_the_truth, main_story_land_of_war_songs, main_story_path_we_walk, main_story_shared_feelings,
-    main_story_twilight_of_ruin, main_story_world_in_motion,
+    main_story_chapters, main_story_twilight_of_ruin, main_story_world_in_motion,
 };
 
 /// One navi event of category 5: the `c_int` key holding how many of its steps are finished, and its navi step ids
@@ -93,17 +98,143 @@ pub const E9: Chain = Chain {
     ],
 };
 
+/// The Deep Green Door 1 (navi event 14).
+pub const E14: Chain = Chain {
+    key: "MainStory_E14",
+    steps: &[
+        10010990, 10011000, 10011010, 10011020, 10011030, 10011040, 10011050, 10011060, 10011070, 10011080, 10011090,
+    ],
+};
+/// The Deep Green Door 2 (navi event 15).
+pub const E15: Chain = Chain {
+    key: "MainStory_E15",
+    steps: &[
+        10011100, 10011110, 10011120, 10011130, 10011140, 10011150, 10011160, 10011170, 10011180, 10011190, 10011200,
+    ],
+};
+/// Eternal Bond 1 (navi event 16).
+pub const E16: Chain =
+    Chain { key: "MainStory_E16", steps: &[10011210, 10011220, 10011230, 10011240, 10011250, 10011260, 10011270] };
+/// Memories of the Ice Queen (navi event 17).
+pub const E17: Chain = Chain {
+    key: "MainStory_E17",
+    steps: &[10011280, 10011290, 10011300, 10011310, 10011320, 10011330, 10011340, 10011350, 10011360, 10011370],
+};
+/// The Red Ancient City (navi event 18).
+pub const E18: Chain = Chain {
+    key: "MainStory_E18",
+    steps: &[
+        10011380, 10011390, 10011400, 10011410, 10011420, 10011430, 10011440, 10011450, 10011460, 10011470, 10011480,
+        10011490, 10011500, 10011510, 10011520, 10011530,
+    ],
+};
+
+/// Every Main Story chain.
+pub static CHAINS: [&Chain; 14] = [&E1, &E2, &E3, &E4, &E5, &E6, &E7, &E8, &E9, &E14, &E15, &E16, &E17, &E18];
+
+/// The chapters run by [`crate::main_story_walk`].
+pub static CHAPTERS: [&Chapter; 5] = [
+    &main_story_chapters::DEEP_GREEN_DOOR_1,
+    &main_story_chapters::DEEP_GREEN_DOOR_2,
+    &main_story_chapters::ETERNAL_BOND_1,
+    &main_story_chapters::ICE_QUEEN_MEMORY,
+    &main_story_chapters::RED_ANCIENT_CITY,
+];
+
+/// One dialog page of a story scene: the speaker's title and the text (`$R` = line break, `<name>` = the PC).
+pub type Page = (&'static str, &'static str);
+
+/// The message windows of `pages` for a PC named `name`: one window per run of one speaker, its pages split by `$P`.
+pub fn windows(pages: &[Page], name: &str) -> Vec<(&'static str, String)> {
+    let mut out: Vec<(&'static str, String)> = Vec::new();
+    for &(who, text) in pages {
+        let page = format!("{}$R;", text.replace("$R", "$R;").replace("<name>", name));
+        match out.last_mut() {
+            Some((w, t)) if *w == who => {
+                t.push_str("$P");
+                t.push_str(&page);
+            }
+            _ => out.push((who, page)),
+        }
+    }
+    out
+}
+
+/// Plays a story scene: every window of [`windows`] in order, from the event's NPC.
+pub fn talk(ctx: &mut ScriptCtx, pages: &[Page]) -> ScriptResult {
+    let name = ctx.pc_mut(|pc| pc.name.clone())?;
+    for (who, text) in windows(pages, &name) {
+        ctx.say_t(131, &text, who)?;
+    }
+    Ok(())
+}
+
 /// How many steps of `c` the PC has finished.
 pub fn done(ctx: &mut ScriptCtx, c: &Chain) -> Result<usize, ScriptError> {
     ctx.pc_mut(|pc| pc.c_int[c.key].clamp(0, c.steps.len() as i32) as usize)
 }
 
+/// Whether the PC's base level allows step `at` of `c` (its [`rule`] `min_lv`); tells the PC the level when not.
+pub fn gate(ctx: &mut ScriptCtx, c: &Chain, at: usize) -> Result<bool, ScriptError> {
+    let Some(r) = c.steps.get(at).and_then(|&s| rule(s)) else {
+        return Ok(true);
+    };
+    if ctx.pc_mut(|pc| pc.level())? >= r.min_lv {
+        return Ok(true);
+    }
+    ctx.say(131, &format!("You need to be at least base level {} to go on.", r.min_lv))?;
+    Ok(false)
+}
+
 /// Finishes step `at` (0-based) of `c` and shows the next one; the last step also marks the navi event finished.
-/// Returns `false` and changes nothing when the PC is not on step `at`.
+/// Then pays the step's [`rule`]: EXP, gold, EP Battery charge for a DEM, items, title and the warp. Returns `false`
+/// and changes nothing when the PC is not on step `at`, is under the step's level, lacks its items or gold, or has no
+/// room for what it gives. A fight step ([`crate::main_story_walk::FIELDS`]) opens its story field instead and moves
+/// on when the field is cleared.
 pub fn advance(ctx: &mut ScriptCtx, c: &Chain, at: usize) -> Result<bool, ScriptError> {
     // security: a step only moves forward from the step the PC is on, so a replayed dialog cannot skip or repeat one
-    if at >= c.steps.len() || done(ctx, c)? != at {
+    if at >= c.steps.len() || done(ctx, c)? != at || !gate(ctx, c, at)? {
         return Ok(false);
+    }
+    // a fight step opens its story field; the last kill finishes the step through `finish_field`
+    if let Some(f) = field_of(c.steps[at]) {
+        open_field(ctx, f)?;
+        return Ok(false);
+    }
+    complete(ctx, c, at)
+}
+
+/// Finishes the fight step `step` once its story field is cleared.
+pub fn finish_field(ctx: &mut ScriptCtx, step: u32) -> Result<bool, ScriptError> {
+    for c in CHAINS {
+        if let Some(at) = c.steps.iter().position(|&s| s == step) {
+            if done(ctx, c)? != at {
+                return Ok(false);
+            }
+            return complete(ctx, c, at);
+        }
+    }
+    Ok(false)
+}
+
+/// Takes and gives the items of step `at`, moves the counter and the navi, then pays the step.
+fn complete(ctx: &mut ScriptCtx, c: &Chain, at: usize) -> Result<bool, ScriptError> {
+    let r = rule(c.steps[at]);
+    if let Some(r) = r {
+        if r.fee > 0 && ctx.pc_mut(|pc| pc.gold())? < i64::from(r.fee) {
+            ctx.say(131, &format!("This needs {} gold.", r.fee))?;
+            return Ok(false);
+        }
+        // takes and gives in one step, so a full bag neither eats the items nor skips the reward
+        if (!r.take.is_empty() || !r.give.is_empty()) && !ctx.exchange(r.take, r.give)? {
+            let msg = if r.take.iter().any(|&(id, n)| ctx.count_item(id).is_ok_and(|have| have < i32::from(n))) {
+                "You don't have what is needed yet."
+            } else {
+                "Your bag is full. Make some room first."
+            };
+            ctx.say(131, msg)?;
+            return Ok(false);
+        }
     }
     ctx.pc_mut(|pc| pc.c_int[c.key] = at as i32 + 1)?;
     ctx.navi_quest_completed_up(c.steps[at])?;
@@ -111,7 +242,33 @@ pub fn advance(ctx: &mut ScriptCtx, c: &Chain, at: usize) -> Result<bool, Script
         Some(&next) => ctx.navi_quest_mark_up(next)?,
         None => ctx.open_navi(c.steps[at], 3)?,
     }
+    if let Some(r) = r {
+        pay(ctx, r)?;
+    }
     Ok(true)
+}
+
+/// Pays the EXP, gold, EP and title of `r` and sends the PC to its warp.
+fn pay(ctx: &mut ScriptCtx, r: &Rule) -> Result<(), ScriptError> {
+    if r.exp > 0 || r.jexp > 0 {
+        // gift: the step's reward, paid once because `complete` moves the counter first
+        ctx.give_exp(r.exp, r.jexp)?;
+    }
+    let delta = i64::from(r.gold) - i64::from(r.fee);
+    if delta != 0 {
+        ctx.pc_mut(|pc| pc.set_gold(pc.gold() + delta))?;
+    }
+    if r.ep > 0 && ctx.pc_mut(|pc| pc.race == PcRace::Dem)? {
+        charge_ep_battery(ctx, r.ep)?;
+        ctx.system_text(&format!("{} EP was charged into the EP Battery.", r.ep))?;
+    }
+    if r.title > 0 {
+        ctx.unlock_title(r.title)?;
+    }
+    if let Some((map, x, y)) = r.warp {
+        ctx.warp(map, x, y)?;
+    }
+    Ok(())
 }
 
 /// Runs the Main Story scene of the NPC of this event, if a chapter has one for the PC's progress.
@@ -122,7 +279,8 @@ pub fn hook(ctx: &mut ScriptCtx) -> BoxFuture<'_, Result<bool, ScriptError>> {
             || main_story_land_of_war_songs::hook(ctx).await?
             || main_story_beyond_the_truth::hook(ctx).await?
             || main_story_twilight_of_ruin::hook(ctx).await?
-            || main_story_shared_feelings::hook(ctx).await?)
+            || main_story_shared_feelings::hook(ctx).await?
+            || main_story_chapters::hook(ctx).await?)
     })
 }
 
@@ -174,14 +332,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn scene_windows_group_one_speaker() {
+        let w = windows(
+            &[
+                ("Emil", "Hi, <name>!$RLet's go."),
+                ("Emil", "Ready?"),
+                ("Marsha", "Yes!"),
+            ],
+            "Aki",
+        );
+        assert_eq!(
+            w,
+            vec![
+                ("Emil", "Hi, Aki!$R;Let's go.$R;$PReady?$R;".to_string()),
+                ("Marsha", "Yes!$R;".to_string()),
+            ]
+        );
+    }
+
+    #[test]
     fn chains_match_the_navi_step_counts() {
-        let all = [&E1, &E2, &E3, &E4, &E5, &E6, &E7, &E8, &E9];
+        let all = CHAINS;
         let lens: Vec<usize> = all.iter().map(|c| c.steps.len()).collect();
-        assert_eq!(lens, [17, 11, 12, 20, 14, 16, 46, 21, 15]);
+        assert_eq!(lens, [17, 11, 12, 20, 14, 16, 46, 21, 15, 11, 11, 7, 10, 16]);
         let mut ids: Vec<u32> = all.iter().flat_map(|c| c.steps.iter().copied()).collect();
         let n = ids.len();
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids.len(), n, "a navi step id appears twice");
+        for f in crate::main_story_walk::FIELDS {
+            assert!(ids.binary_search(&f.step).is_ok(), "field step {} is no Main Story step", f.step);
+        }
     }
 }

@@ -231,6 +231,7 @@ fn full_row(char_id: u32, account_id: u32) -> CharRow {
         title_id: 41,
         abyssfloor: -42,
         dualjobid: 3,
+        pageexp: 43,
     }
 }
 

@@ -68,6 +68,8 @@ pub struct SocialWorld {
     pub wrp_loading: bool,
     /// Lenders with a tamaire rental request in flight (`tamaire`).
     pub tamaire_busy: std::collections::HashSet<u32>,
+    /// Master handovers offered at the ring manager: the member asked and when the offer lapses.
+    pub ring_leader_offers: HashMap<RingId, (CharId, chrono::NaiveDateTime)>,
 }
 
 /// The online session (any map) of char `c` and its PC.

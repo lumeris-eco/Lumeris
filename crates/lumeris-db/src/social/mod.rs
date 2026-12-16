@@ -14,7 +14,9 @@ pub mod team;
 pub use bbs::{Gift, Mail, Post};
 pub use party::Party;
 pub use pprotect::PProtect;
-pub use ring::{Ring, RingFame, RingFameTable, RingRight, load_ring_fame, parse_ring_fame};
+pub use ring::{
+    MASTER_RIGHTS, Ring, RingElection, RingFame, RingFameTable, RingRight, load_ring_fame, parse_ring_fame,
+};
 pub use team::Team;
 
 /// A member by id, name and job, enough to list offline members; the map server resolves `char_id` to a session.

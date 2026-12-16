@@ -542,10 +542,17 @@ fn small_tables() {
         ),
         (5, 5, 0, 5)
     );
+    assert_eq!(a.awake_skill, (2571, 3));
+    assert_eq!(a.skills, [(1120, 3), (2573, 3), (2574, 3), (0, 0), (0, 0)]);
+    assert_eq!(a.paper_items2, [0; 8]);
+    assert_eq!((a.page_slot(10161203), a.page_slot(0)), (Some(3), None));
     let a = t.another.get(1, 2).unwrap();
     assert_eq!((a.request_item1, a.request_item2), (10162600, 10162500));
     // another_page.csv (13, lv 5)
     let a = t.another.get(13, 5).unwrap();
+    assert_eq!((a.awake_skill, a.skills[0]), ((2571, 15), (1123, 15)));
+    // the second page list fills the same slot as the first one
+    assert_eq!((a.page_slot(10162410), a.page_slot(10162402)), (Some(2), Some(2)));
     assert_eq!(
         (a.kind, a.paper_items1[7], a.request_item1, a.request_item2),
         (3, 10162407, 10163803, 10162503)

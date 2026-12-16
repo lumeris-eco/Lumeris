@@ -33,7 +33,12 @@ fn stein(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 static STEIN_EVENT: &[EventDef] = &[event_def(STEIN, "Script.M12021000.S11001609", EventKind::Npc, stein)];
 
 async fn start() -> Option<TestServer> {
-    support::start(&[EVENTS, main_story::EVENTS, STEIN_EVENT], &[RESISTANCE_HQ, WEST_FORT_NIGHT]).await
+    // the Operation Land of War Songs field: six underground floors, Demuropolis and the Mother Room
+    let maps: Vec<u32> = [RESISTANCE_HQ, WEST_FORT_NIGHT]
+        .into_iter()
+        .chain((120006000..=120013000).step_by(1000))
+        .collect();
+    support::start(&[EVENTS, main_story::EVENTS, STEIN_EVENT], &maps).await
 }
 
 fn e6(s: &TestServer, k: ActorKey) -> i32 {
@@ -83,9 +88,11 @@ async fn chapter_start_to_finish() {
     let mut a = enter(&s, "lows_walk").await;
     let k = a.key(&s);
     set(&s, k, "MainStory_E3", 12);
-    a.activate(&s, LEADER).await;
+    has(&a.activate(&s, LEADER).await, 0x05F6);
+    a.select(1).await;
     assert_eq!(e6(&s, k), 1);
-    a.activate(&s, STEIN).await;
+    has(&a.activate(&s, STEIN).await, 0x05F6);
+    a.select(1).await;
     assert_eq!(e6(&s, k), 2);
     a.activate(&s, BELIAL_ISLAND).await;
     assert_eq!(e6(&s, k), 4, "Belial takes the message and passes it to Marsha");
@@ -103,12 +110,19 @@ async fn chapter_start_to_finish() {
     a.select(1).await;
     assert_eq!(e6(&s, k), 11);
     on_map(&s, &mut a, k, RESISTANCE_HQ).await;
-    for (npc, n) in [(LEADER, 12), (EMIL_ISLAND, 13), (EMIL_COMMAND, 14)] {
-        a.activate(&s, npc).await;
-        assert_eq!(e6(&s, k), n);
-    }
+    has(&a.activate(&s, LEADER).await, 0x05F6);
+    a.select(1).await;
+    assert_eq!(e6(&s, k), 12);
+    a.activate(&s, EMIL_ISLAND).await;
+    assert_eq!(e6(&s, k), 13);
     has(&a.activate(&s, EMIL_COMMAND).await, 0x05F6);
     a.select(1).await;
+    assert_eq!(e6(&s, k), 14);
+    has(&a.activate(&s, EMIL_COMMAND).await, 0x05F6);
+    a.select(1).await;
+    assert_eq!(e6(&s, k), 14, "the assault is a story field");
+    // eleven stages on eight maps, the Mother Room's DEM-Dragon last
+    clear_story_field(&s, &mut a, k).await;
     assert_eq!(e6(&s, k), 15);
     assert!(!flag(&s, k, MainStory::WorldInMotionDone));
     a.activate(&s, LEADER).await;

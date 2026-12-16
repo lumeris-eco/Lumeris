@@ -10,7 +10,11 @@ use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
 use lumeris_scripts::flags::MainStory;
 
-use crate::main_story::{self, E8};
+use crate::main_story::{self, E8, Page, talk};
+
+mod dialog;
+
+use dialog::Beat;
 
 const EMIL_UPTOWN: u32 = 11004763;
 const MARSHA: u32 = 11002347;
@@ -33,6 +37,8 @@ pub const EL_CIEL: u32 = 11023000;
 pub const TOWER_DOOR: u32 = 90000395;
 /// El Ciel Tower: its map event is the Titania Dragon's scene.
 pub const EL_CIEL_TOWER: u32 = 11026000;
+/// Tower Island that Reaches the Heavens (Titania), where Emil's airship takes the PC to Marsha on step #1.
+pub const TOWER_ISLAND: u32 = 11058000;
 /// Tonka Island, where the Tonka Express goes on step #7.
 pub const TONKA: u32 = 10062000;
 /// Morg City, where the airship goes on step #13.
@@ -40,8 +46,41 @@ pub const MORG: u32 = 10060000;
 /// Island of the Ocean, where the Titania Dragon trains the PC on step #20.
 pub const ISLAND_OF_THE_OCEAN: u32 = 11075000;
 
-const DRAGON_T: &str = "Titania Dragon";
-const EMIL_DRAGON_T: &str = "Emil Dragon";
+/// Marsha's ship to El Ciel, offered again on every later step.
+const MARSHA_RIDE: (&str, &[&str]) = ("Are you ready?", &["Go to El Ciel", "Wait a moment"]);
+
+/// Plays the scenes in order: their pages, and their menus. Returns `false` when the PC took a menu's way out, so
+/// the step does not move.
+async fn play(ctx: &mut ScriptCtx, scenes: &[&[Beat]]) -> Result<bool, ScriptError> {
+    let mut pages: Vec<Page> = Vec::new();
+    for beat in scenes.iter().flat_map(|s| s.iter()) {
+        match *beat {
+            Beat::T(who, text) => pages.push((who, text)),
+            Beat::Ask(q, opts, reply) => {
+                talk(ctx, &pages)?;
+                pages.clear();
+                if ctx.select(q, "", opts).await? != 1 {
+                    talk(ctx, reply)?;
+                    return Ok(false);
+                }
+            }
+            Beat::Again(q, opts, reply) => {
+                talk(ctx, &pages)?;
+                pages.clear();
+                while ctx.select(q, "", opts).await? == 1 {
+                    talk(ctx, reply)?;
+                }
+            }
+        }
+    }
+    talk(ctx, &pages)?;
+    Ok(true)
+}
+
+/// Plays the scenes of step `at`, then finishes it when the PC went through them.
+async fn scene(ctx: &mut ScriptCtx, at: usize, scenes: &[&[Beat]]) -> Result<bool, ScriptError> {
+    Ok(play(ctx, scenes).await? && main_story::advance(ctx, &E8, at)?)
+}
 
 /// Runs this chapter's scene for the NPC of this event when the PC's progress calls for one.
 pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
@@ -53,32 +92,31 @@ pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
         (EMIL_UPTOWN, 0) => {
             ctx.open_navi(E8.steps[0], 1)?;
             ctx.navi_quest_mark_up(E8.steps[0])?;
-            ctx.say_t(131, "Did you feel it? A yellow wind$R;is blowing through every world.$R;$PPeople lose their hopes in it.$R;Something is wrong at El Ciel.$R;$PMarsha can take you there.$R;She waits on the Titania tower island.$R;", "Emil")?;
-            main_story::advance(ctx, &E8, 0)?;
+            // security: the warp only follows when this very step is finished now
+            if scene(ctx, 0, &[dialog::EMIL_UPTOWN]).await? {
+                ctx.warp(TOWER_ISLAND, 137, 243)?;
+            }
         }
         (MARSHA, 1) => {
-            ctx.say_t(131, "You need to go to El Ciel?$R;The ship is ready.$R;", "Marsha")?;
-            if ctx.select("Board the ship to El Ciel?", "", &["Board", "Not yet"]).await? != 1 {
-                return Ok(true);
-            }
             // security: the warp only follows when this very step is finished now
-            if main_story::advance(ctx, &E8, 1)? {
+            if scene(ctx, 1, &[dialog::MARSHA]).await? {
                 ctx.warp(EL_CIEL, 244, 115)?;
             }
         }
         (MARSHA, 2..=20) => {
-            if ctx.select("Board the ship to El Ciel?", "", &["Board", "Not yet"]).await? == 1 {
+            if ctx.select(MARSHA_RIDE.0, "", MARSHA_RIDE.1).await? == 1 {
                 ctx.warp(EL_CIEL, 244, 115)?;
             }
         }
         (TOWER_DOOR, 2 | 15 | 16 | 18 | 20) => {
-            ctx.say_t(131, "(The El Ciel tower rises before you.$R;The yellow wind howls around it.)$R;", " ")?;
             if ctx.select("Enter the tower?", "", &["Enter", "Not now"]).await? != 1 {
                 return Ok(true);
             }
             let at = main_story::done(ctx, &E8)?;
             if at == 2 {
-                main_story::advance(ctx, &E8, 2)?;
+                if main_story::advance(ctx, &E8, 2)? {
+                    play(ctx, &[dialog::EGG_ROOM]).await?;
+                }
             } else if !matches!(at, 15 | 16 | 18 | 20) {
                 return Ok(true);
             }
@@ -86,88 +124,62 @@ pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
         }
         (EL_CIEL_TOWER, 3 | 16 | 18 | 20) => titania_dragon(ctx).await?,
         (EMIL_DRAGON, 4) => {
-            ctx.say_t(131, "Hastur, the one in yellow robes......$R;He wants to wake Cthulhu,$R;the thing that once devoured$R;the Titania World.$R;$PI hold it back with my power.$R;$PHis wind steals people's hopes.$R;Look for those it touched in Uptown.$R;", EMIL_DRAGON_T)?;
-            main_story::advance(ctx, &E8, 4)?;
+            scene(ctx, 4, &[dialog::EMIL_DRAGON]).await?;
         }
         (FRIGHTENED_MAN, 5) => {
-            ctx.say_t(131, "Th-the yellow wind......!$R;It came from the sea, from Tonka!$R;$PEveryone there went strange.$R;Please, someone help them!$R;", "Man Frightened by Something")?;
-            main_story::advance(ctx, &E8, 5)?;
+            scene(ctx, 5, &[dialog::FRIGHTENED_MAN]).await?;
         }
         (TONKA_EXPRESS, 6) => {
-            ctx.say_t(131, "Tonka Island? It's dangerous there now.$R;But if you insist, I'll take you.$R;", "Tonka Express Attendant")?;
-            if ctx.select("Go to Tonka Island?", "", &["Go", "Not yet"]).await? != 1 {
-                return Ok(true);
-            }
-            // security: the warp only follows when this very step is finished now
-            if main_story::advance(ctx, &E8, 6)? {
-                ctx.warp(TONKA, 174, 122)?;
-            }
+            // known gap: Transformed Miranda has no fight of her own, her scene plays as talk; add a field once her
+            // mob is known. The fight in front of the Pino statue is the step's field.
+            scene(ctx, 6, &[dialog::TONKA]).await?;
         }
         (EMIL_TONKA, 7) => {
-            ctx.say_t(131, "You came too!$R;The people here lost all hope at once.$R;$PA girl from the Titania World$R;was asking around. Talk to her.$R;", "Emil")?;
-            main_story::advance(ctx, &E8, 7)?;
+            scene(ctx, 7, &[dialog::TONKA_CLEARED, dialog::EMIL_TONKA]).await?;
         }
         (TITANIA_ADVENTURER, 8) => {
-            ctx.say_t(131, "You are chasing the yellow wind too?$R;$PThe man in yellow went west.$R;Dionys at East Cape saw him pass.$R;", "Titania Adventurer")?;
-            main_story::advance(ctx, &E8, 8)?;
+            scene(ctx, 8, &[dialog::TITANIA_ADVENTURER]).await?;
         }
         (DIONYS, 9) => {
-            ctx.say_t(131, "The yellow one? He passed me$R;without a word, heading for Fareast City.$R;$PA girl named Sharon went after him.$R;", "Dionys")?;
-            main_story::advance(ctx, &E8, 9)?;
+            scene(ctx, 9, &[dialog::DIONYS]).await?;
         }
         (SHARON_FAREAST, 10) => {
-            ctx.say_t(131, "I'm Sharon. I hunt Hastur too.$R;$PThe whole city is under his wind.$R;Emil is here. Tell him what you saw.$R;", "Sharon")?;
-            main_story::advance(ctx, &E8, 10)?;
+            // the step's field follows the talk
+            scene(ctx, 10, &[dialog::FAREAST]).await?;
         }
         (EMIL_FAREAST, 11) => {
-            ctx.say_t(131, "Sharon says Hastur is moving on to Morg.$R;$PThe airship from Battleship Island$R;is the fastest way. Let's hurry!$R;", "Emil")?;
-            main_story::advance(ctx, &E8, 11)?;
+            scene(ctx, 11, &[dialog::FAREAST_CLEARED, dialog::EMIL_FAREAST]).await?;
         }
         (BORDER_GUARD, 12) => {
-            ctx.say_t(131, "You are going after the yellow wind?$R;The airship to Morg leaves now.$R;", "Moag Border Guard")?;
-            if ctx.select("Board the airship to Morg City?", "", &["Board", "Not yet"]).await? != 1 {
-                return Ok(true);
-            }
             // security: the warp only follows when this very step is finished now
-            if main_story::advance(ctx, &E8, 12)? {
+            if scene(ctx, 12, &[dialog::BORDER_GUARD]).await? {
                 ctx.warp(MORG, 81, 152)?;
             }
         }
         (SHARON_MORG, 13) => {
-            ctx.say_t(131, "You made it. Hastur is here!$R;$P(Hastur appears in a storm of yellow wind.$R;You and Sharon fight him, but his power$R;is far beyond yours. You are thrown down.)$R;", "Sharon")?;
-            main_story::advance(ctx, &E8, 13)?;
+            // the step's field follows the talk
+            scene(ctx, 13, &[dialog::MORG]).await?;
         }
         (SHARON_MORG, 14) => {
-            ctx.say_t(131, "......He wasn't even trying.$R;$PHe flew off toward El Ciel Tower.$R;Emil went after him. Go!$R;", "Sharon")?;
-            main_story::advance(ctx, &E8, 14)?;
+            scene(ctx, 14, &[dialog::MORG_CLEARED, dialog::HASTUR_MIND]).await?;
         }
         (EMIL_TOWER, 15) => {
-            ctx.say_t(131, "Hastur went up the tower!$R;After him!$R;$P(You chase Hastur up the stairs.$R;He turns, laughs, and knocks you both$R;aside before vanishing into the wind.)$R;", "Emil")?;
-            if main_story::advance(ctx, &E8, 15)? {
-                titania_dragon(ctx).await?;
-            }
+            // the story field; its end finishes the step
+            scene(ctx, 15, &[dialog::EMIL_TOWER]).await?;
         }
-        (EMIL_TOWER, 16 | 18 | 20) => {
-            ctx.say_t(131, "The Titania Dragon is waiting upstairs.$R;", "Emil")?;
-            titania_dragon(ctx).await?;
-        }
+        (EMIL_TOWER, 16 | 18 | 20) => titania_dragon(ctx).await?,
         (EMIL_DRAGON, 17) => {
-            ctx.say_t(131, "So Hastur beat you......$R;Cthulhu stirs, but I can hold it a while.$R;$PGrow stronger. The Titania Dragon$R;can train you. Tell her I said so.$R;", EMIL_DRAGON_T)?;
-            main_story::advance(ctx, &E8, 17)?;
+            scene(ctx, 17, &[dialog::EMIL_DRAGON_REPORT]).await?;
         }
         (DOMAIN_GUIDE, 19) => {
-            ctx.say_t(131, "The Titania Dragon awaits you here$R;on the Island of the Ocean.$R;", "Guide to the Domain")?;
             if ctx.select("Begin the training?", "", &["Begin", "Not yet"]).await? != 1 {
                 return Ok(true);
             }
-            if main_story::done(ctx, &E8)? != 19 {
-                return Ok(true);
-            }
-            ctx.say_t(131, "(The Titania Dragon tests you again and again,$R;until you can stand in her wind.)$R;", " ")?;
-            ctx.say_t(131, "Good. You are ready.$R;Come back to the tower.$R;", DRAGON_T)?;
+            // the story field; the Titania Dragon's fall finishes the step
             main_story::advance(ctx, &E8, 19)?;
         }
         (DOMAIN_GUIDE, 20) => {
+            play(ctx, &[dialog::TRAINING_CLEARED]).await?;
             if ctx.select("Return to El Ciel?", "", &["Return", "Stay"]).await? == 1 {
                 ctx.warp(EL_CIEL, 244, 115)?;
             }
@@ -181,16 +193,13 @@ pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
 async fn titania_dragon(ctx: &mut ScriptCtx) -> ScriptResult {
     match main_story::done(ctx, &E8)? {
         3 => {
-            ctx.say_t(131, "You came, child of Emil.$R;$PHastur has turned the barrier of El Ciel$R;into a source of power.$R;$PI will mend it as I can. Go to the Abyss$R;and ask the Emil Dragon what he knows.$R;", DRAGON_T)?;
-            main_story::advance(ctx, &E8, 3)?;
+            scene(ctx, 3, &[dialog::DRAGON_CHAMBER]).await?;
         }
         16 => {
-            ctx.say_t(131, "Hastur was here as well.$R;You cannot win against him as you are.$R;$PGo to the Emil Dragon in the Abyss$R;and tell him what happened.$R;", DRAGON_T)?;
-            main_story::advance(ctx, &E8, 16)?;
+            scene(ctx, 16, &[dialog::DRAGON_AFTER_FIELD]).await?;
         }
         18 => {
-            ctx.say_t(131, "He wants me to train you? Very well.$R;$PCome to the Island of the Ocean.$R;I will be waiting.$R;", DRAGON_T)?;
-            if !main_story::advance(ctx, &E8, 18)? {
+            if !scene(ctx, 18, &[dialog::DRAGON_TRAINING]).await? {
                 return Ok(());
             }
             if ctx.select("Go to the Island of the Ocean?", "", &["Go", "Later"]).await? == 1 {
@@ -198,8 +207,7 @@ async fn titania_dragon(ctx: &mut ScriptCtx) -> ScriptResult {
             }
         }
         20 => {
-            ctx.say_t(131, "You have grown strong.$R;$PBut Hastur has not been idle.$R;The yellow wind grows every day.$R;$PRest, and be ready.$R;The final battle is near.$R;", DRAGON_T)?;
-            main_story::advance(ctx, &E8, 20)?;
+            scene(ctx, 20, &[dialog::DRAGON_REWARD]).await?;
         }
         _ => {}
     }

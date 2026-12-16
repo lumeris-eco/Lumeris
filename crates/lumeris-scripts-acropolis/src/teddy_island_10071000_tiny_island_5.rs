@@ -313,6 +313,9 @@ pub const DREAMING_CRAFTSMAN: EventDef =
 
 fn dreaming_craftsman(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         ctx.say(131, "Someday I'll open my own workshop$R on this street$R;$Rand become a great craftsman.$R;")?;
         ctx.say_npc(11001120, 131, "You're kidding, right?$R;$RHow could you possibly become a great craftsman?$R;Don't get the wrong idea, there's no way you...$R;$RYou'll definitely give up halfway.$R;")?;
         ctx.say(131, "That's... that's so harsh.$R;")

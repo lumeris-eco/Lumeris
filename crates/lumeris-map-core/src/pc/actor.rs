@@ -62,6 +62,24 @@ pub fn check_title(pc: &ActorPc, id: i32) -> Option<bool> {
     Some(astr_u64(pc, &format!("称号记录{page}"))? & mask != 0)
 }
 
+/// Unlocks title `id` (1..=100000): sets its bit in the owned (`称号记录<page>`) and new (`N称号记录<page>`) records.
+/// False when it was already owned or has no bit.
+pub fn unlock_title(pc: &mut ActorPc, id: i32) -> bool {
+    let (page, mask) = title_page(id);
+    if mask == 0 || !(1..=100000).contains(&id) {
+        return false;
+    }
+    let (owned_key, new_key) = (format!("称号记录{page}"), format!("N称号记录{page}"));
+    let owned = astr_u64(pc, &owned_key).unwrap_or(0);
+    if owned & mask != 0 {
+        return false;
+    }
+    let new = astr_u64(pc, &new_key).unwrap_or(0);
+    pc.a_str[&owned_key] = (owned | mask).to_string();
+    pc.a_str[&new_key] = (new | mask).to_string();
+    true
+}
+
 /// Set title request: subject, conjunction, predicate, battle at 3, 7, 11, 15.
 pub fn parse_set_title(p: &mut Packet) -> Result<[u32; 4], HErr> {
     Ok([p.get_u32_at(3)?, p.get_u32_at(7)?, p.get_u32_at(11)?, p.get_u32_at(15)?])
@@ -132,15 +150,52 @@ pub fn on_player_title_require(w: &mut World, sid: SessionId, p: &mut Packet) ->
     Ok(())
 }
 
+/// Wait between two paper equips or take-offs.
+/// The finishing step of the navi event 「アナザークロニクル入手」: the Another Book is usable from then on.
+pub const ANOTHER_UNLOCK_NAVI: u32 = 12120030;
+const ANOTHER_UNLOCK_STEP: lumeris_db::navi::StepRef = lumeris_db::navi::StepRef { category: 11, event: 11, step: 3 };
+
+/// Whether the PC has unlocked the Another Book.
+pub fn another_unlocked(pc: &ActorPc) -> bool {
+    pc.navi.event_of(ANOTHER_UNLOCK_NAVI).is_some_and(|(r, e)| e.step_finished(r.step))
+}
+
+/// Marks the Another Book unlocked; the step is added when the navi data lacks it.
+pub fn unlock_another(pc: &mut ActorPc) {
+    let r = *pc.navi.unique_steps.entry(ANOTHER_UNLOCK_NAVI).or_insert(ANOTHER_UNLOCK_STEP);
+    let e = pc.navi.categories.entry(r.category).or_default().events.entry(r.event).or_default();
+    e.steps.entry(r.step).or_insert(ANOTHER_UNLOCK_NAVI);
+    e.set_step_finished(r.step, true);
+}
+
+/// The PC of `sid` when its Another Book is unlocked. security: every Another packet is ignored before the unlock.
+fn unlocked_pc(w: &World, sid: SessionId) -> Result<Option<ActorKey>, HErr> {
+    let k = w.session_pc(sid)?;
+    Ok(another_unlocked(w.pc(k)?).then_some(k))
+}
+
+pub const PAPER_CHANGE_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Starts the paper change cooldown, or false while it still runs.
+fn take_paper_change(w: &mut World, sid: SessionId) -> Result<bool, HErr> {
+    let now = tokio::time::Instant::now();
+    let s = &mut w.session_mut(sid)?.player;
+    if s.paper_change_stamp.is_some_and(|t| now.saturating_duration_since(t) < PAPER_CHANGE_COOLDOWN) {
+        return Ok(false);
+    }
+    s.paper_change_stamp = Some(now);
+    Ok(true)
+}
+
 /// Handles equipping a paper (0x23AA).
 pub fn on_ano_paper_equip(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
     let paper = p.get_u8_at(3)?;
-    let k = w.session_pc(sid)?;
-    let pc = w.pc_mut(k)?;
-    if !pc.another_papers.contains_key(&u32::from(paper)) {
+    let Some(k) = unlocked_pc(w, sid)? else { return Ok(()) };
+    // security: only a page completed at least once can be worn
+    if w.pc(k)?.another_papers.get(&u32::from(paper)).is_none_or(|d| d.lv == 0) || !take_paper_change(w, sid)? {
         return Ok(());
     }
-    pc.using_paper_id = u16::from(paper);
+    w.pc_mut(k)?.using_paper_id = u16::from(paper);
     crate::status_calc::calc_status(w, k);
     info::send_player_info(w, sid);
     w.send(sid, pk::ano_paper_result(false, u16::from(paper)));
@@ -150,7 +205,10 @@ pub fn on_ano_paper_equip(w: &mut World, sid: SessionId, p: &mut Packet) -> HRes
 
 /// Handles taking the paper off (0x23AC).
 pub fn on_ano_paper_take_off(w: &mut World, sid: SessionId, _p: &mut Packet) -> HResult {
-    let k = w.session_pc(sid)?;
+    let Some(k) = unlocked_pc(w, sid)? else { return Ok(()) };
+    if w.pc(k)?.using_paper_id == 0 || !take_paper_change(w, sid)? {
+        return Ok(());
+    }
     w.pc_mut(k)?.using_paper_id = 0;
     crate::status_calc::calc_status(w, k);
     w.send(sid, pk::ano_paper_result(true, 0));
@@ -162,7 +220,7 @@ pub fn on_ano_paper_take_off(w: &mut World, sid: SessionId, _p: &mut Packet) -> 
 /// Handles the paper window open (0x23A4).
 pub fn on_ano_ui_open(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
     let index = p.get_u8_at(2)?;
-    let k = w.session_pc(sid)?;
+    let Some(k) = unlocked_pc(w, sid)? else { return Ok(()) };
     let pc = w.pc_mut(k)?;
     let another = &gd().items.another;
     // the base papers are created first; a paper id missing from the table stops here with no reply
@@ -195,8 +253,7 @@ fn paper_value(paper: u32, lv: u8, item_id: u32) -> u64 {
     let Some(a) = gd().items.another.get(paper, lv) else {
         return 0;
     };
-    // only the first 8 paper items map to a bit; any later index leaves the value 0
-    let Some(i) = a.paper_items1.iter().position(|&x| x == item_id).filter(|&i| i < 8) else {
+    let Some(i) = a.page_slot(item_id) else {
         return 0;
     };
     (1u64 << i).wrapping_shl(u32::from(lv).wrapping_sub(1).wrapping_mul(8))
@@ -207,7 +264,7 @@ pub fn on_ano_paper_use(w: &mut World, sid: SessionId, p: &mut Packet) -> HResul
     let paper = p.get_u8_at(3)?;
     p.get_u8_at(4)?;
     let slot = p.get_u32_at(5)?;
-    let k = w.session_pc(sid)?;
+    let Some(k) = unlocked_pc(w, sid)? else { return Ok(()) };
     let pc = w.pc_mut(k)?;
     let Some(item_id) = pc.inventory.get_item(slot).map(|i| i.id) else {
         return Ok(());
@@ -219,7 +276,7 @@ pub fn on_ano_paper_use(w: &mut World, sid: SessionId, p: &mut Packet) -> HResul
     let Some(d) = pc.another_papers.get_mut(&paper) else {
         return Ok(());
     };
-    if !a.paper_items1.contains(&item_id) {
+    if a.page_slot(item_id).is_none() {
         return Ok(());
     }
     let lv = lumeris_db::item::another::paper_lv(d.value);
@@ -257,7 +314,7 @@ pub fn compound_mask(lv: u8) -> u64 {
 pub fn on_ano_paper_compound(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult {
     let paper = p.get_u8_at(3)?;
     let slot = p.get_u32_at(4)?;
-    let k = w.session_pc(sid)?;
+    let Some(k) = unlocked_pc(w, sid)? else { return Ok(()) };
     let pc = w.pc(k)?;
     let Some(d) = pc.another_papers.get(&u32::from(paper)) else {
         return Ok(());

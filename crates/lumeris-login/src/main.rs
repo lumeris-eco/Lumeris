@@ -61,7 +61,31 @@ async fn main() -> Result<()> {
             println!("created account {user} (id {id})");
             return Ok(());
         }
-        _ => bail!("usage: lumeris-login [--config path] [--data-dir path] [create-account <user> [<password>]] (no password: read from stdin)"),
+        // prints the new codes; hand each one out once
+        [cmd, item, rest @ ..] if cmd == "create-ticket" && rest.len() <= 2 => {
+            let num = |i: usize, default: u32| rest.get(i).map_or(Ok(default), |v| v.parse::<u32>());
+            let (item_id, qty, n) = (item.parse::<u32>()?, num(0, 1)?, num(1, 1)?);
+            let qty = u16::try_from(qty).ok().filter(|&q| q > 0).context("count must be 1..=65535")?;
+            if !(1..=1000).contains(&n) {
+                bail!("number of tickets must be 1..=1000");
+            }
+            let items = ItemDb::load(&data_dir.join("DB"), cfg.db_encoding).context("loading DB/item*.csv")?;
+            if items.get(item_id).is_none() {
+                bail!("unknown item id {item_id}");
+            }
+            let mut made = Vec::new();
+            while made.len() < n as usize {
+                let codes: Vec<String> = (made.len()..n as usize).map(|_| ticket_code()).collect();
+                made.extend(db.create_item_tickets(&codes, item_id, qty).await?);
+            }
+            for c in made {
+                println!("{c}");
+            }
+            return Ok(());
+        }
+        _ => bail!(
+            "usage: lumeris-login [--config path] [--data-dir path] [create-account <user> [<password>]] (no password: read from stdin)\n       lumeris-login create-ticket <item id> [count] [number of tickets]"
+        ),
     }
 
     let items = ItemDb::load(&data_dir.join("DB"), cfg.db_encoding).context("loading DB/item*.csv")?;
@@ -75,4 +99,9 @@ async fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// A random 16-digit item ticket code.
+fn ticket_code() -> String {
+    format!("{:016}", rand::random_range(0..10_000_000_000_000_000u64))
 }

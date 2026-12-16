@@ -536,6 +536,75 @@ fn ring_rights_cannot_take_over() {
     assert!(!t.w.social.rings[&RingId(6)].is_member(cc));
 }
 
+/// Security: only the named member near the master can accept the master role, once; an election blocks
+/// handover and dissolution, and a candidate wins only with more than half of the members when the vote ends.
+#[test]
+fn ring_master_handover_and_election() {
+    use lumeris_db::bitmask::BitMask;
+    use lumeris_db::social::{MASTER_RIGHTS, MemberRef};
+    use ring::RingRefusal;
+    let mut t = tw();
+    let [a, b, c] = [0; 3].map(|_| add(&mut t, FIXTURE_MAP, 100, 100));
+    let far = add(&mut t, FIXTURE_MAP, 12000, 12000);
+    let [ca, cb, cc, cf] = [a, b, c, far].map(|p| char_of(&t, p.1));
+    let id = RingId(7);
+    let mut r = Ring { id, name: "R".into(), leader: ca, ..Ring::default() };
+    for (i, ch) in [ca, cb, cc, cf].into_iter().enumerate() {
+        r.members.insert(8 + i as i32, MemberRef { char_id: ch, name: format!("m{i}"), ..Default::default() });
+        r.rights.insert(8 + i as i32, BitMask { value: if i == 0 { MASTER_RIGHTS } else { 0 } });
+    }
+    t.w.social.rings.insert(id, r);
+    for p in [a, b, c, far] {
+        t.w.pc_mut(p.1).unwrap().ring_id = Some(id);
+    }
+    let now = chrono::NaiveDateTime::parse_from_str("2026-12-14 12:00:00", "%Y-%m-%d %H:%M:%S").unwrap();
+
+    // the far member is not offered; a non-master cannot offer
+    let near: Vec<CharId> = ring::nearby_members(&t.w, a.0).into_iter().map(|(c, _)| c).collect();
+    assert!(near.contains(&cb) && near.contains(&cc) && !near.contains(&cf) && !near.contains(&ca));
+    assert_eq!(ring::offer_leader(&mut t.w, a.0, cf, now), Err(RingRefusal::NoOffer));
+    assert_eq!(ring::offer_leader(&mut t.w, b.0, cc, now), Err(RingRefusal::NotMaster));
+    // the offer to B is accepted only by B, only before it lapses, and only once
+    assert_eq!(ring::offer_leader(&mut t.w, a.0, cb, now), Ok(()));
+    assert_eq!(ring::accept_leader(&mut t.w, c.0, now), Err(RingRefusal::NoOffer));
+    let late = now + chrono::TimeDelta::minutes(ring::OFFER_MINUTES);
+    assert_eq!(ring::accept_leader(&mut t.w, b.0, late), Err(RingRefusal::NoOffer));
+    assert_eq!(ring::accept_leader(&mut t.w, b.0, now), Ok(()));
+    assert_eq!(ring::accept_leader(&mut t.w, b.0, now), Err(RingRefusal::NoOffer));
+    let rg = &t.w.social.rings[&id];
+    assert_eq!((rg.leader, rg.rights[&8].value, rg.rights[&9].value), (cb, 0, MASTER_RIGHTS));
+
+    // C stands; nothing else changes while the vote runs
+    assert_eq!(ring::stand(&mut t.w, b.0, now), Err(RingRefusal::Done), "the master does not stand");
+    assert_eq!(ring::stand(&mut t.w, c.0, now), Ok(()));
+    assert_eq!(ring::stand(&mut t.w, a.0, now), Err(RingRefusal::Election));
+    assert_eq!(ring::disband(&mut t.w, b.0, now), Err(RingRefusal::Election));
+    assert_eq!(ring::offer_leader(&mut t.w, b.0, ca, now), Err(RingRefusal::Election));
+    assert_eq!(ring::vote(&mut t.w, c.0, now), Err(RingRefusal::Done), "the candidate does not vote");
+    assert_eq!(ring::vote(&mut t.w, a.0, now), Ok(()));
+    assert_eq!(ring::vote(&mut t.w, a.0, now), Err(RingRefusal::Done), "one vote per member");
+    // 2 of 4 agree: not a majority, so the election closes without a change
+    let end = now + chrono::TimeDelta::days(ring::ELECTION_DAYS);
+    ring::resolve_election(&mut t.w, id, end);
+    assert_eq!((t.w.social.rings[&id].leader, t.w.social.rings[&id].election.is_none()), (cb, true));
+
+    // a second election with 3 of 4 makes C master, but only once the time is up
+    assert_eq!(ring::stand(&mut t.w, c.0, now), Ok(()));
+    for p in [a, far] {
+        assert_eq!(ring::vote(&mut t.w, p.0, now), Ok(()));
+    }
+    ring::resolve_election(&mut t.w, id, end - chrono::TimeDelta::seconds(1));
+    assert_eq!(t.w.social.rings[&id].leader, cb);
+    ring::resolve_election(&mut t.w, id, end);
+    assert_eq!(t.w.social.rings[&id].leader, cc);
+
+    // only the master dissolves
+    assert_eq!(ring::disband(&mut t.w, a.0, end), Err(RingRefusal::NotMaster));
+    assert_eq!(ring::disband(&mut t.w, c.0, end), Ok(()));
+    assert!(!t.w.social.rings.contains_key(&id));
+    assert_eq!(t.w.pc(a.1).unwrap().ring_id, None);
+}
+
 #[test]
 fn whisper_to_non_partner_fails_through_link() {
     let (c, reply) = whisper_pochi(false);

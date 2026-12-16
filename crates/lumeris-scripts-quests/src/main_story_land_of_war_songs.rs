@@ -6,7 +6,9 @@ use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
 use lumeris_scripts::flags::MainStory;
 
-use crate::main_story::{self, E3, E4, E5, E6};
+use crate::main_story::{self, E3, E4, E5, E6, talk};
+
+mod dialog;
 
 const LEADER: u32 = 11001647;
 const STEIN: u32 = 11001609;
@@ -22,9 +24,6 @@ const EMIL_COMMAND: u32 = 11004831;
 pub const WEST_FORT_NIGHT: u32 = 50102000;
 /// Resistance Headquarter, where Titus sends the PC back on step #11.
 pub const RESISTANCE_HQ: u32 = 32053000;
-
-const LEADER_T: &str = "Resistance Leader";
-const STEIN_T: &str = "Doctor Stein";
 
 /// True once one of the three mission branches is finished.
 fn unlocked(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
@@ -46,81 +45,139 @@ pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
         (LEADER, 0) => {
             ctx.open_navi(E6.steps[0], 1)?;
             ctx.navi_quest_mark_up(E6.steps[0])?;
-            ctx.say_t(131, "Good, you made it back.$R;The DEM hold the land around us,$R;and we are planning to strike back.$R;$PBut we need Emil for it.$R;Doctor Stein may know where he went.$R;", LEADER_T)?;
+            talk(ctx, dialog::LEADER_CALL)?;
+            if ctx
+                .select("What will you do?", "", &["Of course I'll help"])
+                .await?
+                != 1
+            {
+                return Ok(true);
+            }
+            talk(ctx, dialog::LEADER_ROUNDUP)?;
             main_story::advance(ctx, &E6, 0)?;
         }
         (STEIN, 1) => {
-            ctx.say_t(131, "Emil? Hmm......$R;Last I heard, Belial was hiding$R;under Battleship Island.$R;$PTake him this message:$R;the Resistance is ready to move.$R;", STEIN_T)?;
+            talk(ctx, dialog::STEIN_LATE)?;
+            if ctx
+                .select(
+                    "What will you do?",
+                    "",
+                    &["Ask about Emil", "Come back later"],
+                )
+                .await?
+                != 1
+            {
+                return Ok(true);
+            }
+            let emil_route = main_story::done(ctx, &E3)? == E3.steps.len();
+            talk(
+                ctx,
+                if emil_route {
+                    dialog::STEIN_ASSISTANT
+                } else {
+                    dialog::STEIN_STRANGER
+                },
+            )?;
+            talk(ctx, dialog::STEIN_AGREE)?;
             main_story::advance(ctx, &E6, 1)?;
         }
         (BELIAL_ISLAND, 2 | 3) => belial_message(ctx).await?,
         (STEIN, 4) => {
-            ctx.say_t(131, "So Belial got the word, and Marsha too.$R;Good, good.$R;$PGo tell the leader.$R;He has a plan for tonight.$R;", STEIN_T)?;
+            talk(ctx, dialog::STEIN_HUNGRY)?;
             main_story::advance(ctx, &E6, 4)?;
         }
         (LEADER, 5) => {
-            ctx.say_t(131, "Everyone is gathering at West Fort tonight.$R;Emil, Titus, Marsha, Belial and R'lyeh$R;are waiting there.$R;", LEADER_T)?;
-            if ctx.select("Go to West Fort now?", "", &["Go", "Not yet"]).await? != 1 {
+            talk(ctx, dialog::MEETING)?;
+            if ctx
+                .select("What will you do?", "", &["Of course I'm in!"])
+                .await?
+                != 1
+            {
                 return Ok(true);
             }
             // security: the warp only follows when this very step is finished now
             if main_story::advance(ctx, &E6, 5)? {
+                talk(ctx, dialog::MEETING_END)?;
                 ctx.warp(WEST_FORT_NIGHT, 55, 90)?;
             }
         }
         (MARSHA_FORT, 6) => {
-            ctx.say_t(131, "There you are!$R;We got split up so fast back then......$R;$PI'm fine. Go see R'lyeh,$R;she has been worried about you.$R;", "Marsha")?;
+            talk(ctx, dialog::MARSHA_NIGHT)?;
             main_story::advance(ctx, &E6, 6)?;
         }
         (RLYEH_FORT, 7) => {
-            ctx.say_t(131, "......You are safe.$R;Good.$R;$PBelial is over by the wall.$R;", "R'lyeh")?;
+            talk(ctx, dialog::RLYEH_NIGHT)?;
             main_story::advance(ctx, &E6, 7)?;
         }
         (BELIAL_FORT, 8) => {
-            ctx.say_t(131, "Got your message, thanks.$R;Tomorrow we hit the DEM hard.$R;$PTitus and Emil are going over the plan.$R;", "Belial")?;
+            talk(ctx, dialog::BELIAL_NIGHT)?;
             main_story::advance(ctx, &E6, 8)?;
         }
         (TITUS_FORT, 9) => {
-            ctx.say_t(131, "The Resistance attacks on the surface.$R;While they draw the DEM out,$R;we go in through the tunnels below.$R;", "Titus")?;
-            ctx.say_npc_t(11004817, 131, "We'll reach the heart of their base$R;and get our friends out. Together!$R;", "Emil")?;
+            talk(ctx, dialog::TITUS_NIGHT)?;
             main_story::advance(ctx, &E6, 9)?;
         }
         (TITUS_FORT, 10) => {
-            ctx.say_t(131, "That's the plan.$R;Get some sleep, we move at dawn.$R;", "Titus")?;
-            if ctx.select("Sleep for tomorrow?", "", &["Sleep", "Not yet"]).await? != 1 {
+            talk(ctx, dialog::TITUS_LATE)?;
+            if ctx
+                .select(
+                    "What will you do?",
+                    "",
+                    &["Sleep", "Take a little more of a walk"],
+                )
+                .await?
+                != 1
+            {
+                talk(ctx, dialog::TITUS_WALK)?;
                 return Ok(true);
             }
             // security: the warp only follows when this very step is finished now
             if main_story::advance(ctx, &E6, 10)? {
+                talk(ctx, dialog::TITUS_SLEEP)?;
                 ctx.warp(RESISTANCE_HQ, 3, 6)?;
             }
         }
         (LEADER, 11) => {
-            ctx.say_t(131, "Morning. The operation begins.$R;Operation Land of War Songs!$R;$PEmil's team waits under$R;Battleship Island. Join them.$R;", LEADER_T)?;
+            talk(ctx, dialog::MORNING)?;
+            if ctx.select("Are you ready?", "", &["Yes", "No"]).await? != 1 {
+                talk(ctx, dialog::MORNING_NO)?;
+                return Ok(true);
+            }
+            talk(ctx, dialog::MORNING_YES)?;
             main_story::advance(ctx, &E6, 11)?;
         }
         (EMIL_ISLAND, 12) => {
-            ctx.say_t(131, "You came! The tunnel from here$R;runs under Old Acropolis.$R;$PWe meet again in the command room.$R;", "Emil")?;
+            talk(ctx, dialog::UNDERGROUND)?;
             main_story::advance(ctx, &E6, 12)?;
         }
         (EMIL_COMMAND, 13) => {
-            ctx.say_t(131, "This is the old command room.$R;The Mother Room is just beyond.$R;$PCatch your breath. Then we go in.$R;", "Emil")?;
+            talk(ctx, dialog::COMMAND_ROOM)?;
+            if ctx
+                .select("What will you do?", "", &["Leave it to me"])
+                .await?
+                != 1
+            {
+                return Ok(true);
+            }
+            talk(ctx, dialog::COMMAND_POSSESS)?;
             main_story::advance(ctx, &E6, 13)?;
         }
         (EMIL_COMMAND, 14) => {
-            ctx.say_t(131, "Ready?$R;", "Emil")?;
-            if ctx.select("Push into the Mother Room?", "", &["Go", "Not yet"]).await? != 1 {
+            talk(ctx, dialog::CHARGE)?;
+            // known gap: the field follows this talk at once in the original; the menu (options of the Demuropolis
+            // door) lets the PC get ready first
+            if ctx
+                .select("What will you do?", "", &["Charge in!", "Later"])
+                .await?
+                != 1
+            {
                 return Ok(true);
             }
-            if main_story::done(ctx, &E6)? != 14 {
-                return Ok(true);
-            }
-            ctx.say_t(131, "(Through the dark passages you fight past$R;the guardians of the base, one after another.)$R;$P(In the Mother Room you find your friends$R;holding on, and break them free.)$R;", " ")?;
-            ctx.say_t(131, "We did it!$R;Let's get back and tell the leader.$R;", "Emil")?;
+            // the story field runs the tunnels, Demuropolis and the Mother Room; its last kill finishes the step
             main_story::advance(ctx, &E6, 14)?;
         }
         (LEADER, 15) => {
-            ctx.say_t(131, "The operation worked.$R;The DEM are pulling back on every front.$R;$PYou have our thanks.$R;", LEADER_T)?;
+            talk(ctx, dialog::VICTORY)?;
             if main_story::advance(ctx, &E6, 15)? {
                 ctx.pc_mut(|pc| pc.c_mask.set_flag(MainStory::WorldInMotionDone, true))?;
             }
@@ -133,12 +190,21 @@ pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
 /// Belial under Battleship Island takes the message (step #3) and passes it on to Marsha himself (step #4).
 async fn belial_message(ctx: &mut ScriptCtx) -> ScriptResult {
     if main_story::done(ctx, &E6)? == 2 {
-        ctx.say_t(131, "A message from Stein?$R;......So it's time.$R;", "Belial")?;
+        let belial_route = main_story::done(ctx, &E4)? == E4.steps.len();
+        talk(
+            ctx,
+            if belial_route {
+                dialog::BELIAL_OWN_ROUTE
+            } else {
+                dialog::BELIAL_OTHER_ROUTE
+            },
+        )?;
+        talk(ctx, dialog::BELIAL_INTERRUPTED)?;
         main_story::advance(ctx, &E6, 2)?;
     }
     if main_story::done(ctx, &E6)? == 3 {
-        // no Marsha stands in Hell Desert, so Belial carries the message to her
-        ctx.say_t(131, "Marsha is out in the Hell Desert.$R;I'll make sure she hears it too.$R;$PGo back to Stein.$R;", "Belial")?;
+        // Marsha's West Acronia Plains scene has no placed NPC in the game data, so Belial carries the message to her
+        ctx.say_t(131, "Marsha is out on the West Acronia Plains.$R;I'll make sure she hears it too.$R;$PGo back to Stein.$R;", "Belial")?;
         main_story::advance(ctx, &E6, 3)?;
     }
     Ok(())

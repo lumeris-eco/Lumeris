@@ -11,6 +11,8 @@ pub struct Another {
     pub kind: u8,
     pub lv: u8,
     pub paper_items1: [u32; 8],
+    /// Alternative pages for the same 8 slots, checked before `paper_items1`; all 0 when the paper has none.
+    pub paper_items2: [u32; 8],
     pub request_item1: u32,
     pub request_item2: u32,
     pub str: u16,
@@ -32,7 +34,22 @@ pub struct Another {
     pub hit_ranged_add: u16,
     pub avoid_melee_add: u16,
     pub avoid_ranged_add: u16,
-    // unused columns (name, second paper item list, awake skill id and max level, skills) are still validated
+    /// The awake skill (id, max level at this paper level).
+    pub awake_skill: (u32, u8),
+    /// The skills usable while awake, (id, max level); unused slots are (0, 0).
+    pub skills: [(u32, u8); 5],
+    // the name column is still validated but unused
+}
+
+impl Another {
+    /// Slot (0..8) that `item_id` fills on this paper: the second list first, then the first.
+    pub fn page_slot(&self, item_id: u32) -> Option<usize> {
+        if item_id == 0 {
+            return None;
+        }
+        let find = |l: &[u32; 8]| l.iter().position(|&x| x == item_id);
+        find(&self.paper_items2).or_else(|| find(&self.paper_items1))
+    }
 }
 
 /// Paper id -> its levels in file order.
@@ -51,16 +68,14 @@ fn parse_row(f: &[&str]) -> Result<Another, String> {
     for (k, v) in a.paper_items1.iter_mut().enumerate() {
         *v = num(f, 5 + k)?;
     }
-    for c in 13..21 {
-        num::<u32>(f, c)?;
+    for (k, v) in a.paper_items2.iter_mut().enumerate() {
+        *v = num(f, 13 + k)?;
     }
     a.request_item1 = num(f, 21)?;
     a.request_item2 = num(f, 22)?;
-    num::<u32>(f, 23)?;
-    num::<u8>(f, 24)?;
-    for k in 0..5 {
-        num::<u32>(f, 25 + 2 * k)?;
-        num::<u8>(f, 26 + 2 * k)?;
+    a.awake_skill = (num(f, 23)?, num(f, 24)?);
+    for (k, v) in a.skills.iter_mut().enumerate() {
+        *v = (num(f, 25 + 2 * k)?, num(f, 26 + 2 * k)?);
     }
     [a.str, a.mag, a.vit, a.dex, a.agi, a.ing] = [
         num(f, 35)?,

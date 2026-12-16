@@ -158,85 +158,63 @@ pub const HONEST_MAN: EventDef = event_def(11000074, "Script.M10023000.S11000074
 
 // ---- Uptown: Item Boxes (12001024-12001031) ----------------------------------------------------------------------
 
-/// The badge item box offers the Emil and Bronze Badge slots; neither gives anything.
-fn badge_box(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move {
-        ctx.play_sound(2559, false, 100, 50)?;
-        ctx.say_npc_t(0, 65535, "What amazing item could it be?$R;What an exciting item box!$R;", " ")?;
-        match ctx.select("Which badge to insert?", "", &["Emil Badge", "Bronze Badge", "Not interested"]).await? {
-            1 => {
-                ctx.say_npc_t(0, 65535, "Not yet implemented$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "No Bronze Badge!$R;", " ")
-            }
-            2 => {
-                ctx.say_npc_t(0, 65535, "Not yet implemented$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "No Emil Badge!$R;", " ")
-            }
-            _ => Ok(()),
-        }
-    })
-}
 
-/// Item Box (12001024), Uptown (map 10023000): badge item box, not in service.
-pub const ITEM_BOX_1024: EventDef = event_def(12001024, "Script.M10023000.S12001024", EventKind::Npc, badge_box);
-/// Item Box (12001025), Uptown (map 10023000): badge item box, not in service.
-pub const ITEM_BOX_1025: EventDef = event_def(12001025, "Script.M10023000.S12001025", EventKind::Npc, badge_box);
-/// Item Box (12001026), Uptown (map 10023000): badge item box, not in service.
-pub const ITEM_BOX_1026: EventDef = event_def(12001026, "Script.M10023000.S12001026", EventKind::Npc, badge_box);
-/// Item Box (12001027), Uptown (map 10023000): badge item box, not in service.
-pub const ITEM_BOX_1027: EventDef = event_def(12001027, "Script.M10023000.S12001027", EventKind::Npc, badge_box);
-/// Item Box (12001028), Uptown (map 10023000): badge item box, not in service.
-pub const ITEM_BOX_1028: EventDef = event_def(12001028, "Script.M10023000.S12001028", EventKind::Npc, badge_box);
-/// Item Box (12001029), Uptown (map 10023000): badge item box, not in service.
-pub const ITEM_BOX_1029: EventDef = event_def(12001029, "Script.M10023000.S12001029", EventKind::Npc, badge_box);
-/// Item Box (12001030), Uptown (map 10023000): badge item box, not in service.
-pub const ITEM_BOX_1030: EventDef = event_def(12001030, "Script.M10023000.S12001030", EventKind::Npc, badge_box);
-/// Item Box (12001031), Uptown (map 10023000): badge item box, not in service.
-pub const ITEM_BOX_1031: EventDef = event_def(12001031, "Script.M10023000.S12001031", EventKind::Npc, badge_box);
+/// Item Box (12001024), Uptown (map 10023000): badge item box: an Emil or Bronze Badge buys one draw.
+pub const ITEM_BOX_1024: EventDef = event_def(12001024, "Script.M10023000.S12001024", EventKind::Npc, lumeris_scripts::bases::badge_item_box);
+/// Item Box (12001025), Uptown (map 10023000): badge item box: an Emil or Bronze Badge buys one draw.
+pub const ITEM_BOX_1025: EventDef = event_def(12001025, "Script.M10023000.S12001025", EventKind::Npc, lumeris_scripts::bases::badge_item_box);
+/// Item Box (12001026), Uptown (map 10023000): badge item box: an Emil or Bronze Badge buys one draw.
+pub const ITEM_BOX_1026: EventDef = event_def(12001026, "Script.M10023000.S12001026", EventKind::Npc, lumeris_scripts::bases::badge_item_box);
+/// Item Box (12001027), Uptown (map 10023000): badge item box: an Emil or Bronze Badge buys one draw.
+pub const ITEM_BOX_1027: EventDef = event_def(12001027, "Script.M10023000.S12001027", EventKind::Npc, lumeris_scripts::bases::badge_item_box);
+/// Item Box (12001028), Uptown (map 10023000): badge item box: an Emil or Bronze Badge buys one draw.
+pub const ITEM_BOX_1028: EventDef = event_def(12001028, "Script.M10023000.S12001028", EventKind::Npc, lumeris_scripts::bases::badge_item_box);
+/// Item Box (12001029), Uptown (map 10023000): badge item box: an Emil or Bronze Badge buys one draw.
+pub const ITEM_BOX_1029: EventDef = event_def(12001029, "Script.M10023000.S12001029", EventKind::Npc, lumeris_scripts::bases::badge_item_box);
+/// Item Box (12001030), Uptown (map 10023000): badge item box: an Emil or Bronze Badge buys one draw.
+pub const ITEM_BOX_1030: EventDef = event_def(12001030, "Script.M10023000.S12001030", EventKind::Npc, lumeris_scripts::bases::badge_item_box);
+/// Item Box (12001031), Uptown (map 10023000): badge item box: an Emil or Bronze Badge buys one draw.
+pub const ITEM_BOX_1031: EventDef = event_def(12001031, "Script.M10023000.S12001031", EventKind::Npc, lumeris_scripts::bases::badge_item_box);
 
 // ---- Uptown: Item Ticket Exchange Machines (12001032-12001039, 12001052) ------------------------------------------
 
-/// The ticket exchange itself is not offered: the machine explains itself and reports a wrong number.
+/// The ticket machine: exchanges an item ticket number for its item, or explains itself.
 fn ticket_exchanger(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
         ctx.play_sound(2559, false, 100, 50)?;
         match ctx.select("Welcome", "", &["Exchange Item Ticket", "View Instructions", "Nothing"]).await? {
-            1 => {
-                ctx.say_npc_t(0, 65535, "Wait a moment!$R;Before exchanging, please confirm$R;weight/volume/quantity carried,$R;exchange in the lightest state possible.$R;$RItems that cannot be received because$R;weight/volume/quantity exceeds the limit$R;will NOT have their item tickets restored,$R;please be careful!$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "Not yet implemented$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "Incorrect number entered!$R;$RPlease enter the number again.$R;", " ")
-            }
+            1 => lumeris_scripts::bases::exchange_item_ticket(ctx).await,
             2 => ctx.say_npc_t(0, 65535, "The 'Item Ticket Exchange Machine' uses 'Item Tickets'$R;to exchange for the items written on them.$R;$PInsert the item ticket you have$R;into the red arrow slot above,$R;being careful not to bend it.$R;$PThen enter the 'number' printed on the ticket,$R;and finally collect your item$R;from the glass box inside the machine.$R;", " "),
             _ => Ok(()),
         }
     })
 }
 
-/// Item Ticket Exchange Machine (12001032), Uptown (map 10023000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001032), Uptown (map 10023000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1032: EventDef =
     event_def(12001032, "Script.M10023000.S12001032", EventKind::Npc, ticket_exchanger);
-/// Item Ticket Exchange Machine (12001033), Uptown (map 10023000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001033), Uptown (map 10023000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1033: EventDef =
     event_def(12001033, "Script.M10023000.S12001033", EventKind::Npc, ticket_exchanger);
-/// Item Ticket Exchange Machine (12001034), Uptown (map 10023000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001034), Uptown (map 10023000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1034: EventDef =
     event_def(12001034, "Script.M10023000.S12001034", EventKind::Npc, ticket_exchanger);
-/// Item Ticket Exchange Machine (12001035), Uptown (map 10023000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001035), Uptown (map 10023000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1035: EventDef =
     event_def(12001035, "Script.M10023000.S12001035", EventKind::Npc, ticket_exchanger);
-/// Item Ticket Exchange Machine (12001036), Uptown (map 10023000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001036), Uptown (map 10023000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1036: EventDef =
     event_def(12001036, "Script.M10023000.S12001036", EventKind::Npc, ticket_exchanger);
-/// Item Ticket Exchange Machine (12001037), Uptown (map 10023000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001037), Uptown (map 10023000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1037: EventDef =
     event_def(12001037, "Script.M10023000.S12001037", EventKind::Npc, ticket_exchanger);
-/// Item Ticket Exchange Machine (12001038), Uptown (map 10023000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001038), Uptown (map 10023000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1038: EventDef =
     event_def(12001038, "Script.M10023000.S12001038", EventKind::Npc, ticket_exchanger);
-/// Item Ticket Exchange Machine (12001039), Uptown (map 10023000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001039), Uptown (map 10023000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1039: EventDef =
     event_def(12001039, "Script.M10023000.S12001039", EventKind::Npc, ticket_exchanger);
-/// Item Ticket Exchange Machine (12001052), Uptown (map 10023000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001052), Uptown (map 10023000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1052: EventDef =
     event_def(12001052, "Script.M10023000.S12001052", EventKind::Npc, ticket_exchanger);
 

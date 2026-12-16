@@ -222,7 +222,6 @@ fn merchant_steward(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 /// The Merchant introduction for novices; accepting the test hands over the letter.
 async fn merchant_intro(ctx: &mut ScriptCtx) -> ScriptResult {
-    ctx.say_npc_t(0, 0, "Please note$R;Most BP system skills are currently not implemented$R;Cannot guarantee skill usage is problem-free$R;Likewise, related quests cannot be guaranteed$R;Please choose merchant job change carefully?$R;", "Mysterious Voice")?;
     ctx.say_t(131, "I am the Merchant Headmaster who manages the Merchant Guild.$R;$PAh, you haven't joined the guild yet.$R;$PHow about it?$R;Want to become a 'Merchant'?$R;", MERCHANT)?;
     let mut selection = ctx.select("What do you want to do?", "", &MERCHANT_INTRO_OPTIONS).await?;
     while selection != 4 {
@@ -340,7 +339,8 @@ async fn advanced_talk(ctx: &mut ScriptCtx) -> ScriptResult {
         return ctx.say(131, "Ah, you've actually become a 'Gambler'.$R;$PSince you've already become a gambler, nothing to do.$R;$RMake sure to live an honest life$R;");
     }
     match ctx.select("What would you like to do?", "", &["Quest counter", "Buy Faist entry permit", "Nothing."]).await? {
-        1 => ctx.say_npc_t(0, 0, "Currently not implemented$R;", " "),
+        // the guild's own quest counter (group 42), as in the menu before the advance
+        1 => ctx.handle_quest(42).await,
         2 => {
             ctx.open_shop_buy(186).await?;
             ctx.say(131, FAIST_BRANCH)

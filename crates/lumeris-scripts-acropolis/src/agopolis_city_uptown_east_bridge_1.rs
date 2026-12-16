@@ -232,24 +232,20 @@ async fn item_box(ctx: &mut ScriptCtx, medal: u32, offer: &str, missing: &str, g
 
 // ---- Uptown East Drawbridge: Item Ticket Exchanger (12001016, 12001017) -----------------------------------------
 
-/// Item Ticket Exchanger (12001016), Uptown East Drawbridge (map 10023100): explains the ticket machine.
+/// Item Ticket Exchanger (12001016), Uptown East Drawbridge (map 10023100): exchanges item tickets.
 pub const TICKET_EXCHANGER_1: EventDef =
     event_def(12001016, "Script.M10023100.S12001016", EventKind::Npc, item_ticket_exchanger);
 
-/// Item Ticket Exchanger (12001017), Uptown East Drawbridge (map 10023100): explains the ticket machine.
+/// Item Ticket Exchanger (12001017), Uptown East Drawbridge (map 10023100): exchanges item tickets.
 pub const TICKET_EXCHANGER_2: EventDef =
     event_def(12001017, "Script.M10023100.S12001017", EventKind::Npc, item_ticket_exchanger);
 
-/// The ticket machine: the exchange itself has no input window, so it only explains.
+/// The ticket machine: exchanges an item ticket number for its item, or explains itself.
 fn item_ticket_exchanger(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
         ctx.play_sound(2559, false, 100, 50)?;
         match ctx.select("Welcome", "", &["Exchange Item Ticket", "View Instructions", "Nothing"]).await? {
-            1 => {
-                ctx.say_npc_t(0, 65535, "Wait a moment!$R;Before exchanging, please confirm$R;weight/volume/quantity carried,$R;exchange in the lightest state possible.$R;$RItems that cannot be received because$R;weight/volume/quantity exceeds the limit$R;will NOT have their item tickets restored,$R;please be careful!$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "Not yet implemented$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "Incorrect number entered!$R;$RPlease enter the number again.$R;", " ")
-            }
+            1 => lumeris_scripts::bases::exchange_item_ticket(ctx).await,
             2 => ctx.say_npc_t(0, 65535, "The 'Item Ticket Exchange Machine' uses 'Item Tickets'$R;to exchange for the items written on them.$R;$PInsert the item ticket you have$R;into the red arrow slot above,$R;being careful not to bend it.$R;$PThen enter the 'number' printed on the ticket,$R;and finally collect your item$R;from the glass box inside the machine.$R;", " "),
             _ => Ok(()),
         }

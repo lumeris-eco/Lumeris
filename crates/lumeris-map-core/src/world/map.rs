@@ -57,6 +57,8 @@ pub struct MapInstance {
     pub auto_dispose: bool,
     /// Set, never read.
     pub resurrection_limit: u32,
+    /// Story field level sync: the stats of a PC on this map count at most this base level; 0 = none.
+    pub level_sync: u8,
 }
 
 /// A hosted map. Instances are maps too.

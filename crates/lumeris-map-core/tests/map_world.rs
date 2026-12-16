@@ -198,7 +198,7 @@ fn p5_another_mob_appear() {
 fn another_mob_delete() {
     assert_eq!(
         pa::actor_delete(pa::ANOTHER_MOB_DELETE, 110001),
-        h("09 19 00 01 AD B1")
+        h("23 29 00 01 AD B1")
     );
 }
 

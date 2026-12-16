@@ -317,13 +317,11 @@ fn item_box(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     })
 }
 
-/// Item Ticket Exchanger (12001012), Uptown West Drawbridge (map 10023200): explains item tickets; the exchange
-/// itself is not available.
+/// Item Ticket Exchanger (12001012), Uptown West Drawbridge (map 10023200): exchanges item tickets.
 pub const ITEM_TICKET_EXCHANGER_1: EventDef =
     event_def(12001012, "Script.M10023200.S12001012", EventKind::Npc, item_ticket_exchanger);
 
-/// Item Ticket Exchanger (12001013), Uptown West Drawbridge (map 10023200): explains item tickets; the exchange
-/// itself is not available.
+/// Item Ticket Exchanger (12001013), Uptown West Drawbridge (map 10023200): exchanges item tickets.
 pub const ITEM_TICKET_EXCHANGER_2: EventDef =
     event_def(12001013, "Script.M10023200.S12001013", EventKind::Npc, item_ticket_exchanger);
 
@@ -331,11 +329,7 @@ fn item_ticket_exchanger(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
         ctx.play_sound(2559, false, 100, 50)?;
         match ctx.select("Welcome", "", &["Exchange Item Ticket", "View Instructions", "Nothing"]).await? {
-            1 => {
-                ctx.say_npc_t(0, 65535, "Wait a moment!$R;Before exchanging, please confirm$R;weight/volume/quantity carried,$R;exchange in the lightest state possible.$R;$RItems that cannot be received because$R;weight/volume/quantity exceeds the limit$R;will NOT have their item tickets restored,$R;please be careful!$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "Not yet implemented$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "Incorrect number entered!$R;$RPlease enter the number again.$R;", " ")
-            }
+            1 => lumeris_scripts::bases::exchange_item_ticket(ctx).await,
             2 => ctx.say_npc_t(0, 65535, "The 'Item Ticket Exchange Machine' uses 'Item Tickets'$R;to exchange for the items written on them.$R;$PInsert the item ticket you have$R;into the red arrow slot above,$R;being careful not to bend it.$R;$PThen enter the 'number' printed on the ticket,$R;and finally collect your item$R;from the glass box inside the machine.$R;", " "),
             _ => Ok(()),
         }

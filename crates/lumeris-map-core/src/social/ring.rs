@@ -5,7 +5,8 @@ use std::sync::Arc;
 use futures::future::BoxFuture;
 use lumeris_db::bitmask::BitMask;
 use lumeris_db::ids::{ActorKey, CharId, RingId};
-use lumeris_db::social::{Ring, RingRight};
+use chrono::{NaiveDateTime, TimeDelta};
+use lumeris_db::social::{Ring, RingElection, RingRight};
 use lumeris_lib::Packet;
 
 use super::{find_client, me, member_ref, social_mut};
@@ -17,6 +18,7 @@ use crate::packets::social::{chat as cpk, party as ppk, ring as pk};
 use crate::server::{Server, StepKind};
 use crate::world::World;
 use crate::world::broadcast::broadcast;
+use crate::world::spatial::get_actors_area;
 
 /// Reasons of `delete_member` (the reason field of the ring quit packet).
 pub const DISSOLVE: i32 = 1;
@@ -437,6 +439,7 @@ pub fn get_ring(w: &mut World, sid: SessionId, c: CharId) {
 pub fn player_online(w: &mut World, pc: CharId) {
     let Some((_, k)) = find_client(w, pc) else { return };
     let Some(id) = w.pc(k).ok().and_then(|p| p.ring_id) else { return };
+    resolve_election(w, id, crate::partner::now());
     let Some(idx) = w.social.rings.get(&id).map(|r| r.index_of(pc)) else { return };
     if idx < 0 {
         if let Ok(p) = w.pc_mut(k) {
@@ -461,4 +464,190 @@ pub fn player_offline(w: &mut World, pc: CharId) {
             w.send(s, ppk::party_member_state(idx as u32, pc.0, false));
         }
     }
+}
+
+// ---- Master handover, election and dissolution at the ring manager -------------------------------------------
+
+/// How long a master election runs.
+pub const ELECTION_DAYS: i64 = 3;
+/// How long a master handover offer waits for the member to accept it.
+pub const OFFER_MINUTES: i64 = 5;
+/// How near (in map units) a member must stand to be offered the master role.
+const OFFER_RANGE: i16 = 1000;
+
+/// Why a ring manager request was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RingRefusal {
+    /// not in a ring
+    NoRing,
+    /// the request needs the master
+    NotMaster,
+    /// an election is running
+    Election,
+    /// no election is running
+    NoElection,
+    /// already the candidate or already voted
+    Done,
+    /// the member is not near, or no offer waits for this PC
+    NoOffer,
+}
+
+/// The running election of the session's ring, as the ring manager shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElectionView {
+    pub candidate: String,
+    pub ends: NaiveDateTime,
+    pub mine: bool,
+    pub voted: bool,
+}
+
+/// Makes member `c` master of ring `id`, tells the online members and saves. False when `c` is not a member or
+/// already master.
+pub fn set_leader(w: &mut World, id: RingId, c: CharId) -> bool {
+    let Some(r) = w.social.rings.get_mut(&id) else { return false };
+    let old = r.leader;
+    if !r.set_leader(c) {
+        return false;
+    }
+    w.social.ring_leader_offers.remove(&id);
+    let rows = [old, c].map(|x| (x.0, rights(w, id, x).value));
+    for (_, _, s, _) in online(w, id) {
+        for (cid, right) in rows {
+            w.send(s, pk::ring_right_update(cid, right));
+        }
+    }
+    for x in [old, c] {
+        if let Some((_, k)) = find_client(w, x) {
+            broadcast(w, EventType::RingNameUpdate, None, k, true);
+        }
+    }
+    save(w, id, true);
+    true
+}
+
+/// Closes the election of ring `id` once its time is up: a won election makes the candidate master.
+pub fn resolve_election(w: &mut World, id: RingId, now: NaiveDateTime) {
+    let Some(r) = w.social.rings.get_mut(&id) else { return };
+    let Some(cand) = r.election.as_ref().filter(|e| now >= e.ends).map(|e| e.candidate) else { return };
+    let won = r.election_won();
+    r.election = None;
+    if !(won && set_leader(w, id, cand)) {
+        save(w, id, false);
+    }
+}
+
+/// The session's char and ring, with a finished election closed first.
+fn my_ring_now(w: &mut World, sid: SessionId, now: NaiveDateTime) -> Result<(CharId, RingId), RingRefusal> {
+    let (_, id) = my_ring(w, sid).ok_or(RingRefusal::NoRing)?;
+    resolve_election(w, id, now);
+    my_ring(w, sid).ok_or(RingRefusal::NoRing)
+}
+
+/// True when the session's PC is the master of its ring.
+pub fn is_master(w: &World, sid: SessionId) -> bool {
+    my_ring(w, sid).is_some_and(|(c, id)| w.social.rings.get(&id).is_some_and(|r| r.leader == c))
+}
+
+/// The running election of the session's ring, if any.
+pub fn election_view(w: &mut World, sid: SessionId, now: NaiveDateTime) -> Option<ElectionView> {
+    let (c, id) = my_ring_now(w, sid, now).ok()?;
+    let r = w.social.rings.get(&id)?;
+    let e = r.election.as_ref()?;
+    Some(ElectionView {
+        candidate: r.get_member(e.candidate).map_or_else(String::new, |m| m.name.clone()),
+        ends: e.ends,
+        mine: e.candidate == c,
+        voted: e.votes.contains(&c),
+    })
+}
+
+/// Dissolves the session's ring; only its master may, and not while an election runs.
+pub fn disband(w: &mut World, sid: SessionId, now: NaiveDateTime) -> Result<(), RingRefusal> {
+    let (c, id) = my_ring_now(w, sid, now)?;
+    let r = w.social.rings.get(&id).ok_or(RingRefusal::NoRing)?;
+    if r.leader != c {
+        return Err(RingRefusal::NotMaster);
+    }
+    if r.election.is_some() {
+        return Err(RingRefusal::Election);
+    }
+    w.social.ring_leader_offers.remove(&id);
+    ring_dismiss(w, id);
+    Ok(())
+}
+
+/// Members of the session's ring standing near the master (the master excluded): who may be offered the role.
+pub fn nearby_members(w: &World, sid: SessionId) -> Vec<(CharId, String)> {
+    let Some((c, id)) = my_ring(w, sid) else { return Vec::new() };
+    let Ok(k) = w.session_pc(sid) else { return Vec::new() };
+    let near = get_actors_area(w, k, OFFER_RANGE, false, false);
+    online(w, id)
+        .into_iter()
+        .filter(|&(_, mc, _, mk)| mc != c && near.contains(&mk))
+        .filter_map(|(_, mc, _, _)| Some((mc, w.social.rings.get(&id)?.get_member(mc)?.name.clone())))
+        .collect()
+}
+
+/// The master offers its role to member `target`, who must stand near; the member accepts at the ring manager.
+pub fn offer_leader(w: &mut World, sid: SessionId, target: CharId, now: NaiveDateTime) -> Result<(), RingRefusal> {
+    let (c, id) = my_ring_now(w, sid, now)?;
+    let r = w.social.rings.get(&id).ok_or(RingRefusal::NoRing)?;
+    if r.leader != c {
+        return Err(RingRefusal::NotMaster);
+    }
+    if r.election.is_some() {
+        return Err(RingRefusal::Election);
+    }
+    // security: the member is checked again here, so a member who left or walked away since the list cannot be named
+    if !nearby_members(w, sid).iter().any(|&(m, _)| m == target) {
+        return Err(RingRefusal::NoOffer);
+    }
+    w.social.ring_leader_offers.insert(id, (target, now + TimeDelta::minutes(OFFER_MINUTES)));
+    Ok(())
+}
+
+/// True when a handover offer waits for the session's PC.
+pub fn has_offer(w: &World, sid: SessionId, now: NaiveDateTime) -> bool {
+    my_ring(w, sid).is_some_and(|(c, id)| {
+        w.social.ring_leader_offers.get(&id).is_some_and(|&(t, until)| t == c && now < until)
+    })
+}
+
+/// The offered member accepts and becomes master.
+pub fn accept_leader(w: &mut World, sid: SessionId, now: NaiveDateTime) -> Result<(), RingRefusal> {
+    let (c, id) = my_ring_now(w, sid, now)?;
+    // security: the offer is taken in the same step as the change, so it is used once and only by the member named
+    if !has_offer(w, sid, now) || w.social.rings.get(&id).is_some_and(|r| r.election.is_some()) {
+        return Err(RingRefusal::NoOffer);
+    }
+    w.social.ring_leader_offers.remove(&id);
+    if set_leader(w, id, c) { Ok(()) } else { Err(RingRefusal::NoOffer) }
+}
+
+/// A member who is not master stands for master; the vote runs [`ELECTION_DAYS`] days.
+pub fn stand(w: &mut World, sid: SessionId, now: NaiveDateTime) -> Result<(), RingRefusal> {
+    let (c, id) = my_ring_now(w, sid, now)?;
+    let r = w.social.rings.get_mut(&id).ok_or(RingRefusal::NoRing)?;
+    if r.election.is_some() {
+        return Err(RingRefusal::Election);
+    }
+    if r.leader == c {
+        return Err(RingRefusal::Done);
+    }
+    r.election = Some(RingElection { candidate: c, ends: now + TimeDelta::days(ELECTION_DAYS), votes: Default::default() });
+    w.social.ring_leader_offers.remove(&id);
+    save(w, id, false);
+    Ok(())
+}
+
+/// A member agrees with the running election's candidate.
+pub fn vote(w: &mut World, sid: SessionId, now: NaiveDateTime) -> Result<(), RingRefusal> {
+    let (c, id) = my_ring_now(w, sid, now)?;
+    let r = w.social.rings.get_mut(&id).ok_or(RingRefusal::NoRing)?;
+    let e = r.election.as_mut().ok_or(RingRefusal::NoElection)?;
+    if e.candidate == c || !e.votes.insert(c) {
+        return Err(RingRefusal::Done);
+    }
+    save(w, id, false);
+    Ok(())
 }

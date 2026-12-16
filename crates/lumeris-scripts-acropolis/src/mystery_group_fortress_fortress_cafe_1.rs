@@ -40,6 +40,9 @@ pub const CAFE_OWNER: EventDef = EventDef {
 
 fn cafe_owner(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         let opts = ["Buy", "Sell", "Quest Counter", "Receive Information", "Do Nothing"];
         match ctx.select("...Don't cause trouble in the shop", "", &opts).await? {
             1 => {
@@ -504,6 +507,9 @@ pub const OFFICER_BRU: EventDef = EventDef {
 
 fn officer_bru(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
         let (handed, delivering_mask, got_mask, medicine_handed, delivering_medicine) = ctx.pc_mut(|pc| {
             let c = &pc.c_mask;
             (

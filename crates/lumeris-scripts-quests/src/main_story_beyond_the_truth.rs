@@ -1,16 +1,20 @@
 //! Beyond the Truth (Main Story chapter 3, navi event 7). Steps and progress: [`crate::main_story`] (navigator event 7).
 //!
 //! Opens once World in Motion is finished. The PC follows Titus to the Titania World, repairs the flying castle,
-//! gathers the gifts of the three worlds to revive Tita, then learns Emil's past from Emil Dragon in Whale Rock.
-//! Steps without an NPC run on the event at the navi spot: the El Ciel lower-layer portal (transfer room), the
-//! El Ciel tower lobby cell and Emil's House. Several steps in a row on the same event run in one visit.
+//! gathers the gift items with one of three pairs (a route picked at 10010620) to revive Tita, then learns Emil's past
+//! from Emil Dragon in Whale Rock. Steps without an NPC run on the event at the navi spot: the El Ciel lower-layer
+//! portal (transfer room), the El Ciel tower lobby cell and Emil's House. Several steps in a row on the same event run
+//! in one visit. The dialog of every step is in [`dialog`].
 
 use futures::future::BoxFuture;
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
 use lumeris_scripts::flags::MainStory;
 
-use crate::main_story::{self, E7};
+use crate::main_story::{self, E7, Page, talk};
+use crate::main_story_rewards::rule;
+
+mod dialog;
 
 const MERCENARY: u32 = 11002338;
 const LEADER: u32 = 11001647;
@@ -53,116 +57,38 @@ const ANIMAL_WASTE: u32 = 10015350;
 const FLUFFY_COTTON: u32 = 10019651;
 const SPORANGIUM: u32 = 10082900;
 
-/// One step: the events that run it, the speaker and line, and for a hand-in step the items taken and the line
-/// after the take.
+/// The gift hunt (10010630-10010680): three routes of two steps each, the first at this step index. The PC plays
+/// only the route picked at 10010620; the steps of the others are passed over.
+const ROUTES: usize = 24;
+
+/// One step: the events that run it and its scene.
 struct Step {
     events: &'static [u32],
-    who: &'static str,
-    text: &'static str,
-    items: &'static [(u32, u16)],
-    after: &'static str,
+    beats: &'static [Beat],
 }
 
-const fn talk(events: &'static [u32], who: &'static str, text: &'static str) -> Step {
-    Step { events, who, text, items: &[], after: "" }
+/// One part of a step's scene, played in order; the step moves on once every part has run.
+enum Beat {
+    /// Dialog pages.
+    Say(&'static [Page]),
+    /// A menu: the first option plays `yes` and goes on, any other plays `no` and ends the visit.
+    Ask {
+        q: &'static str,
+        opts: &'static [&'static str],
+        yes: &'static [Page],
+        no: &'static [Page],
+    },
+    /// The menu of the gift hunt route: each option plays its reply; the steps of the other routes are passed over.
+    Route {
+        q: &'static str,
+        opts: [&'static str; 3],
+        replies: [&'static [Page]; 3],
+    },
+    /// Ends the visit with the pages (or a plain line when empty) unless the PC holds the items.
+    Need(&'static [(u32, u16)], &'static [Page]),
+    /// Takes the items, or ends the visit as [`Beat::Need`] does.
+    Hand(&'static [(u32, u16)], &'static [Page]),
 }
-
-const fn hand_in(
-    events: &'static [u32],
-    who: &'static str,
-    text: &'static str,
-    items: &'static [(u32, u16)],
-    after: &'static str,
-) -> Step {
-    Step { events, who, text, items, after }
-}
-
-const DRAGON: &str = "Titania Dragon";
-
-static STEPS: [Step; 46] = [
-    talk(&[MERCENARY], "Dominion Mercenary", "The DEM have pulled back, for now.$R;$PThe Resistance Leader was asking for you.$R;He is at the Resistance HQ in West Fort.$R;"),
-    talk(&[LEADER], "Resistance Leader", "Titus went back to the Titania World.$R;He wants to bring his sister Tita back.$R;$PMarsha waits on Sky Tower Island$R;of the Titania World. Go with her.$R;"),
-    talk(&[MARSHA_TOWER], "Marsha", "There you are! The ship is ready.$R;Titus went ahead to the ECO Town Ruins.$R;$PCome aboard, let's follow him!$R;"),
-    talk(&[TITUS], "Titus", "You followed me all the way here?$R;$PI am looking for a way to revive Tita.$R;The people of El Ciel keep old records.$R;Ask there.$R;"),
-    talk(&[OLD_MAN], "Old Man", "Records of bringing back the dead?$R;$PThe soldiers know where they are kept.$R;Ask the El Ciel Soldier on the east road.$R;"),
-    talk(&[SOLDIER], "El Ciel Soldier", "The records? I can't leave my post.$R;$PI haven't eaten all day, though......$R;Bring me something good$R;and I might remember.$R;"),
-    hand_in(
-        &[SOLDIER],
-        "El Ciel Soldier",
-        "Two Fluffy Meat and$R;two Karafuru Mushroom.$R;That would make a fine meal.$R;",
-        &[(FLUFFY_MEAT, 2), (KARAFURU_MUSHROOM, 2)],
-        "That hit the spot!$R;$PThe records went to Lily's facility$R;by the Island of the Ocean.$R;Marsha should know the way.$R;",
-    ),
-    talk(&[MARSHA_OCEAN], "Marsha", "This is the Island of the Ocean.$R;Lily's facility should be close.$R;$PLet's ask the Guide to the Domain.$R;"),
-    talk(&[GUIDE], "Guide to the Domain", "Lily's facility lies beyond.$R;$P(Lily shows you the records: a flying castle$R;once carried souls between the worlds.)$R;$PMarsha waits on Sky Tower Island.$R;"),
-    talk(&[MARSHA_SKY], "Marsha", "A flying castle?$R;Something that old needs fixing first.$R;$PThe records were copied to a place$R;that keeps knowledge. Ask there.$R;"),
-    talk(&[IRRITATED_MAN], "Irritated Man", "Flying castles? Ugh......$R;$PFine. Only the Great Factory$R;in Iron City could rebuild that.$R;"),
-    talk(&[PRESIDENT], "Great Factory President", "Repair a flying castle? A grand job!$R;$PFirst the engines need fuel.$R;Ask the Tatarabe in Southern Dungeon B3F.$R;"),
-    talk(&[TATARABE], "Sweaty Tatarabe", "Phew, it's hot down here......$R;$PFuel? Black Gunpowder will do.$R;Ten of them, to Emil at the factory.$R;"),
-    hand_in(
-        &[EMIL_FACTORY],
-        "Emil",
-        "You have the Black Gunpowder?$R;I need ten for the engines.$R;",
-        &[(BLACK_GUNPOWDER, 10)],
-        "All ten! Let's see the President.$R;",
-    ),
-    talk(&[PRESIDENT], "Great Factory President", "Good powder, the engines will run.$R;$PBut the flight parts are broken.$R;Snub in West Fort works on machines.$R;"),
-    talk(&[SNUB], "Snub", "Flight parts? I can build them,$R;but I need the materials.$R;"),
-    hand_in(
-        &[SNUB],
-        "Snub",
-        "Two Power Units, two Heat Exhaust Units$R;and one Broken Flight Unit.$R;",
-        &[(POWER_UNIT, 2), (HEAT_EXHAUST_UNIT, 2), (BROKEN_FLIGHT_UNIT, 1)],
-        "Good stuff. I'll send the parts$R;to the Great Factory.$R;$PAsk the Titania Dragon$R;where the castle should fly.$R;",
-    ),
-    talk(&[GUIDE], DRAGON, "You seek to wake Tita.$R;$PHer soul still rests in this world.$R;Fix the castle and come to Titania.$R;$PMarsha waits on Sky Tower Island.$R;"),
-    talk(&[MARSHA_SKY], "Marsha", "The parts are done? Great!$R;Let's tell the President.$R;"),
-    talk(&[PRESIDENT], "Great Factory President", "Parts fitted, engines running!$R;The flying castle is repaired.$R;$PEmil is waiting in the lobby.$R;"),
-    talk(&[EMIL_FACTORY], "Emil", "The castle's ready! Get on!$R;$P(The flying castle lifts off$R;and carries you over the sea.)$R;$PLet's talk to Tita on Tiny Island.$R;"),
-    talk(&[LAKESIDE_TITA], "Lakeside Tita", "You want to wake Titus's sister?$R;$PGo to the Titania transfer room$R;through the warp portal of El Ciel.$R;"),
-    talk(&[TRANSFER_PORTAL], "Titus", "This is the transfer room.$R;$P(Titus calls out to Tita,$R;but her soul does not answer.)$R;$P......Not enough. Ask the Titania Dragon.$R;"),
-    talk(&[GUIDE], DRAGON, "Her soul is too weak to come back.$R;$PIt needs gifts from all three worlds.$R;Help your friends gather them.$R;"),
-    talk(&[EMIL_HOUSE], "Emil", "Welcome! I'm gathering the gifts$R;of the Emil World here.$R;"),
-    hand_in(
-        &[EMIL_HOUSE],
-        "Emil",
-        "Can you bring me ten Wisp Dust$R;and ten Paper?$R;",
-        &[(WISP_DUST, 10), (PAPER, 10)],
-        "Thanks! Belial needs help too,$R;at the Resistance HQ.$R;",
-    ),
-    talk(&[LEADER], "Resistance Leader", "Belial is gathering the gifts$R;of the Dominion World.$R;He asked for your help.$R;"),
-    hand_in(
-        &[LEADER],
-        "Resistance Leader",
-        "Five Water Dragon Fins$R;and five Animal Waste.$R;I'll pass them to Belial.$R;",
-        &[(WATER_DRAGON_FIN, 5), (ANIMAL_WASTE, 5)],
-        "That's all of it.$R;Titus waits in the transfer room.$R;",
-    ),
-    talk(&[TRANSFER_PORTAL], "Titus", "I'm gathering the gifts$R;of the Titania World.$R;Will you help?$R;"),
-    hand_in(
-        &[TRANSFER_PORTAL],
-        "Titus",
-        "Ten Fluffy Cotton and$R;ten Sporangium, please.$R;",
-        &[(FLUFFY_COTTON, 10), (SPORANGIUM, 10)],
-        "The gifts of all three worlds.$R;Let's tell the Titania Dragon.$R;",
-    ),
-    talk(&[GUIDE], DRAGON, "You have done well.$R;$PBring the gifts to the tower of El Ciel.$R;I will meet you there.$R;"),
-    talk(&[TOWER_LOBBY], DRAGON, "You came to the tower.$R;$POne thing is left: ask the Tita$R;of Tiny Island to lend her voice.$R;"),
-    talk(&[LAKESIDE_TITA], "Lakeside Tita", "I'll sing for her from here.$R;Hurry back to the tower!$R;"),
-    talk(&[TOWER_LOBBY], "Titus", "(In Titus's lab the gifts of the three worlds$R;glow, and Tita opens her eyes.)$R;$PTita......! You're back!$R;"),
-    talk(&[TOWER_LOBBY], "Tita", "Brother...... and you too.$R;Thank you for bringing me back.$R;"),
-    talk(&[TOWER_LOBBY], DRAGON, "Tita has returned. Well done.$R;$PBut Emil's lost memories remain.$R;"),
-    talk(&[TOWER_LOBBY], DRAGON, "The answer lies with Emil Dragon,$R;deep inside Whale Rock.$R;$PFirst, Niana of El Ciel asked for you.$R;"),
-    talk(&[NIANA], "Niana", "So Tita is awake! Good news.$R;$PThe boy in the lower layer$R;was asking about you too.$R;"),
-    talk(&[BOY], "Boy with a Difficult Road Ahead", "You brought her back?$R;Then maybe my road isn't hopeless.$R;$PEmil is waiting at the tower.$R;"),
-    talk(&[TOWER_LOBBY], "Emil", "There you are.$R;I want to know who I really am.$R;$PHerschel knows the way into Whale Rock.$R;"),
-    talk(&[HERSCHEL], "Herschel", "Whale Rock? The way is below us.$R;Go deep, to the Abyss of the Depth.$R;"),
-    talk(&[EMIL_DRAGON], "Emil Dragon", "Emil...... you have come.$R;$P(The dragon speaks of Emil's past,$R;and the whale shakes in a rage.)$R;$PHastur drives the whale mad!$R;I will hold its power. Go!$R;$P(You clash with Hastur and drive him off.)$R;$PGo to Far East City. Pierre will help.$R;"),
-    talk(&[PIERRE], "Pierre", "Emil? He ran home looking pale.$R;Better check on him.$R;"),
-    talk(&[EMIL_HOUSE], " ", "(Emil's house is quiet.$R;A note says he went to Uptown.)$R;"),
-    talk(&[EMIL_UPTOWN], "Emil", "I remember now......$R;$PThe whale must be stopped.$R;Let's get ready to defeat it.$R;$PCheck on Marsha at my house first.$R;"),
-    talk(&[EMIL_HOUSE], "Marsha", "I'm all right, just tired.$R;$PWe found the truth together.$R;Rest now. The fight comes soon.$R;"),
-];
 
 /// Runs this chapter's scene for the NPC of this event when the PC's progress calls for one.
 pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
@@ -172,50 +98,120 @@ pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
     let mut ran = false;
     loop {
         let at = main_story::done(ctx, &E7)?;
-        let Some(s) = STEPS.get(at) else { break };
+        let Some(s) = dialog::STEPS.get(at) else {
+            break;
+        };
         if !s.events.contains(&ctx.event_id) {
             break;
         }
         ran = true;
+        if !main_story::gate(ctx, &E7, at)? {
+            break;
+        }
         if at == 0 {
             ctx.open_navi(E7.steps[0], 1)?;
             ctx.navi_quest_mark_up(E7.steps[0])?;
         }
-        ctx.say_t(131, s.text, s.who)?;
-        if !s.items.is_empty() && !take_items(ctx, at, s).await? {
+        let Some(skip) = play(ctx, at, s.beats).await? else {
             break;
-        }
+        };
         if !main_story::advance(ctx, &E7, at)? {
             break;
         }
-        if at == STEPS.len() - 1 {
+        pass_over(ctx, at + 1, skip)?;
+        if at == E7.steps.len() - 1 {
             ctx.pc_mut(|pc| pc.c_mask.set_flag(MainStory::BeyondTheTruthDone, true))?;
+        }
+        // a step that warps ends the talk: the next step belongs to the new place
+        if rule(E7.steps[at]).is_some_and(|r| r.warp.is_some()) {
+            break;
         }
     }
     Ok(ran)
 }
 
-/// Asks for the items of hand-in step `at` and takes them; `true` once taken.
-async fn take_items(ctx: &mut ScriptCtx, at: usize, s: &Step) -> Result<bool, ScriptError> {
-    if ctx.select("Hand them over?", "", &["Hand over", "Not yet"]).await? != 1 {
-        return Ok(false);
+/// Plays the scene of step `at`. `None` when the visit ends before the step may move on, else how many of the steps
+/// after it the PC's gift hunt route passes over.
+async fn play(
+    ctx: &mut ScriptCtx,
+    at: usize,
+    beats: &[Beat],
+) -> Result<Option<usize>, ScriptError> {
+    let mut skip = 0;
+    for b in beats {
+        match b {
+            Beat::Say(pages) => talk(ctx, pages)?,
+            Beat::Ask { q, opts, yes, no } => {
+                if ctx.select(q, "", opts).await? != 1 {
+                    talk(ctx, no)?;
+                    return Ok(None);
+                }
+                talk(ctx, yes)?;
+            }
+            Beat::Route { q, opts, replies } => {
+                let r = usize::from(ctx.select(q, "", opts).await?);
+                let Some(reply) = r.checked_sub(1).and_then(|i| replies.get(i)) else {
+                    return Ok(None);
+                };
+                talk(ctx, reply)?;
+                skip = 2 * (r - 1);
+            }
+            Beat::Need(items, missing) => {
+                if !holds(ctx, items, missing)? {
+                    return Ok(None);
+                }
+            }
+            Beat::Hand(items, missing) => {
+                // security: the step and the bag are checked again after the menu, so a step moved on or an item
+                // dropped while the menu was open takes nothing
+                if main_story::done(ctx, &E7)? != at || !holds(ctx, items, missing)? {
+                    return Ok(None);
+                }
+                for &(id, n) in *items {
+                    ctx.take_item(id, n)?;
+                }
+            }
+        }
     }
-    // security: the step and the bag are checked again after the menu, so a step moved on or an item dropped
-    // while the menu was open takes nothing
-    if main_story::done(ctx, &E7)? != at {
-        return Ok(false);
+    // the second step of a route ends the gift hunt: the routes after it are passed over
+    if (ROUTES..ROUTES + 6).contains(&at) && (at - ROUTES) % 2 == 1 {
+        skip = ROUTES + 5 - at;
     }
-    for &(id, n) in s.items {
+    Ok(Some(skip))
+}
+
+/// Whether the PC holds every item; plays `missing` (or a plain line) when not.
+fn holds(ctx: &mut ScriptCtx, items: &[(u32, u16)], missing: &[Page]) -> Result<bool, ScriptError> {
+    for &(id, n) in items {
         if ctx.count_item(id)? < i32::from(n) {
-            ctx.say_t(131, "You don't have everything yet.$R;", s.who)?;
+            if missing.is_empty() {
+                ctx.say(131, "You don't have everything yet.")?;
+            } else {
+                talk(ctx, missing)?;
+            }
             return Ok(false);
         }
     }
-    for &(id, n) in s.items {
-        ctx.take_item(id, n)?;
-    }
-    ctx.say_t(131, s.after, s.who)?;
     Ok(true)
+}
+
+/// Marks the `n` steps from `from` finished without their scenes or rewards: the gift hunt routes not taken.
+fn pass_over(ctx: &mut ScriptCtx, from: usize, n: usize) -> ScriptResult {
+    if n == 0 {
+        return Ok(());
+    }
+    for at in from..from + n {
+        // security: a step only moves forward from the step the PC is on, as in `main_story::advance`
+        if main_story::done(ctx, &E7)? != at {
+            return Ok(());
+        }
+        ctx.pc_mut(|pc| pc.c_int[E7.key] = at as i32 + 1)?;
+        ctx.navi_quest_completed_up(E7.steps[at])?;
+    }
+    if let Some(&next) = E7.steps.get(from + n) {
+        ctx.navi_quest_mark_up(next)?;
+    }
+    Ok(())
 }
 
 /// A chapter NPC with nothing to say for the PC's progress.
@@ -261,10 +257,20 @@ mod tests {
 
     #[test]
     fn step_table_matches_the_chain() {
-        assert_eq!(STEPS.len(), E7.steps.len());
-        for s in &STEPS {
-            assert!(!s.events.is_empty());
-            assert_eq!(s.items.is_empty(), s.after.is_empty());
+        assert_eq!(dialog::STEPS.len(), E7.steps.len());
+        for s in &dialog::STEPS {
+            assert!(!s.events.is_empty() && !s.beats.is_empty());
+        }
+        // only the step before the gift hunt picks a route, and every route step takes its items once
+        let picks = |s: &Step| s.beats.iter().any(|b| matches!(b, Beat::Route { .. }));
+        let routes: Vec<usize> = (0..E7.steps.len())
+            .filter(|&i| picks(&dialog::STEPS[i]))
+            .collect();
+        assert_eq!(routes, [ROUTES - 1]);
+        for i in (ROUTES + 1..ROUTES + 6).step_by(2) {
+            let beats = dialog::STEPS[i].beats;
+            let hands = beats.iter().filter(|b| matches!(b, Beat::Hand(..))).count();
+            assert_eq!(hands, 1, "step {i}");
         }
     }
 }

@@ -163,8 +163,10 @@ async fn login_char_slot_map_loaded_sequence() {
     assert_eq!(p.slot_reply.first(), Some(&lumeris_map_core::packets::pc::actor_speed(id, speed)));
     let mut slot = vec![0x1239, 0x0FA7, 0x01FF];
     slot.extend([0x025D, 0x09EC, 0x0221, 0x021C, 0x0212, 0x09E8, 0x0217, 0x0230, 0x0244, 0x023A, 0x0235, 0x0FA7]);
-    slot.extend([0x1D06, 0x1CE8, 0x0695, 0x23A0, 0x0223]);
+    // a new char has no Another Book yet, so no 0x23A0 button
+    slot.extend([0x1D06, 0x1CE8, 0x0695, 0x0223]);
     assert_subsequence(&ops(&p.slot_reply), &slot);
+    assert!(!ops(&p.slot_reply).contains(&0x23A0));
     let loaded = p.map_loaded().await;
     let got = ops(&loaded);
     // map loaded: `calc_status` (player-elements), buff; stamps x2, Tamaire/title list, WRP ranking;

@@ -1,6 +1,7 @@
 //! Packet builders (server packets as `fn(..) -> Vec<u8>`) and parsers (client packets as structs with `parse`). One
 //! directory per game area.
 
+pub mod capture;
 pub mod combat;
 pub mod content;
 pub mod core;

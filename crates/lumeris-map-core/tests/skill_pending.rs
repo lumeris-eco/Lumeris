@@ -17,7 +17,7 @@ use lumeris_db::mob::MobData;
 use lumeris_db::treasure::{TreasureGroup, TreasureItem};
 use lumeris_map_core::HResult;
 use lumeris_map_core::combat::autocast;
-use lumeris_map_core::combat::exp::{apply_kill_exp, possession_factor};
+use lumeris_map_core::combat::exp::{apply_exp, apply_kill_exp, possession_factor};
 use lumeris_map_core::combat::penalty::{death_penalty, process_wrp};
 use lumeris_map_core::events::{AutoCastInfo, SkillArg};
 use lumeris_map_core::hooks::{AiHooks, Hooks};
@@ -118,7 +118,7 @@ fn install() {
         };
         gd.treasure.0.insert("Gather_Plant".into(), g, Dup::FirstWins);
         lumeris_db::data::install(gd);
-        let cfg = lumeris_map_core::config::Config { exp_rate: 100, ..Default::default() };
+        let cfg = lumeris_map_core::config::Config { exp_rate: 100, quest_rate: 100, ..Default::default() };
         lumeris_map_core::config::install(cfg);
         let ai = AiHooks { cast_skill: test_cast, ..Hooks::NOOP.ai };
         lumeris_map_core::hooks::install(Hooks { ai, ..Hooks::NOOP });
@@ -368,6 +368,23 @@ fn possession_share_dominion() {
     let p = t.w.pc(poss).unwrap();
     assert_eq!((p.dominion_cexp, p.dominion_jexp), (100, 0));
     assert_eq!(t.w.pc(host).unwrap().dominion_jexp, 50 + 500, "B-13 share + the killer's own kill exp");
+}
+
+/// Quest EXP fills page EXP like base EXP, and still does at the level cap where base EXP stops.
+#[test]
+fn quest_exp_fills_page_exp_at_cap() {
+    let mut t = world();
+    let (_, pc) = t.add_pc(FIXTURE_MAP, 100, 100);
+    lumeris_map_core::pc::actor::unlock_another(t.w.pc_mut(pc).unwrap());
+    apply_exp(&mut t.w, pc, 1000, 0, 1.0);
+    let p = t.w.pc(pc).unwrap();
+    assert!(p.page_exp > 0);
+    assert_eq!(p.page_exp, p.cexp);
+    let (page, cexp) = (p.page_exp, p.cexp);
+    t.w.pc_mut(pc).unwrap().set_level(110);
+    apply_exp(&mut t.w, pc, 1000, 0, 1.0);
+    let p = t.w.pc(pc).unwrap();
+    assert_eq!((p.page_exp, p.cexp), (page * 2, cexp));
 }
 
 // ---- golem gather ----

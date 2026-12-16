@@ -3,6 +3,7 @@
 
 use futures::future::BoxFuture;
 use lumeris_db::item::types::EquipSlot;
+use lumeris_map_core::content::knight_army::{Faction, faction_of};
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
 use lumeris_scripts::flags::{JobBasic_12, Knights, Neko_04, Puppetry};
@@ -494,9 +495,14 @@ fn furniture_craftsman(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     })
 }
 
-/// The renovation styles; renovating itself is not available, every choice ends in a refusal.
+/// The Small House that every city style is built from.
+const SMALL_HOUSE: u32 = 30001200;
+const RENOVATE_COST: u16 = 30;
+
+/// The renovation styles: 30 ECO Coupons and a Small House become the chosen city house. The Acropolis style is
+/// open to everyone; each other style needs membership of its Knight Army.
 async fn renovate(ctx: &mut ScriptCtx) -> ScriptResult {
-    let (text, option) = match ctx
+    let (text, option, house, army) = match ctx
         .select(
             "What style would you like?",
             "",
@@ -505,33 +511,52 @@ async fn renovate(ctx: &mut ScriptCtx) -> ScriptResult {
         .await?
     {
         1 => (
-            "Acropolis style, as the name suggests,$R;represents the new urban architectural style$R;of \"Acropolis\"!$R;$PThis style receives sponsorship from$R;the \"Acropolis Council\".$R;$RSo it's simpler than other styles.$R;$PRequired items are$R;$R15 \"ECO Coupons\" and 1 \"Cottage\".$R;$PJust participate in the \"Cleanup Plan\"$R;specially run by the \"Acropolis Council\",$R;and you'll get \"ECO Coupons\"!$R;$PHow about it?$R;Want to renovate to this style?$R;",
+            "Acropolis style, as the name suggests,$R;represents the new urban architectural style$R;of \"Acropolis\"!$R;$PThis style receives sponsorship from$R;the \"Acropolis Council\".$R;$RSo it's simpler than other styles.$R;$PRequired items are$R;$R30 \"ECO Coupons\" and 1 \"Small House\".$R;$PJust participate in the \"Cleanup Plan\"$R;specially run by the \"Acropolis Council\",$R;and you'll get \"ECO Coupons\"!$R;$PHow about it?$R;Want to renovate to this style?$R;",
             "Renovate to Acropolis style",
+            30000000,
+            None,
         ),
         2 => (
-            "Faist style, as the name suggests,$R;represents the nomadic architectural style$R;of the \"Faist Region\"!$R;$PFaist holds the renovation rights for this style.$R;$RSo only members of$R;the \"Mixed Knights East Army\" can renovate.$R;$PIf you get renovation permission,$R;the East Army will provide funds, making renovation easier.$R;$PRequired items are$R;$R30 \"ECO Coupons\" and 1 \"Cottage\".$R;$PJust participate in the \"Cleanup Plan\"$R;specially run by the \"Acropolis Council\",$R;and you'll get \"ECO Coupons\"!$R;$PHow about it?$R;Want to renovate to this style?$R;",
+            "Faist style, as the name suggests,$R;represents the nomadic architectural style$R;of the \"Faist Region\"!$R;$PFaist holds the renovation rights for this style.$R;$RSo only members of$R;the \"Mixed Knights East Army\" can renovate.$R;$PIf you get renovation permission,$R;the East Army will provide funds, making renovation easier.$R;$PRequired items are$R;$R30 \"ECO Coupons\" and 1 \"Small House\".$R;$PJust participate in the \"Cleanup Plan\"$R;specially run by the \"Acropolis Council\",$R;and you'll get \"ECO Coupons\"!$R;$PHow about it?$R;Want to renovate to this style?$R;",
             "Renovate to Faist style",
+            30000100,
+            Some(Faction::East),
         ),
         3 => (
-            "Morgan style, as the name suggests,$R;is the practical wooden architectural style$R;representing the \"Morgan Region\"!$R;$PMorgan holds the renovation rights for this style.$R;$RSo only members of$R;the \"Mixed Knights West Army\" can renovate.$R;$PIf you get renovation permission,$R;the West Army will provide funds, making renovation easier.$R;$PRequired items are$R;$R30 \"ECO Coupons\" and 1 \"Cottage\".$R;$PJust participate in the \"Cleanup Plan\"$R;specially run by the \"Acropolis Council\",$R;and you'll get \"ECO Coupons\"!$R;$PHow about it?$R;Want to renovate to this style?$R;",
+            "Morgan style, as the name suggests,$R;is the practical wooden architectural style$R;representing the \"Morgan Region\"!$R;$PMorgan holds the renovation rights for this style.$R;$RSo only members of$R;the \"Mixed Knights West Army\" can renovate.$R;$PIf you get renovation permission,$R;the West Army will provide funds, making renovation easier.$R;$PRequired items are$R;$R30 \"ECO Coupons\" and 1 \"Small House\".$R;$PJust participate in the \"Cleanup Plan\"$R;specially run by the \"Acropolis Council\",$R;and you'll get \"ECO Coupons\"!$R;$PHow about it?$R;Want to renovate to this style?$R;",
             "Renovate to Morgan style",
+            30000200,
+            Some(Faction::West),
         ),
         4 => (
-            "Iansaus style, as the name suggests,$R;is the sturdy iron-built architectural style$R;representing the \"Iansaus Region\"!$R;$PIansaus holds the renovation rights for this style.$R;$RSo only members of$R;the \"Mixed Knights South Army\" can renovate.$R;$PIf you get renovation permission,$R;the South Army will provide funds, making renovation easier.$R;$PRequired items are$R;$R30 \"ECO Coupons\" and 1 \"Cottage\".$R;$PJust participate in the \"Cleanup Plan\"$R;specially run by the \"Acropolis Council\",$R;and you'll get \"ECO Coupons\"!$R;$PHow about it?$R;Want to renovate to this style?$R;",
+            "Iansaus style, as the name suggests,$R;is the sturdy iron-built architectural style$R;representing the \"Iansaus Region\"!$R;$PIansaus holds the renovation rights for this style.$R;$RSo only members of$R;the \"Mixed Knights South Army\" can renovate.$R;$PIf you get renovation permission,$R;the South Army will provide funds, making renovation easier.$R;$PRequired items are$R;$R30 \"ECO Coupons\" and 1 \"Small House\".$R;$PJust participate in the \"Cleanup Plan\"$R;specially run by the \"Acropolis Council\",$R;and you'll get \"ECO Coupons\"!$R;$PHow about it?$R;Want to renovate to this style?$R;",
             "Renovate to Iansaus style",
+            30000300,
+            Some(Faction::South),
         ),
         5 => (
-            "Norson style, as the name suggests,$R;is the elegant architectural style$R;representing the \"Norson Region\"!$R;$PNorson holds the renovation rights for this style.$R;$RSo only members of$R;the \"Mixed Knights North Army\" can renovate.$R;$PIf you get renovation permission,$R;the North Army will provide funds, making renovation easier.$R;$PRequired items are$R;$R30 \"ECO Coupons\" and 1 \"Cottage\".$R;$PJust participate in the \"Cleanup Plan\"$R;specially run by the \"Acropolis Council\",$R;and you'll get \"ECO Coupons\"!$R;$PHow about it?$R;Want to renovate to this style?$R;",
+            "Norson style, as the name suggests,$R;is the elegant architectural style$R;representing the \"Norson Region\"!$R;$PNorson holds the renovation rights for this style.$R;$RSo only members of$R;the \"Mixed Knights North Army\" can renovate.$R;$PIf you get renovation permission,$R;the North Army will provide funds, making renovation easier.$R;$PRequired items are$R;$R30 \"ECO Coupons\" and 1 \"Small House\".$R;$PJust participate in the \"Cleanup Plan\"$R;specially run by the \"Acropolis Council\",$R;and you'll get \"ECO Coupons\"!$R;$PHow about it?$R;Want to renovate to this style?$R;",
             "Renovate to Norson style",
+            30000400,
+            Some(Faction::North),
         ),
         _ => return Ok(()),
     };
     ctx.say_t(131, text, CRAFTSMAN)?;
-    match ctx.select("What would you like?", "", &["Think it over", option]).await? {
-        1 => ctx.say_npc_t(0, 0, "Not yet implemented$R;", " "),
-        2 => ctx.say_t(131, NOT_QUALIFIED, CRAFTSMAN),
-        _ => Ok(()),
+    if ctx.select("What would you like?", "", &["Think it over", option]).await? != 2 {
+        return Ok(());
     }
+    // faction and items are read after the last select, so leaving the army or dropping an item meanwhile counts
+    let mine = ctx.pc_mut(|pc| faction_of(pc))?;
+    if army.is_some_and(|a| a != mine) {
+        return ctx.say_t(131, NOT_QUALIFIED, CRAFTSMAN);
+    }
+    // security: coupons and the Small House are taken and the house given in one step, or nothing changes
+    if !ctx.exchange(&[(ECO_TICKET, RENOVATE_COST), (SMALL_HOUSE, 1)], &[(house, 1)])? {
+        return ctx.say_t(131, "You'll need 30 \"ECO Coupons\"$R;and 1 \"Small House\" for that.$R;$PAlso make sure$R;you have room in your bag!$R;", CRAFTSMAN);
+    }
+    ctx.play_sound(4006, false, 100, 50)?;
+    ctx.say_t(131, "All done!$R;$RTake good care of your new house!$R;", CRAFTSMAN)
 }
 
 // ---- Uptown: Grandpa's family and friend (11000081, 11000085, 11000083) -------------------------------------------

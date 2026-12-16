@@ -11,11 +11,13 @@ use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptResult};
 use lumeris_scripts::flags::MainStory;
 use lumeris_scripts_quests::main_story::{self, E8};
 use lumeris_scripts_quests::main_story_twilight_of_ruin::{
-    EL_CIEL, EL_CIEL_TOWER, EVENTS, ISLAND_OF_THE_OCEAN, MORG, TONKA, TOWER_DOOR,
+    EL_CIEL, EL_CIEL_TOWER, EVENTS, ISLAND_OF_THE_OCEAN, MORG, TONKA, TOWER_DOOR, TOWER_ISLAND,
 };
 use support::*;
 
 const EMIL_UPTOWN: u32 = 11004763;
+/// Fareast City: the field of the transformed resident.
+const FAREAST: u32 = 10057000;
 const MARSHA: u32 = 11002347;
 const EMIL_DRAGON: u32 = 11001789;
 const FRIGHTENED_MAN: u32 = 11004877;
@@ -47,9 +49,31 @@ static HOOKED: &[EventDef] = &[
 async fn start() -> Option<TestServer> {
     support::start(
         &[EVENTS, main_story::EVENTS, HOOKED],
-        &[EL_CIEL, EL_CIEL_TOWER, TONKA, MORG, ISLAND_OF_THE_OCEAN],
+        &[
+            EL_CIEL,
+            EL_CIEL_TOWER,
+            TOWER_ISLAND,
+            TONKA,
+            MORG,
+            ISLAND_OF_THE_OCEAN,
+            FAREAST,
+            // the story fields: El Ciel (upper), ECO Town Ruins, Realm of the Absolute Boundary
+            120029000,
+            120031000,
+            120032000,
+        ],
     )
     .await
+}
+
+/// Clears the PC's open Main Story field: waits for it, kills every mob in it, and waits until it closes.
+async fn clear_field(s: &TestServer, a: &mut Player, k: ActorKey) {
+    wait_until(s, 3000, move |w| w.pc(k).unwrap().t_int["MainStory_Field"] != 0).await;
+    let inst = s.step(|w| w.pc(k).unwrap().t_int["MainStory_Field"]) as u32;
+    wait_until(s, 3000, move |w| w.pc(k).unwrap().map_id == inst).await;
+    kill_all_mobs(s, inst, k);
+    a.c.drain_for(300).await;
+    wait_until(s, 6000, move |w| !w.maps.contains_key(&inst)).await;
 }
 
 fn e8(s: &TestServer, k: ActorKey) -> i32 {
@@ -64,6 +88,28 @@ async fn on_map(s: &TestServer, a: &mut Player, k: ActorKey, map: u32) -> Vec<Ve
     wait_until(s, 2000, move |w| w.pc(k).unwrap().map_id == map).await;
     a.c.send(&hex("11 FE")).await;
     a.c.drain_for(300).await
+}
+
+/// Answers the menu in `v` and every menu that follows, the n-th with `picks[n]` (option 1 past the list); returns
+/// how many menus there were.
+async fn answer_with(a: &mut Player, mut v: Vec<Vec<u8>>, picks: &[u8]) -> usize {
+    let mut n = 0;
+    while ops(&v).contains(&0x05F6) {
+        v = a.select(picks.get(n).copied().unwrap_or(1)).await;
+        n += 1;
+    }
+    n
+}
+
+/// Takes option 1 of the menu in `v` and of every menu that follows; returns how many menus there were.
+async fn answer(a: &mut Player, v: Vec<Vec<u8>>) -> usize {
+    answer_with(a, v, &[]).await
+}
+
+/// Talks to `npc` and goes through the whole scene with option 1 of every menu; returns how many menus there were.
+async fn go(s: &TestServer, a: &mut Player, npc: u32) -> usize {
+    let v = a.activate(s, npc).await;
+    answer(a, v).await
 }
 
 #[test]
@@ -100,62 +146,77 @@ async fn chapter_start_to_finish() {
     let mut a = enter(&s, "twr_walk").await;
     let k = a.key(&s);
     unlock(&s, k);
-    a.activate(&s, EMIL_UPTOWN).await;
+    // the way out of Emil's second menu ends the talk and leaves the step where it is
+    has(&a.activate(&s, EMIL_UPTOWN).await, 0x05F6);
+    has(&a.select(1).await, 0x05F6);
+    a.select(2).await;
+    assert_eq!(e8(&s, k), 0);
+    assert_eq!(go(&s, &mut a, EMIL_UPTOWN).await, 2);
     assert_eq!(e8(&s, k), 1);
-    has(&a.activate(&s, MARSHA).await, 0x05F6);
-    a.select(1).await;
+    on_map(&s, &mut a, k, TOWER_ISLAND).await;
+    assert_eq!(go(&s, &mut a, MARSHA).await, 1);
     assert_eq!(e8(&s, k), 2);
     on_map(&s, &mut a, k, EL_CIEL).await;
-    has(&a.activate(&s, TOWER_DOOR).await, 0x05F6);
-    a.select(1).await;
+    assert_eq!(go(&s, &mut a, TOWER_DOOR).await, 1);
     assert_eq!(e8(&s, k), 3);
     on_map(&s, &mut a, k, EL_CIEL_TOWER).await;
     assert_eq!(e8(&s, k), 4, "the Titania Dragon speaks on entering the tower");
     for (npc, n) in [(EMIL_DRAGON, 5), (FRIGHTENED_MAN, 6)] {
-        a.activate(&s, npc).await;
+        assert!(go(&s, &mut a, npc).await > 0);
         assert_eq!(e8(&s, k), n);
     }
-    has(&a.activate(&s, TONKA_EXPRESS).await, 0x05F6);
-    a.select(1).await;
+    assert_eq!(go(&s, &mut a, TONKA_EXPRESS).await, 3);
+    assert_eq!(e8(&s, k), 6, "the transformed resident in Tonka is fought first");
+    clear_field(&s, &mut a, k).await;
     assert_eq!(e8(&s, k), 7);
     on_map(&s, &mut a, k, TONKA).await;
-    for (npc, n) in [(EMIL_TONKA, 8), (TITANIA_ADVENTURER, 9), (DIONYS, 10), (SHARON_FAREAST, 11), (EMIL_FAREAST, 12)] {
-        a.activate(&s, npc).await;
+    for (npc, n) in [(EMIL_TONKA, 8), (TITANIA_ADVENTURER, 9), (DIONYS, 10)] {
+        go(&s, &mut a, npc).await;
         assert_eq!(e8(&s, k), n);
     }
-    has(&a.activate(&s, BORDER_GUARD).await, 0x05F6);
-    a.select(1).await;
+    go(&s, &mut a, SHARON_FAREAST).await;
+    clear_field(&s, &mut a, k).await;
+    assert_eq!(e8(&s, k), 11);
+    go(&s, &mut a, EMIL_FAREAST).await;
+    assert_eq!(e8(&s, k), 12);
+    assert_eq!(go(&s, &mut a, BORDER_GUARD).await, 1);
     assert_eq!(e8(&s, k), 13);
     on_map(&s, &mut a, k, MORG).await;
-    for n in [14, 15] {
-        a.activate(&s, SHARON_MORG).await;
-        assert_eq!(e8(&s, k), n);
-    }
+    // Sharon's "Here..." menu comes back after its first option; the second goes on
+    let v = a.activate(&s, SHARON_MORG).await;
+    assert_eq!(answer_with(&mut a, v, &[1, 1, 2]).await, 5);
+    assert_eq!(e8(&s, k), 13, "the transformed resident in Morg is fought first");
+    clear_field(&s, &mut a, k).await;
+    assert_eq!(e8(&s, k), 14);
+    go(&s, &mut a, SHARON_MORG).await;
+    assert_eq!(e8(&s, k), 15);
     // back to the tower: Marsha's ship, then the tower door
-    has(&a.activate(&s, MARSHA).await, 0x05F6);
-    a.select(1).await;
+    assert_eq!(go(&s, &mut a, MARSHA).await, 1);
     on_map(&s, &mut a, k, EL_CIEL).await;
-    has(&a.activate(&s, TOWER_DOOR).await, 0x05F6);
-    a.select(1).await;
+    assert_eq!(go(&s, &mut a, TOWER_DOOR).await, 1);
     on_map(&s, &mut a, k, EL_CIEL_TOWER).await;
     assert_eq!(e8(&s, k), 15, "entering the tower is no step of its own here");
-    a.activate(&s, EMIL_TOWER).await;
+    go(&s, &mut a, EMIL_TOWER).await;
+    assert_eq!(e8(&s, k), 15, "the chase is a story field");
+    clear_story_field(&s, &mut a, k).await;
+    assert_eq!(e8(&s, k), 16);
+    go(&s, &mut a, EMIL_TOWER).await;
     assert_eq!(e8(&s, k), 17, "the chase leads on to the Titania Dragon");
-    a.activate(&s, EMIL_DRAGON).await;
+    go(&s, &mut a, EMIL_DRAGON).await;
     assert_eq!(e8(&s, k), 18);
-    has(&a.activate(&s, EMIL_TOWER).await, 0x05F6);
+    // her two menus, then the way to the island
+    assert_eq!(go(&s, &mut a, EMIL_TOWER).await, 3);
     assert_eq!(e8(&s, k), 19);
-    a.select(1).await;
     on_map(&s, &mut a, k, ISLAND_OF_THE_OCEAN).await;
-    has(&a.activate(&s, DOMAIN_GUIDE).await, 0x05F6);
-    a.select(1).await;
+    assert_eq!(go(&s, &mut a, DOMAIN_GUIDE).await, 1);
+    assert_eq!(e8(&s, k), 19, "the training is a story field");
+    clear_story_field(&s, &mut a, k).await;
     assert_eq!(e8(&s, k), 20);
-    has(&a.activate(&s, DOMAIN_GUIDE).await, 0x05F6);
-    a.select(1).await;
+    assert_eq!(go(&s, &mut a, DOMAIN_GUIDE).await, 1);
     on_map(&s, &mut a, k, EL_CIEL).await;
-    has(&a.activate(&s, TOWER_DOOR).await, 0x05F6);
-    a.select(1).await;
-    on_map(&s, &mut a, k, EL_CIEL_TOWER).await;
+    assert_eq!(go(&s, &mut a, TOWER_DOOR).await, 1);
+    let v = on_map(&s, &mut a, k, EL_CIEL_TOWER).await;
+    assert_eq!(answer(&mut a, v).await, 4);
     assert_eq!(e8(&s, k), 21);
     a.activate(&s, EMIL_TOWER).await;
     on_map(&s, &mut a, k, EL_CIEL_TOWER).await;
@@ -181,12 +242,14 @@ async fn skipped_steps_change_nothing() {
         a.activate(&s, npc).await;
         assert_eq!(e8(&s, k), 5);
     }
-    // the ride to Tonka offered on step #7 is refused once the counter moved on while the menu was open
+    // the Tonka fight of step #7 is refused once the counter moved on while a menu of its talk was open
     s.step(|w| w.pc_mut(k).unwrap().c_int[E8.key] = 6);
     has(&a.activate(&s, TONKA_EXPRESS).await, 0x05F6);
     s.step(|w| w.pc_mut(k).unwrap().c_int[E8.key] = 9);
-    a.select(1).await;
+    let v = a.select(1).await;
+    answer(&mut a, v).await;
     assert_eq!(e8(&s, k), 9);
+    assert_eq!(s.step(|w| w.pc(k).unwrap().t_int["MainStory_Field"]), 0);
     assert_ne!(s.step(|w| w.pc(k).unwrap().map_id), TONKA);
     // the tower door re-reads the step after its menu as well
     s.step(|w| w.pc_mut(k).unwrap().c_int[E8.key] = 2);

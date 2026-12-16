@@ -1,6 +1,8 @@
 //! Ring model and the ring fame table (`RingFame.xml`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::NaiveDateTime;
 
 use roxmltree::Node;
 
@@ -38,6 +40,22 @@ pub struct Ring {
     pub members: BTreeMap<i32, MemberRef>,
     /// same keys as `members`
     pub rights: BTreeMap<i32, BitMask>,
+    /// The running master election, if any.
+    pub election: Option<RingElection>,
+}
+
+/// Rights of a ring master: master, add, kick and flying-castle rights (what a new ring's first member gets).
+pub const MASTER_RIGHTS: i32 = 0x1D;
+
+/// A member standing for ring master: the vote runs until `ends`, and the candidate wins with the agreement of
+/// more than half of the members.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RingElection {
+    pub candidate: CharId,
+    /// local time, like the other stored timestamps
+    pub ends: NaiveDateTime,
+    /// Members who agreed; the candidate always counts as agreeing.
+    pub votes: BTreeSet<CharId>,
 }
 
 impl Ring {
@@ -80,11 +98,43 @@ impl Ring {
         key
     }
 
-    /// Removes the member and its rights entry together, so the key can be reused.
+    /// Removes the member and its rights entry together, so the key can be reused. A leaving candidate ends the
+    /// election, and a leaving voter's vote is dropped.
     pub fn delete_member(&mut self, char_id: CharId) {
         let key = self.index_of(char_id);
         self.members.remove(&key);
         self.rights.remove(&key);
+        if self.election.as_ref().is_some_and(|e| e.candidate == char_id) {
+            self.election = None;
+        }
+        if let Some(e) = &mut self.election {
+            e.votes.remove(&char_id);
+        }
+    }
+
+    /// Makes member `c` the master: it gets [`MASTER_RIGHTS`], the old master becomes a plain member. False when
+    /// `c` is not a member or already the master.
+    pub fn set_leader(&mut self, c: CharId) -> bool {
+        let (new, old) = (self.index_of(c), self.index_of(self.leader));
+        if new < 0 || c == self.leader {
+            return false;
+        }
+        if old >= 0 {
+            self.rights.insert(old, BitMask::default());
+        }
+        self.rights.insert(new, BitMask { value: MASTER_RIGHTS });
+        self.leader = c;
+        true
+    }
+
+    /// True when the election's candidate has the agreement of more than half of the current members.
+    pub fn election_won(&self) -> bool {
+        let Some(e) = &self.election else { return false };
+        if !self.is_member(e.candidate) {
+            return false;
+        }
+        let yes = self.members.values().filter(|m| m.char_id == e.candidate || e.votes.contains(&m.char_id)).count();
+        yes * 2 > self.member_count()
     }
 }
 

@@ -1,7 +1,7 @@
 //! Script API for social features: motions, NPC trade, boards, rings, tamaire, pprotect, bonds and broadcasts.
 
 use lumeris_db::global::MotionType;
-use lumeris_db::ids::RingId;
+use lumeris_db::ids::{CharId, RingId};
 use lumeris_db::item::Item;
 use lumeris_db::social::Ring;
 use tokio::sync::oneshot;
@@ -10,6 +10,7 @@ use crate::packets::social::{chat as cpk, pprotect as ppk, tamaire as tpk};
 use crate::script::ctx::{ScriptCtx, ScriptError};
 use crate::script::pending::{Pending, install_pending};
 use crate::social;
+use crate::social::ring::RingRefusal;
 
 impl ScriptCtx {
     /// Plays `motion` on the PC (`looped` = 1 repeats it).
@@ -69,6 +70,64 @@ impl ScriptCtx {
         })?;
         let Some(rx) = rx else { return Ok(None) };
         Ok(rx.await.ok().flatten())
+    }
+
+    /// True when the PC is master of its ring.
+    pub fn ring_is_master(&mut self) -> Result<bool, ScriptError> {
+        self.with(|w, h| h.sid.is_some_and(|s| social::ring::is_master(w, s)))
+    }
+
+    /// The running master election of the PC's ring, if any.
+    pub fn ring_election(&mut self) -> Result<Option<social::ring::ElectionView>, ScriptError> {
+        self.with(|w, h| h.sid.and_then(|s| social::ring::election_view(w, s, crate::partner::now())))
+    }
+
+    /// Dissolves the PC's ring (master only, not during an election).
+    pub fn ring_disband(&mut self) -> Result<Result<(), RingRefusal>, ScriptError> {
+        self.ring_call(social::ring::disband)
+    }
+
+    /// Members standing near the master who may be offered the master role.
+    pub fn ring_nearby_members(&mut self) -> Result<Vec<(CharId, String)>, ScriptError> {
+        self.with(|w, h| h.sid.map(|s| social::ring::nearby_members(w, s)).unwrap_or_default())
+    }
+
+    /// The master offers its role to `target`.
+    pub fn ring_offer_master(&mut self, target: CharId) -> Result<Result<(), RingRefusal>, ScriptError> {
+        self.with(|w, h| match h.sid {
+            Some(s) => social::ring::offer_leader(w, s, target, crate::partner::now()),
+            None => Err(RingRefusal::NoRing),
+        })
+    }
+
+    /// True when a master handover offer waits for the PC.
+    pub fn ring_has_offer(&mut self) -> Result<bool, ScriptError> {
+        self.with(|w, h| h.sid.is_some_and(|s| social::ring::has_offer(w, s, crate::partner::now())))
+    }
+
+    /// The offered member accepts the master role.
+    pub fn ring_accept_master(&mut self) -> Result<Result<(), RingRefusal>, ScriptError> {
+        self.ring_call(social::ring::accept_leader)
+    }
+
+    /// The PC stands for ring master.
+    pub fn ring_stand(&mut self) -> Result<Result<(), RingRefusal>, ScriptError> {
+        self.ring_call(social::ring::stand)
+    }
+
+    /// The PC agrees with the running election's candidate.
+    pub fn ring_vote(&mut self) -> Result<Result<(), RingRefusal>, ScriptError> {
+        self.ring_call(social::ring::vote)
+    }
+
+    fn ring_call(
+        &mut self,
+        f: fn(&mut crate::world::World, crate::ids::SessionId, chrono::NaiveDateTime) -> Result<(), RingRefusal>,
+    ) -> Result<Result<(), RingRefusal>, ScriptError> {
+        self.with(|w, h| match h.sid {
+            Some(s) => f(w, s, crate::partner::now()),
+            None => Err(RingRefusal::NoRing),
+        })
     }
 
     /// Sends the ring info of `ring` with reason `Updated` (used by quest scripts).

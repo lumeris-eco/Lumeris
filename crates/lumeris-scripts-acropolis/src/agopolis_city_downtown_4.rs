@@ -305,8 +305,8 @@ fn guild_merchant(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 // ---- Downtown: Item Boxes (12001008, 12001010, 12001011) ---------------------------------------------------------
 
-pub const COPPER_MEDAL: u32 = 10009500;
-pub const EMIL_MEDAL: u32 = 10009550;
+pub use lumeris_scripts::bases::{COPPER_MEDAL, EMIL_MEDAL};
+use lumeris_scripts::bases::{badge_item_box, medal_draw};
 
 /// Item Box (12001008), Downtown (map 10024000): a Copper or Emil Medal buys one treasure draw.
 pub const ITEM_BOX: EventDef = event_def(12001008, "Script.M10024000.S12001008", EventKind::Npc, item_box);
@@ -316,73 +316,36 @@ fn item_box(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         ctx.play_sound(2559, false, 100, 50)?;
         ctx.say_npc(0, 131, "What amazing items might be inside?$R;What an exciting Item Box!$R;")?;
         match ctx.select("Which medal will you put in?", "", &["Copper Medal", "Emil Medal", "Not interested"]).await? {
-            1 => pull_handle(ctx, COPPER_MEDAL, "Which handle will you pull?", "No Copper Medal$R;").await,
-            2 => pull_handle(ctx, EMIL_MEDAL, "What kind of handle?", "No Emil Medal$R;").await,
+            1 => medal_draw(ctx, COPPER_MEDAL, "Which handle will you pull?", "No Copper Medal$R;").await,
+            2 => medal_draw(ctx, EMIL_MEDAL, "What kind of handle?", "No Emil Medal$R;").await,
             _ => Ok(()),
         }
     })
 }
 
-/// One medal for one draw from the handle's treasure group.
-async fn pull_handle(ctx: &mut ScriptCtx, medal: u32, title: &str, none: &str) -> ScriptResult {
-    if ctx.count_item(medal)? < 1 {
-        return ctx.say_npc(0, 131, none);
-    }
-    ctx.play_sound(2060, false, 100, 50)?;
-    let group = match ctx.select(title, "", &["'Cute'", "'Cool'", "'Practical'"]).await? {
-        1 => "COPPER_D1",
-        2 => "COPPER_D2",
-        3 => "COPPER_D3",
-        _ => return Ok(()),
-    };
-    ctx.play_sound(2429, false, 100, 50)?;
-    ctx.wait(1000)?;
-    // security: the medal is taken before the draw, and the take fails when it left the bag during the menu
-    ctx.take_item(medal, 1)?;
-    ctx.give_random_treasure(group)?;
-    ctx.say_npc(0, 131, "Item obtained!$R;")
-}
 
-/// Item Box (12001010), Downtown (map 10024000): badge item box, not in service.
-pub const BADGE_BOX_1010: EventDef = event_def(12001010, "Script.M10024000.S12001010", EventKind::Npc, badge_box);
+/// Item Box (12001010), Downtown (map 10024000): badge item box: an Emil or Bronze Badge buys one draw.
+pub const BADGE_BOX_1010: EventDef = event_def(12001010, "Script.M10024000.S12001010", EventKind::Npc, badge_item_box);
 
-/// Item Box (12001011), Downtown (map 10024000): badge item box, not in service.
-pub const BADGE_BOX_1011: EventDef = event_def(12001011, "Script.M10024000.S12001011", EventKind::Npc, badge_box);
+/// Item Box (12001011), Downtown (map 10024000): badge item box: an Emil or Bronze Badge buys one draw.
+pub const BADGE_BOX_1011: EventDef = event_def(12001011, "Script.M10024000.S12001011", EventKind::Npc, badge_item_box);
 
-/// The badge item box offers the Emil and Bronze Badge slots; neither gives anything.
-fn badge_box(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move {
-        ctx.play_sound(2559, false, 100, 50)?;
-        ctx.say_npc_t(0, 65535, "What amazing item could it be?$R;What an exciting item box!$R;", " ")?;
-        match ctx.select("Which badge to insert?", "", &["Emil Badge", "Bronze Badge", "Not interested"]).await? {
-            1 => {
-                ctx.say_npc_t(0, 65535, "Not yet implemented$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "No Bronze Badge!$R;", " ")
-            }
-            2 => {
-                ctx.say_npc_t(0, 65535, "Not yet implemented$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "No Emil Badge!$R;", " ")
-            }
-            _ => Ok(()),
-        }
-    })
-}
 
 // ---- Downtown: Item Ticket Exchange Machines (12001020-12001023) -------------------------------------------------
 
-/// Item Ticket Exchange Machine (12001020), Downtown (map 10024000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001020), Downtown (map 10024000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1020: EventDef =
     event_def(12001020, "Script.M10024000.S12001020", EventKind::Npc, ticket_exchanger);
 
-/// Item Ticket Exchange Machine (12001021), Downtown (map 10024000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001021), Downtown (map 10024000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1021: EventDef =
     event_def(12001021, "Script.M10024000.S12001021", EventKind::Npc, ticket_exchanger);
 
-/// Item Ticket Exchange Machine (12001022), Downtown (map 10024000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001022), Downtown (map 10024000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1022: EventDef =
     event_def(12001022, "Script.M10024000.S12001022", EventKind::Npc, ticket_exchanger);
 
-/// Item Ticket Exchange Machine (12001023), Downtown (map 10024000): instructions only; no exchange.
+/// Item Ticket Exchange Machine (12001023), Downtown (map 10024000): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_1023: EventDef =
     event_def(12001023, "Script.M10024000.S12001023", EventKind::Npc, ticket_exchanger);
 
@@ -390,11 +353,7 @@ fn ticket_exchanger(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
         ctx.play_sound(2559, false, 100, 50)?;
         match ctx.select("Welcome", "", &["Exchange Item Ticket", "View Instructions", "Nothing"]).await? {
-            1 => {
-                ctx.say_npc_t(0, 65535, "Wait a moment!$R;Before exchanging, please confirm$R;weight/volume/quantity carried,$R;exchange in the lightest state possible.$R;$RItems that cannot be received because$R;weight/volume/quantity exceeds the limit$R;will NOT have their item tickets restored,$R;please be careful!$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "Not yet implemented$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "Incorrect number entered!$R;$RPlease enter the number again.$R;", " ")
-            }
+            1 => lumeris_scripts::bases::exchange_item_ticket(ctx).await,
             2 => ctx.say_npc_t(0, 65535, "The 'Item Ticket Exchange Machine' uses 'Item Tickets'$R;to exchange for the items written on them.$R;$PInsert the item ticket you have$R;into the red arrow slot above,$R;being careful not to bend it.$R;$PThen enter the 'number' printed on the ticket,$R;and finally collect your item$R;from the glass box inside the machine.$R;", " "),
             _ => Ok(()),
         }

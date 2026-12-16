@@ -17,7 +17,6 @@ fn naked(ctx: &mut ScriptCtx) -> Result<bool, lumeris_map_core::script::ScriptEr
     ctx.pc_mut(|pc| pc.inventory.equipments().iter().all(Option::is_none))
 }
 
-const MYSTERIOUS_VOICE: &str = "Mysterious Voice";
 const CREST_ON_SKIN: &str = "The crest is etched onto skin,$R;so please remove your equipment first.$R;";
 const GEAR_ON_FIRST: &str = "Put your gear on first, then come talk to me.$R;";
 const WANT_MORE: &str = "Want to hear more?";
@@ -366,7 +365,6 @@ fn miner_steward(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 /// The Miner introduction for novices; accepting marks the choice.
 async fn miner_intro(ctx: &mut ScriptCtx) -> ScriptResult {
-    ctx.say_npc_t(0, 0, "Please note$R;Most BP-line skills are not yet implemented.$R;Aside from Fireheart, no skill usability is guaranteed.$R;Related quests are likewise not guaranteed.$R;Choose carefully before becoming a Miner.$R;", MYSTERIOUS_VOICE)?;
     ctx.say_t(131, "I'm the Miner Headmaster, in charge of all miners.$R;$ROh? You're a beginner.$R;$PInterested in being a Miner?$R;Want to hear my introduction?$R;", MINER)?;
     let mut selection = ctx.select("What would you like to do?", "", &MINER_INTRO_OPTIONS).await?;
     while selection != 4 {
@@ -587,7 +585,6 @@ fn farmer_steward(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 /// The Farmer introduction for novices; accepting marks the choice.
 async fn farmer_intro(ctx: &mut ScriptCtx) -> ScriptResult {
-    ctx.say_npc_t(0, 0, "Please note$R;Most BP-line skills are not yet implemented.$R;We can't guarantee skill usability.$R;Likewise, related quests are not guaranteed.$R;Please choose carefully before becoming a Farmer?$R;", MYSTERIOUS_VOICE)?;
     ctx.say_t(131, "I'm the Farmer Headmaster, in charge of all farmers.$R;$POh, you're still a beginner?$R;$RWould you like to become a Farmer?$R;", FARMER)?;
     let mut selection = ctx.select("What would you like to do?", "", &FARMER_INTRO_OPTIONS).await?;
     while selection != 4 {

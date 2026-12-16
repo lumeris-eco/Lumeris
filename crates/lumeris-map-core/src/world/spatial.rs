@@ -341,7 +341,22 @@ pub fn spawn_mob(
     {
         return None;
     }
-    let mut mob = ActorMob::from_data(&gd().mobs, mob_id)?;
+    let mob = ActorMob::from_data(&gd().mobs, mob_id)?;
+    place_new_mob(w, mob, map_id, mob_id, x, y, move_range, master, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn place_new_mob(
+    w: &mut World,
+    mut mob: ActorMob,
+    map_id: u32,
+    mob_id: u32,
+    x: i16,
+    y: i16,
+    move_range: i16,
+    master: Option<ActorKey>,
+    mode_override: Option<std::sync::Arc<lumeris_db::mob::AiMode>>,
+) -> Option<ActorKey> {
     mob.map_id = map_id;
     mob.x = x;
     mob.y = y;
@@ -355,6 +370,7 @@ pub fn spawn_mob(
         x_spawn: x,
         y_spawn: y,
         move_range,
+        mode_override,
         ..Default::default()
     };
     (hooks().ai.init_spawned)(w, k, ai);
@@ -364,6 +380,44 @@ pub fn spawn_mob(
     let k = place_mob(w, k, map_id, 2000)?;
     (hooks().ai.start)(w, k);
     Some(k)
+}
+
+/// A scripted fighter with the stats of mob `stats`. With `npc_id` 0 the client draws it as mob `look`; otherwise as
+/// row `npc_id` of its combat NPC table, on `side`. With a PC `master` it follows that PC and fights on the players'
+/// side; `active` ones attack on sight.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CombatNpc {
+    pub map_id: u32,
+    pub look: u32,
+    pub npc_id: u32,
+    pub stats: u32,
+    pub side: u32,
+    pub x: i16,
+    pub y: i16,
+    pub move_range: i16,
+    pub master: Option<ActorKey>,
+    pub active: bool,
+}
+
+/// Spawns one [`CombatNpc`].
+pub fn spawn_combat_npc(w: &mut World, n: CombatNpc) -> Option<ActorKey> {
+    let mut mob = ActorMob::from_data(&gd().mobs, n.stats)?;
+    if n.npc_id == 0 {
+        let look = gd().mobs.mob(n.look)?;
+        let mut data = (**mob.base_data.as_ref()?).clone();
+        data.id = look.id;
+        data.name = look.name.clone();
+        mob.base.name = look.name.clone();
+        mob.base_data = Some(std::sync::Arc::new(data));
+    }
+    mob.another_id = n.npc_id;
+    mob.camp = n.side;
+    mob.owner = n.master;
+    let mode = lumeris_db::mob::AiMode {
+        ai: if n.active { lumeris_db::mob::ai::ai_flag::ACTIVE } else { 0 },
+        ..Default::default()
+    };
+    place_new_mob(w, mob, n.map_id, n.stats, n.x, n.y, n.move_range, n.master, Some(std::sync::Arc::new(mode)))
 }
 
 /// Arguments of [`spawn_custom_mob`].

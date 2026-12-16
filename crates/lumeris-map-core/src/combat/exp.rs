@@ -106,6 +106,18 @@ fn job_type(pc: &ActorPc) -> LevelType {
     }
 }
 
+/// Most page EXP a PC can hold.
+pub const PAGE_EXP_MAX: u64 = 500_000_000_000;
+
+/// Page EXP equals every base EXP gain once the Another Book is unlocked, also past the level cap, up to
+/// `PAGE_EXP_MAX`.
+pub fn add_page_exp(pc: &mut ActorPc, base: u64) {
+    if !crate::pc::actor::another_unlocked(pc) {
+        return;
+    }
+    pc.page_exp = pc.page_exp.saturating_add(base).min(PAGE_EXP_MAX);
+}
+
 /// Adds base and job exp, each only while below the exp of its cap level.
 fn add_exp(pc: &mut ActorPc, dominion: bool, base: u64, job: u64, dom_job_cap: u32, joint_cap: u32) {
     if dominion {
@@ -117,6 +129,7 @@ fn add_exp(pc: &mut ActorPc, dominion: bool, base: u64, job: u64, dom_job_cap: u
         }
         return;
     }
+    add_page_exp(pc, base);
     let bt = if pc.rebirth() { LevelType::CLevel2 } else { LevelType::CLevel };
     if exp_cap_ok(pc.cexp, 110, bt) {
         pc.cexp = pc.cexp.saturating_add(base);
@@ -167,20 +180,28 @@ fn check_all(w: &mut World, k: ActorKey) {
 pub fn apply_exp(w: &mut World, pc: ActorKey, exp: u64, jexp: u64, pct: f32) {
     let Some(sid) = sid_of(w, pc) else { return };
     let Ok(p) = w.pc(pc) else { return };
+    let capped = p.level() >= 110;
     // the partner's share uses the exp before the level cap
     let partner_exp = exp;
-    let exp = if p.level() >= 110 { 0 } else { exp };
     let jexp = if dual_level(p).is_some_and(|l| l >= 110) && p.current_job_level() >= 50 { 0 } else { jexp };
     let gm = w.session(sid).ok().and_then(|s| s.account.as_ref()).map_or(0, |a| i32::from(a.gm_level));
     let t = now();
     let army = crate::content::knight_army::army_bonus(w, p, t).1;
     let pct = pct * cfg().calc_quest_rate(gm, i32::from(p.level()), army);
-    let real = (exp as f32 * pct * crate::timed::ExpBoost::base_factor(p, t)) as u64;
+    let gained = (exp as f32 * pct * crate::timed::ExpBoost::base_factor(p, t)) as u64;
+    let real = if capped { 0 } else { gained };
     let realj = (jexp as f32 * pct * crate::timed::ExpBoost::job_factor(p, t)) as u64;
     get_exp_message(w, sid, real, realj);
     let dominion = w.pc(pc).is_ok_and(|p| on_flag_map(w, p, MapFlags::DOMINION));
     // and no player exp boost
     let partner_exp = (partner_exp as f32 * pct) as u64;
+    // page EXP keeps coming at the level cap, where the base EXP itself is dropped
+    if capped
+        && !dominion
+        && let Ok(p) = w.pc_mut(pc)
+    {
+        add_page_exp(p, gained);
+    }
     grant_exp(w, pc, dominion, real, realj, partner_exp);
 }
 
@@ -310,6 +331,9 @@ fn possession_share(
             }
         } else if p.cexp < exp_for_level(110, LevelType::CLevel2) {
             p.cexp = p.cexp.wrapping_add(fb);
+        }
+        if !dominion {
+            add_page_exp(p, fb);
         }
         if joint {
             p.joint_jexp = p.joint_jexp.wrapping_add(fj);
@@ -544,6 +568,7 @@ pub fn apply_tamaire_exp(w: &mut World, pc: ActorKey, cexp: u32, jexp: u32) {
     let Some(sid) = sid_of(w, pc) else { return };
     let Ok(p) = w.pc_mut(pc) else { return };
     let (c, j) = (u64::from(cexp), u64::from(jexp));
+    add_page_exp(p, c);
     if !p.rebirth() {
         if exp_cap_ok(p.cexp, 110, LevelType::CLevel) {
             p.cexp = p.cexp.saturating_add(c);
@@ -766,5 +791,22 @@ mod tests {
         assert_eq!(ep_required(-1, false), 1);
         assert_eq!(ep_required(30000, false), 70);
         assert_eq!(ep_required(30000, true), 6);
+    }
+
+    /// Page EXP follows each base EXP gain, also when base EXP is capped, up to its own cap; dominion EXP adds none.
+    #[test]
+    fn page_exp_follows_base_exp() {
+        crate::testkit::install_fixture();
+        let mut pc = ActorPc::new();
+        add_exp(&mut pc, false, 500, 7, 50, 51);
+        assert_eq!(pc.page_exp, 0, "nothing before the unlock");
+        crate::pc::actor::unlock_another(&mut pc);
+        pc.cexp = u64::MAX;
+        add_exp(&mut pc, false, 500, 7, 50, 51);
+        assert_eq!((pc.page_exp, pc.cexp), (500, u64::MAX));
+        add_exp(&mut pc, true, 300, 0, 50, 51);
+        assert_eq!(pc.page_exp, 500);
+        add_exp(&mut pc, false, u64::MAX, 0, 50, 51);
+        assert_eq!(pc.page_exp, PAGE_EXP_MAX);
     }
 }

@@ -10,7 +10,7 @@ use lumeris_db::mob::MobType;
 use lumeris_db::mob::ai::ai_flag;
 use lumeris_map_core::combat::MobCallbackKind;
 use lumeris_map_core::combat::mob::{MobAttack, mob_attack_period};
-use lumeris_map_core::combat::skill_util::check_valid_attack_target;
+use lumeris_map_core::combat::skill_util::{check_valid_attack_target, is_pc_ally_npc};
 use lumeris_map_core::events::MoveType;
 use lumeris_map_core::ids::TaskId;
 use lumeris_map_core::sched::Due;
@@ -210,7 +210,12 @@ impl AttackCmd {
                     o.st.hate.insert(id, 20);
                 }
             }
-            let fighter = matches!(im.ty, ActorType::Pc | ActorType::Pet | ActorType::Partner | ActorType::Shadow);
+            let ally_npc = im.ty == ActorType::Mob && is_pc_ally_npc(w, i);
+            if ally_npc && (slave_of_pc || matches!(m.ty, ActorType::Pc | ActorType::Golem)) {
+                continue;
+            }
+            let fighter =
+                matches!(im.ty, ActorType::Pc | ActorType::Pet | ActorType::Partner | ActorType::Shadow) || ally_npc;
             if !(matches!(m.ty, ActorType::Pc | ActorType::Golem)
                 || zombie
                 || fighter

@@ -97,4 +97,50 @@ impl Db {
             .await?;
         int(&r, "apiitem_id")
     }
+
+    /// Stores new item tickets for `item_id` x `qty`. Returns the codes stored: a code already taken is skipped,
+    /// so the result may be shorter than `codes`.
+    pub async fn create_item_tickets(&self, codes: &[String], item_id: u32, qty: u16) -> Result<Vec<String>> {
+        let now = now_local();
+        let mut out = Vec::with_capacity(codes.len());
+        for c in codes {
+            let done = sqlx::query(
+                "INSERT INTO itemticket(code,item_id,qty,created) VALUES ($1,$2,$3,$4) ON CONFLICT (code) DO NOTHING",
+            )
+            .bind(c)
+            .bind(i64::from(item_id))
+            .bind(i32::from(qty))
+            .bind(now)
+            .execute(&self.pool)
+            .await?;
+            if done.rows_affected() == 1 {
+                out.push(c.clone());
+            }
+        }
+        Ok(out)
+    }
+
+    /// Marks ticket `code` used by `char_id` and returns its item and count; `None` when the code is unknown or
+    /// already used. One statement, so two exchanges of the same code cannot both succeed.
+    pub async fn claim_item_ticket(&self, code: &str, char_id: u32) -> Result<Option<(u32, u16)>> {
+        let r = sqlx::query(
+            "UPDATE itemticket SET used_by=$2,used_at=$3 WHERE code=$1 AND used_by IS NULL RETURNING item_id,qty",
+        )
+        .bind(code)
+        .bind(i64::from(char_id))
+        .bind(now_local())
+        .fetch_optional(&self.pool)
+        .await?;
+        r.map(|r| Ok((int(&r, "item_id")?, int(&r, "qty")?))).transpose()
+    }
+
+    /// Makes a ticket claimed by `char_id` usable again (the item could not be handed over).
+    pub async fn unclaim_item_ticket(&self, code: &str, char_id: u32) -> Result<()> {
+        sqlx::query("UPDATE itemticket SET used_by=NULL,used_at=NULL WHERE code=$1 AND used_by=$2")
+            .bind(code)
+            .bind(i64::from(char_id))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
 }

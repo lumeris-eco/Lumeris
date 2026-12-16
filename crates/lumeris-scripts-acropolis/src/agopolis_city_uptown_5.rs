@@ -94,7 +94,6 @@ fn adventurer_steward(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 /// The Adventurer introduction for novices; accepting the test marks the choice.
 async fn adventurer_intro(ctx: &mut ScriptCtx) -> ScriptResult {
-    ctx.say_npc_t(0, 0, "Please note$R;Most BP-line skills are not yet implemented.$R;We can't guarantee skill usability.$R;Likewise, related quests are not guaranteed.$R;Please choose carefully before becoming an Adventurer?$R;", "Mysterious Voice")?;
     ctx.say_t(131, "I'm the Adventurer Headmaster, in charge of all adventurers.$R;$PWould $P like to become an 'Adventurer'?$R;$RWant to hear my explanation?$R;", HEADMASTER)?;
     let mut selection = ctx
         .select("What would you like to do?", "", &INTRO_OPTIONS)

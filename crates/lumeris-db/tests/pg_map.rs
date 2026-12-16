@@ -213,3 +213,38 @@ async fn partner_nextfeedtime_min_round_trip() {
     assert_eq!(t.db.get_partner(apid).await.unwrap().unwrap().row.nextfeedtime, DATETIME_MIN);
     t.finish().await;
 }
+
+/// A ticket is stored once, claimed once (also under a race) and can be made usable again only by its claimer.
+#[tokio::test]
+async fn item_ticket_claim_once() {
+    if std::env::var_os("LUMERIS_TEST_PG").is_none() {
+        eprintln!("LUMERIS_TEST_PG unset: skipped");
+        return;
+    }
+    let t = test_db("ticket").await;
+    let codes = ["1234567890123456".to_string(), "1234567890123456".to_string(), "0000000000000001".to_string()];
+    let made = t.db.create_item_tickets(&codes, 10000100, 3).await.unwrap();
+    assert_eq!(made, [codes[0].clone(), codes[2].clone()], "a duplicate code is skipped");
+    assert_eq!(t.db.claim_item_ticket("9999999999999999", 7).await.unwrap(), None, "unknown code");
+
+    let claims: Vec<_> = (0..8)
+        .map(|i| {
+            let db = t.db.clone();
+            tokio::spawn(async move { db.claim_item_ticket("1234567890123456", 100 + i).await.unwrap() })
+        })
+        .collect();
+    let mut won = 0;
+    for c in claims {
+        if let Some(got) = c.await.unwrap() {
+            assert_eq!(got, (10000100, 3));
+            won += 1;
+        }
+    }
+    assert_eq!(won, 1, "claimed exactly once");
+    let owner = t.scalar("SELECT used_by FROM itemticket WHERE code='1234567890123456'").await as u32;
+    t.db.unclaim_item_ticket("1234567890123456", owner + 1000).await.unwrap();
+    assert_eq!(t.db.claim_item_ticket("1234567890123456", 1).await.unwrap(), None, "only the claimer unclaims");
+    t.db.unclaim_item_ticket("1234567890123456", owner).await.unwrap();
+    assert_eq!(t.db.claim_item_ticket("1234567890123456", 1).await.unwrap(), Some((10000100, 3)));
+    t.finish().await;
+}

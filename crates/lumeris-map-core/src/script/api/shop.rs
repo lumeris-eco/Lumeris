@@ -204,9 +204,18 @@ impl ScriptCtx {
     /// the attempt costs a fixed 5000.
     pub async fn item_enhance(&mut self, price: u32) -> Result<bool, ScriptError> {
         let _ = price;
+        self.open_enhance(false).await
+    }
+
+    /// Opens the enhance window for the DEM arm and body parts; false (and no packet) when none can be enhanced.
+    pub async fn item_enhance_parts(&mut self) -> Result<bool, ScriptError> {
+        self.open_enhance(true).await
+    }
+
+    async fn open_enhance(&mut self, parts: bool) -> Result<bool, ScriptError> {
         let run = self.run();
         let pkt = self.with(|w, h| {
-            let list = opener_list(w, h.pc);
+            let list = opener_list(w, h.pc, parts);
             if list.is_empty() {
                 return None;
             }

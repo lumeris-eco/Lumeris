@@ -42,7 +42,12 @@ fn genius_machinist(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 pub const SHY_BOY: EventDef = event_def(11001060, "Script.M10062000.S11001060", EventKind::Npc, shy_boy);
 
 fn shy_boy(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move { ctx.say(131, "A place where humans and marionettes coexist,$R;$Rwhat a wondrous place...$R;") })
+    Box::pin(async move {
+        if lumeris_scripts_quests::main_story::hook(ctx).await? {
+            return Ok(());
+        }
+        ctx.say(131, "A place where humans and marionettes coexist,$R;$Rwhat a wondrous place...$R;")
+    })
 }
 
 // ---- Tonka Island: Teddy (11001121) ---------------------------------------------------------------------------------

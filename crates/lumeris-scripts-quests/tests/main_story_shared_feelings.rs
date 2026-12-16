@@ -15,6 +15,8 @@ use lumeris_scripts_quests::main_story_twilight_of_ruin::{EL_CIEL, EL_CIEL_TOWER
 use support::*;
 
 const EMIL: u32 = 11004763;
+/// The story field "Purify Morg's miasma!".
+const MORG_FIELD: u32 = 120035000;
 const RLYEH: u32 = 11004955;
 const MARSHA: u32 = 11002347;
 const EMIL_TOWER: u32 = 11005062;
@@ -39,9 +41,25 @@ static HOOKED: &[EventDef] = &[
 async fn start() -> Option<TestServer> {
     support::start(
         &[EVENTS, main_story::EVENTS, HOOKED],
-        &[EL_CIEL, EL_CIEL_TOWER, SKY_TOWER_ISLAND, FAREAST, FLYING_GARDEN, UPTOWN],
+        &[
+            EL_CIEL,
+            EL_CIEL_TOWER,
+            SKY_TOWER_ISLAND,
+            FAREAST,
+            FLYING_GARDEN,
+            UPTOWN,
+            MORG_FIELD,
+            // the final story field: Sky Castle, Hastur's Mental World
+            120033000,
+            120034000,
+        ],
     )
     .await
+}
+
+/// Clears the PC's open Main Story field stage by stage and waits until it closes.
+async fn clear_field(s: &TestServer, a: &mut Player, k: ActorKey) {
+    clear_story_field(s, a, k).await;
 }
 
 fn e9(s: &TestServer, k: ActorKey) -> i32 {
@@ -54,6 +72,13 @@ fn set(s: &TestServer, k: ActorKey, key: &'static str, v: i32) {
 
 fn map(s: &TestServer, k: ActorKey) -> u32 {
     s.step(|w| w.pc(k).unwrap().map_id)
+}
+
+/// Picks the first option of the next `n` menus.
+async fn pick(a: &mut Player, n: usize) {
+    for _ in 0..n {
+        a.select(1).await;
+    }
 }
 
 /// Waits for the warp to `to`, finishes the map load and returns what the map event sent.
@@ -96,8 +121,13 @@ async fn chapter_start_to_finish() {
     let mut a = enter(&s, "shfe_walk").await;
     let k = a.key(&s);
     set(&s, k, E8.key, 21);
-    for (npc, n) in [(EMIL, 1), (RLYEH, 2), (EMIL, 3)] {
+    has(&a.activate(&s, EMIL).await, 0x05F6);
+    a.select(2).await;
+    assert_eq!(e9(&s, k), 0, "\"later\" does not start the chapter");
+    // the menus of each talk, every one answered with its first option
+    for (npc, n, menus) in [(EMIL, 1, 2), (RLYEH, 2, 4), (EMIL, 3, 0)] {
         a.activate(&s, npc).await;
+        pick(&mut a, menus).await;
         assert_eq!(e9(&s, k), n);
     }
     has(&a.activate(&s, MARSHA).await, 0x05F6);
@@ -114,30 +144,45 @@ async fn chapter_start_to_finish() {
     assert_eq!(e9(&s, k), 6);
     on_map(&s, &mut a, k, FAREAST).await;
     a.activate(&s, RESIDENT).await;
+    pick(&mut a, 1).await;
     assert_eq!(e9(&s, k), 7);
     has(&a.activate(&s, RESIDENT).await, 0x05F6);
     a.select(1).await;
+    assert_eq!(e9(&s, k), 7, "Dionys is fought in a story field");
+    clear_field(&s, &mut a, k).await;
     assert_eq!(e9(&s, k), 8);
     a.activate(&s, TONKA_EXPRESS).await;
+    pick(&mut a, 8).await;
     assert_eq!(e9(&s, k), 9);
     has(&a.activate(&s, TONKA_EXPRESS).await, 0x05F6);
-    a.select(1).await;
+    pick(&mut a, 21).await;
     assert_eq!(e9(&s, k), 10);
     a.activate(&s, HASTUR).await;
+    pick(&mut a, 6).await;
     assert_eq!(e9(&s, k), 11);
     has(&a.activate(&s, EMIL_PLAINS).await, 0x05F6);
     a.select(1).await;
+    assert_eq!(e9(&s, k), 11, "the Morg miasma is a story field");
+    clear_field(&s, &mut a, k).await;
     assert_eq!(e9(&s, k), 12);
     on_map(&s, &mut a, k, FLYING_GARDEN).await;
     a.activate(&s, EMIL_GARDEN).await;
+    pick(&mut a, 4).await;
     assert_eq!(e9(&s, k), 13);
     on_map(&s, &mut a, k, UPTOWN).await;
     a.activate(&s, EMIL).await;
+    pick(&mut a, 4).await;
     assert_eq!(e9(&s, k), 14);
     has(&a.activate(&s, EMIL).await, 0x05F6);
+    pick(&mut a, 6).await;
     assert!(!flag(&s, k, MainStory::FinalBattleDone));
     a.select(1).await;
+    assert_eq!(e9(&s, k), 14, "the final battle is a story field");
+    clear_story_field(&s, &mut a, k).await;
     assert_eq!(e9(&s, k), 15);
+    assert!(!flag(&s, k, MainStory::FinalBattleDone), "Emil's talk after the field closes the story");
+    on_map(&s, &mut a, k, UPTOWN).await;
+    a.activate(&s, EMIL).await;
     assert!(flag(&s, k, MainStory::FinalBattleDone));
     a.activate(&s, EMIL).await;
     assert_eq!(e9(&s, k), 15, "a finished chapter stays finished");
@@ -166,8 +211,13 @@ async fn flying_garden_warp_only_on_its_step() {
     assert_eq!(map(&s, k), home);
     has(&a.activate(&s, EMIL_PLAINS).await, 0x05F6);
     a.select(1).await;
+    assert_eq!(e9(&s, k), 11);
+    // the field syncs the stats to Lv110; leaving it lifts the sync
+    wait_until(&s, 3000, move |w| w.pc(k).unwrap().level_sync == 110).await;
+    clear_field(&s, &mut a, k).await;
     assert_eq!(e9(&s, k), 12);
     wait_until(&s, 2000, move |w| w.pc(k).unwrap().map_id == FLYING_GARDEN).await;
+    assert_eq!(s.step(|w| w.pc(k).unwrap().level_sync), 0);
     s.stop().await;
 }
 
@@ -199,9 +249,34 @@ async fn skipped_step_does_nothing() {
     assert_eq!(map(&s, k), home);
     set(&s, k, E9.key, 14);
     has(&a.activate(&s, EMIL).await, 0x05F6);
+    // the send-off menus first, then the step moves back while the last menu is open
+    pick(&mut a, 6).await;
     set(&s, k, E9.key, 13);
     a.select(1).await;
     assert_eq!(e9(&s, k), 13);
     assert!(!flag(&s, k, MainStory::FinalBattleDone));
+    s.stop().await;
+}
+
+/// After the final battle Emil gives the Chronicle BOX of the PC's gender once; a second talk gives nothing.
+#[tokio::test]
+async fn emil_gives_one_chronicle_box() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "sf_box").await;
+    let k = a.key(&s);
+    set(&s, k, E8.key, E8.steps.len() as i32);
+    set(&s, k, E9.key, E9.steps.len() as i32);
+    let female = s.step(|w| w.pc(k).unwrap().gender == lumeris_db::global::PcGender::Female);
+    let (mine, other) = if female { (20051521, 20051520) } else { (20051520, 20051521) };
+    a.activate(&s, EMIL).await;
+    wait_until(&s, 2000, |w| count(w, k, mine) == 1).await;
+    a.activate(&s, EMIL).await;
+    s.step(|w| {
+        assert_eq!(count(w, k, mine), 1, "one box only");
+        assert_eq!(count(w, k, other), 0);
+    });
     s.stop().await;
 }

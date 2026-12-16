@@ -510,45 +510,15 @@ fn flame_drago_2(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     })
 }
 
-/// Item Box (11001412), East Cape (map 10018102): badge item box, not in service; neither slot gives anything.
+/// Item Box (11001412), East Cape (map 10018102): badge item box: an Emil or Bronze Badge buys one draw.
 pub const ITEM_BOX_2: EventDef = event_def(
     11001412,
     "Script.M10018102.S11001412",
     EventKind::Npc,
-    item_box_2,
+    lumeris_scripts::bases::badge_item_box,
 );
 
-fn item_box_2(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
-    Box::pin(async move {
-        ctx.play_sound(2559, false, 100, 50)?;
-        ctx.say_npc_t(
-            0,
-            65535,
-            "What amazing item could it be?$R;What an exciting item box!$R;",
-            " ",
-        )?;
-        match ctx
-            .select(
-                "Which badge to insert?",
-                "",
-                &["Emil Badge", "Bronze Badge", "Not interested"],
-            )
-            .await?
-        {
-            1 => {
-                ctx.say_npc_t(0, 65535, "Not yet implemented$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "No Bronze Badge!$R;", " ")
-            }
-            2 => {
-                ctx.say_npc_t(0, 65535, "Not yet implemented$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "No Emil Badge!$R;", " ")
-            }
-            _ => Ok(()),
-        }
-    })
-}
-
-/// Item Ticket Exchange Machine (11001413), East Cape (map 10018102): instructions only; no exchange.
+/// Item Ticket Exchange Machine (11001413), East Cape (map 10018102): exchanges an item ticket number for its item.
 pub const TICKET_EXCHANGER_2: EventDef = event_def(
     11001413,
     "Script.M10018102.S11001413",
@@ -560,11 +530,7 @@ fn ticket_exchanger_2(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
         ctx.play_sound(2559, false, 100, 50)?;
         match ctx.select("Welcome", "", &["Exchange Item Ticket", "View Instructions", "Nothing"]).await? {
-            1 => {
-                ctx.say_npc_t(0, 65535, "Wait a moment!$R;Before exchanging, please confirm$R;weight/volume/quantity carried,$R;exchange in the lightest state possible.$R;$RItems that cannot be received because$R;weight/volume/quantity exceeds the limit$R;will NOT have their item tickets restored,$R;please be careful!$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "Not yet implemented$R;", " ")?;
-                ctx.say_npc_t(0, 65535, "Incorrect number entered!$R;$RPlease enter the number again.$R;", " ")
-            }
+            1 => lumeris_scripts::bases::exchange_item_ticket(ctx).await,
             2 => ctx.say_npc_t(0, 65535, "The 'Item Ticket Exchange Machine' uses 'Item Tickets'$R;to exchange for the items written on them.$R;$PInsert the item ticket you have$R;into the red arrow slot above,$R;being careful not to bend it.$R;$PThen enter the 'number' printed on the ticket,$R;and finally collect your item$R;from the glass box inside the machine.$R;", " "),
             _ => Ok(()),
         }

@@ -133,6 +133,14 @@ fn mob_master(w: &World, k: ActorKey) -> Option<ActorKey> {
     (hooks().ai.state)(w, k).and_then(|s| s.master)
 }
 
+/// True for a combat NPC fighting on the players' side: a mob shown as a combat NPC that a PC owns. Players,
+/// their pets and other allies leave it alone; hostile mobs take it as a target.
+pub fn is_pc_ally_npc(w: &World, k: ActorKey) -> bool {
+    w.resolve(k)
+        .and_then(|a| a.actor.as_mob())
+        .is_some_and(|m| m.another_id != 0 && m.owner.is_some_and(|o| is_type(w, o, ActorType::Pc)))
+}
+
 /// `lvmax(pc, id, lists)`: the highest level of `id` in the named lists and the dual-job skills; 0 when absent.
 pub fn lvmax(pc: &ActorPc, id: u32, lists: &[SkillList]) -> u8 {
     let dual = pc.dual_job_skills.iter().find(|s| s.id() == id).map_or(0, |s| s.level);
@@ -312,7 +320,7 @@ pub fn check_valid_attack_target(w: &World, s: ActorKey, d: ActorKey) -> bool {
                 o.and_then(|o| w.pc(o).ok()).is_some_and(|o| arena(pc.mode(), o.mode()) && pc.party_id != o.party_id)
             };
             match da {
-                Actor::Mob(_) if dt == ActorType::Mob => mob_ai_mask(w, d) & ai_flag::SYMBOL == 0,
+                Actor::Mob(_) if dt == ActorType::Mob => mob_ai_mask(w, d) & ai_flag::SYMBOL == 0 && !is_pc_ally_npc(w, d),
                 Actor::Pc(t) => {
                     let (a, b) = (pc.mode(), t.mode());
                     if !(arena(a, b) || (knight(a) && knight(b))) {
@@ -339,17 +347,17 @@ pub fn check_valid_attack_target(w: &World, s: ActorKey, d: ActorKey) -> bool {
                 return false;
             }
             if slave_of_pc {
-                return matches!(dt, ActorType::Mob | ActorType::Partner);
+                return matches!(dt, ActorType::Mob | ActorType::Partner) && !is_pc_ally_npc(w, d);
             }
             match dt {
                 ActorType::Pc => da.as_pc().is_some_and(|p| p.possession_target == 0),
                 ActorType::Partner | ActorType::Pet | ActorType::Shadow => true,
-                ActorType::Mob => mob_ai_mask(w, d) & ai_flag::SYMBOL != 0,
+                ActorType::Mob => mob_ai_mask(w, d) & ai_flag::SYMBOL != 0 || is_pc_ally_npc(w, d),
                 _ => false,
             }
         }
-        // partners and golems act for a PC, so the PC rule on symbols applies to them too
-        ActorType::Partner | ActorType::Golem => dt == ActorType::Mob && !is_symbol_mob(w, d),
+        // partners and golems act for a PC, so the PC rule on symbols and allied combat NPCs applies to them too
+        ActorType::Partner | ActorType::Golem => dt == ActorType::Mob && !is_symbol_mob(w, d) && !is_pc_ally_npc(w, d),
         _ => false,
     }
 }

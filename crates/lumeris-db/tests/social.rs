@@ -13,7 +13,8 @@ use lumeris_db::ids::{CharId, PartyId, RingId};
 use lumeris_db::model::{Gift, NewChar};
 use lumeris_db::pg::Db;
 use lumeris_db::social::{
-    MemberRef, NO_SLOT, Party, Ring, RingFameTable, RingRight, Team, load_ring_fame, parse_ring_fame,
+    MASTER_RIGHTS, MemberRef, NO_SLOT, Party, Ring, RingElection, RingFameTable, RingRight, Team, load_ring_fame,
+    parse_ring_fame,
 };
 use sqlx::postgres::PgPool;
 
@@ -103,6 +104,33 @@ fn ring_slots() {
     assert!(!ring.rights.contains_key(&9) && !ring.is_member(CharId(2)));
     assert_eq!(ring.new_member(m(17), &t), 9);
     assert_eq!(ring.rights[&9], BitMask::default(), "rights reset on reuse");
+}
+
+#[test]
+fn ring_leader_and_election() {
+    let t = fame_table();
+    let mut ring = Ring::default();
+    for i in 1..=4 {
+        ring.new_member(m(i), &t);
+    }
+    ring.leader = CharId(1);
+    ring.rights.insert(8, BitMask { value: MASTER_RIGHTS });
+    assert!(!ring.set_leader(CharId(1)), "already master");
+    assert!(!ring.set_leader(CharId(9)), "not a member");
+    assert!(ring.set_leader(CharId(3)));
+    assert_eq!((ring.leader, ring.rights[&8].value, ring.rights[&10].value), (CharId(3), 0, MASTER_RIGHTS));
+
+    let ends = chrono::NaiveDateTime::default();
+    ring.election = Some(RingElection { candidate: CharId(2), ends, votes: [CharId(4)].into() });
+    assert!(!ring.election_won(), "2 of 4 is not more than half");
+    ring.election.as_mut().unwrap().votes.insert(CharId(9));
+    assert!(!ring.election_won(), "a non-member vote does not count");
+    ring.delete_member(CharId(1));
+    assert!(ring.election_won(), "2 of 3 after a member left");
+    ring.delete_member(CharId(4));
+    assert!(!ring.election.as_ref().unwrap().votes.contains(&CharId(4)), "a leaving voter's vote is dropped");
+    ring.delete_member(CharId(2));
+    assert!(ring.election.is_none(), "a leaving candidate ends the election");
 }
 
 #[test]
@@ -376,9 +404,22 @@ async fn pg_ring() {
     assert_eq!(e, [0x89, 1, 2]);
     assert_eq!(t.count("SELECT COUNT(*) FROM ring WHERE emblem_date IS NOT NULL").await, 1);
 
+    // an election round-trips with its votes, and a save without one clears them
+    let ends = NaiveDateTime::parse_from_str("2026-12-17 12:00:00", "%Y-%m-%d %H:%M:%S").unwrap();
+    let mut with_vote = r.clone();
+    with_vote.election = Some(RingElection { candidate: a, ends, votes: [b].into() });
+    t.db.save_ring(&with_vote, false).await.unwrap();
+    let got = t.db.get_ring(r.id, &fame).await.unwrap().unwrap();
+    assert_eq!(got.election, with_vote.election);
+    t.db.save_ring(&r, false).await.unwrap();
+    assert!(t.db.get_ring(r.id, &fame).await.unwrap().unwrap().election.is_none());
+    assert_eq!(t.count("SELECT COUNT(*) FROM ringvote").await, 0);
+
+    t.db.save_ring(&with_vote, false).await.unwrap();
     t.db.delete_ring(r.id).await.unwrap();
     assert!(t.db.get_ring(r.id, &fame).await.unwrap().is_none());
     assert_eq!(t.count("SELECT COUNT(*) FROM ringmember").await, 0);
+    assert_eq!(t.count("SELECT COUNT(*) FROM ringvote").await, 0);
     t.finish().await;
 }
 

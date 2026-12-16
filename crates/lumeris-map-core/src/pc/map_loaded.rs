@@ -175,13 +175,14 @@ fn record(pc: &lumeris_db::actor::ActorPc, k: &str) -> u64 {
     pc.a_str[k].parse().unwrap_or(0)
 }
 
-/// Sends the title records and new-title records.
+/// Sends the owned and new title records.
 pub fn send_title_list(w: &mut World, sid: SessionId) {
     let Some((_, pc)) = self_pc(w, sid) else {
         return;
     };
-    let titles: [u64; 5] = std::array::from_fn(|i| record(pc, &format!("TitleRecord{}", i + 1)));
-    let new: [u64; 5] = std::array::from_fn(|i| record(pc, &format!("NTitleRecord{}", i + 1)));
+    // the owned and new bits live where check_title and unlock_title keep them
+    let titles: [u64; 5] = std::array::from_fn(|i| record(pc, &format!("称号记录{}", i + 1)));
+    let new: [u64; 5] = std::array::from_fn(|i| record(pc, &format!("N称号记录{}", i + 1)));
     let b = pk::title_list([&[0; 3], &[0; 3], &titles, &new]);
     w.send(sid, b);
 }

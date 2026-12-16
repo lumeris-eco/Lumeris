@@ -2,15 +2,18 @@
 //! [`crate::main_story`] (navigator event 9). Opens once the first part (navigator event 8) is finished.
 //!
 //! Step #5 goes through the El Ciel tower door cell (90000395) and El Ciel Tower's map event, both routed through
-//! [`main_story::hook`].
+//! [`main_story::hook`]. The dialog of every step is in [`dialog`].
 
 use futures::future::BoxFuture;
+use lumeris_db::global::PcGender;
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
 use lumeris_scripts::flags::MainStory;
 
-use crate::main_story::{self, E8, E9};
+use crate::main_story::{self, E8, E9, Page, talk};
 use crate::main_story_twilight_of_ruin::{EL_CIEL, EL_CIEL_TOWER, TOWER_DOOR};
+
+mod dialog;
 
 const EMIL_UPTOWN: u32 = 11004763;
 const RLYEH: u32 = 11004955;
@@ -31,16 +34,28 @@ pub const FLYING_GARDEN: u32 = 30911000;
 /// Uptown, where the team returns after step #13.
 pub const UPTOWN: u32 = 10023000;
 
-/// The team on Emil's flying garden (step #13), in the order they speak.
-const TEAM: [(u32, &str, &str); 7] = [
-    (11004965, "Marsha", "Whatever comes, we face it together!$R;"),
-    (11004966, "Belial", "Hastur took enough from us.$R;Time to take it back.$R;"),
-    (11004967, "R'lyeh", "......I will not run anymore.$R;"),
-    (11004968, "Titus", "Every world is counting on us.$R;"),
-    (11004969, "Tita", "I'll heal anyone who falls. Promise!$R;"),
-    (11004970, "Lili", "I'm scared...... but I'm coming too!$R;"),
-    (11004971, "Hastur", "Cthulhu feeds on despair.$R;Bring hope, and it can be beaten.$R;"),
-];
+/// One part of a scene, played in order.
+enum Beat {
+    /// Dialog pages.
+    Say(&'static [Page]),
+    /// A menu with one option: picking it goes on, closing it ends the visit.
+    Ask(&'static str, &'static str),
+}
+
+/// Plays `beats` in order; false when the PC closes a menu, which ends the visit before the step moves on.
+async fn play(ctx: &mut ScriptCtx, beats: &[Beat]) -> Result<bool, ScriptError> {
+    for b in beats {
+        match *b {
+            Beat::Say(pages) => talk(ctx, pages)?,
+            Beat::Ask(q, opt) => {
+                if ctx.select(q, "", &[opt]).await? != 1 {
+                    return Ok(false);
+                }
+            }
+        }
+    }
+    Ok(true)
+}
 
 /// Runs this chapter's scene for the NPC of this event when the PC's progress calls for one.
 pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
@@ -52,24 +67,34 @@ pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
         (EMIL_UPTOWN, 0) => {
             ctx.open_navi(E9.steps[0], 1)?;
             ctx.navi_quest_mark_up(E9.steps[0])?;
-            ctx.say_t(131, "Hastur is waking Cthulhu with the power$R;of El Ciel's barrier.$R;$PThe Yellow Ruin Wind is everywhere.$R;R'lyeh went quiet when she heard.$R;Could you check on her?$R;$PShe's on the Eastern Terrace.$R;", "Emil")?;
-            main_story::advance(ctx, &E9, 0)?;
+            talk(ctx, dialog::EMIL_WORRY)?;
+            let opts = ["Is something wrong with R'lyeh?", "I'll hear you out later"];
+            if ctx.select("What's wrong?", "", &opts).await? != 1 {
+                talk(ctx, dialog::EMIL_BUSY)?;
+                return Ok(true);
+            }
+            if play(ctx, dialog::EMIL_REQUEST).await? {
+                main_story::advance(ctx, &E9, 0)?;
+            }
         }
         (RLYEH, 1) => {
-            ctx.say_t(131, "......Cthulhu once ate my world.$R;$PI thought I could forget it.$R;But this time I want to fight.$R;$PTell Emil I'm ready.$R;", "R'lyeh")?;
-            main_story::advance(ctx, &E9, 1)?;
+            if play(ctx, dialog::RLYEH_TERRACE).await? {
+                main_story::advance(ctx, &E9, 1)?;
+            }
         }
         (EMIL_UPTOWN, 2) => {
-            ctx.say_t(131, "R'lyeh is with us? Good.$R;$PWe need the Titania Dragon's help.$R;Marsha can fly you to El Ciel$R;from Sky Tower Island in the Titania world.$R;", "Emil")?;
+            talk(ctx, dialog::EMIL_MESSAGE)?;
             main_story::advance(ctx, &E9, 2)?;
         }
         (MARSHA_TOWER, 3) => {
-            ctx.say_t(131, "To El Ciel? Hop aboard,$R;the ship is ready!$R;", "Marsha")?;
+            talk(ctx, dialog::MARSHA_SHIP)?;
+            // known gap: the recording has no menu here; it keeps the warp to El Ciel a choice
             if ctx.select("Board the ship to El Ciel?", "", &["Board", "Not yet"]).await? != 1 {
                 return Ok(true);
             }
             // security: the warp only follows when this very step is finished now
             if main_story::advance(ctx, &E9, 3)? {
+                talk(ctx, dialog::TWO_HASTURS)?;
                 ctx.warp(EL_CIEL, 244, 115)?;
             }
         }
@@ -89,99 +114,166 @@ pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
             }
         }
         (EL_CIEL_TOWER, 4) => {
-            ctx.say_t(131, "The barrier holds, for now.$R;But Hastur will not wait.$R;$PYour friend in the Emil world$R;has a flying garden ready.$R;I will send you to him.$R;", "Titania Dragon")?;
+            // known gap: the Miasma Purifier the PC receives here is only a story item, no item is given
+            talk(ctx, dialog::TITANIA_DRAGON)?;
             // security: the warp only follows when this very step is finished now
             if main_story::advance(ctx, &E9, 4)? {
                 ctx.warp(SKY_TOWER_ISLAND, 131, 238)?;
             }
         }
         (EMIL_TOWER, 5) => {
-            ctx.say_t(131, "You made it!$R;Hastur's wind is sweeping Fareast City.$R;$PMy flying garden can take us there.$R;", "Emil")?;
-            if ctx.select("Board the flying garden?", "", &["Board", "Not yet"]).await? != 1 {
+            talk(ctx, dialog::EMIL_SKY_TOWER)?;
+            let opts = ["Go to Fareast together", "Go get ready"];
+            if ctx.select("What will you do?", "", &opts).await? != 1 {
+                talk(ctx, dialog::EMIL_GET_READY)?;
                 return Ok(true);
             }
             // security: the warp only follows when this very step is finished now
             if main_story::advance(ctx, &E9, 5)? {
+                talk(ctx, dialog::EMIL_TO_FAREAST)?;
                 ctx.warp(FAREAST, 20, 144)?;
             }
         }
         (RESIDENT, 6) => {
-            ctx.say_t(131, "Ugh...... the yellow wind......$R;$PDionys...... he's not himself.$R;Hastur has taken hold of him......$R;", "Suffering Resident")?;
-            main_story::advance(ctx, &E9, 6)?;
+            if play(ctx, dialog::FAREAST).await? {
+                main_story::advance(ctx, &E9, 6)?;
+            }
         }
         (RESIDENT, 7) => {
-            ctx.say_t(131, "(Dionys stands among the residents,$R;his eyes shining yellow.)$R;", " ")?;
-            if ctx.select("Fight Dionys?", "", &["Fight", "Not yet"]).await? != 1 {
+            talk(ctx, dialog::DIONIS_FIGHT)?;
+            if ctx
+                .select("Here we go, everyone!", "", &["Fight Dionis"])
+                .await?
+                != 1
+            {
                 return Ok(true);
             }
             if main_story::done(ctx, &E9)? != 7 {
                 return Ok(true);
             }
-            ctx.say_t(131, "(You and Emil fight off the Hastur$R;that possesses Dionys.)$R;$P(The yellow wind fades,$R;and Dionys falls to his knees, free.)$R;", " ")?;
-            ctx.say_npc_t(EMIL_UPTOWN, 131, "Hastur fled......$R;I heard Tonka is under attack too!$R;Take the Tonka Express from Uptown.$R;", "Emil")?;
+            // the fight is a story field: the last hit on Dionis finishes the step
             main_story::advance(ctx, &E9, 7)?;
         }
         (TONKA_EXPRESS, 8) => {
-            ctx.say_t(131, "Tonka? The yellow wind is all over it......$R;$PAlright, you and your friends$R;are on the next train.$R;", "Tonka Express Staff")?;
-            main_story::advance(ctx, &E9, 8)?;
+            // Marsha's talk after the Dionis fight has no placed NPC in Fareast City, so its scene opens this talk
+            if play(ctx, dialog::DIONIS_AFTER).await? {
+                talk(ctx, dialog::TONKA_ARRIVAL)?;
+                main_story::advance(ctx, &E9, 8)?;
+            }
         }
         (TONKA_EXPRESS, 9) => {
-            ctx.say_t(131, "We're arriving at Tonka!$R;", "Tonka Express Staff")?;
-            if ctx.select("Rescue the people of Tonka?", "", &["Go", "Not yet"]).await? != 1 {
+            // the fight with the transformed residents is narrated: its in-fight lines are left out
+            if !play(ctx, dialog::TONKA_RESCUE).await?
+                || !play(ctx, dialog::TONKA_RESCUE_AFTER).await?
+            {
                 return Ok(true);
             }
             if main_story::done(ctx, &E9)? != 9 {
                 return Ok(true);
             }
-            ctx.say_t(131, "(Together with your friends you drive$R;back the wind and carry the residents$R;to safety, one street at a time.)$R;$P(As the last of them is safe,$R;a figure in yellow robes appears in Uptown.)$R;", " ")?;
             main_story::advance(ctx, &E9, 9)?;
         }
         (HASTUR, 10) => {
-            ctx.say_t(131, "Do not draw your weapon.$R;I am not the one you chase.$R;$PI am Hastur as well, the one who refused$R;to serve Cthulhu.$R;$PThe other me fled to the Western Plains.$R;Emil already went after him.$R;", "Hastur")?;
-            main_story::advance(ctx, &E9, 10)?;
-        }
-        (EMIL_PLAINS, 11) => {
-            ctx.say_t(131, "He got away again......$R;$PEveryone is gathering on my flying garden.$R;Let's go together!$R;", "Emil")?;
-            if ctx.select("Go to Emil's flying garden?", "", &["Go", "Not yet"]).await? != 1 {
+            talk(ctx, dialog::HASTUR_FEAR)?;
+            let opts = [
+                "Sympathize: \"I'm scared too\"",
+                "Encourage: \"Don't lose heart!\"",
+            ];
+            let reply = match ctx.select("That's......", "", &opts).await? {
+                1 => dialog::SYMPATHIZE,
+                2 => dialog::ENCOURAGE,
+                _ => return Ok(true),
+            };
+            if !play(ctx, reply).await? {
                 return Ok(true);
             }
+            talk(ctx, dialog::NO_PLACE)?;
+            let opts = [
+                "If the world exists, we can make a place",
+                "We can think about that later",
+            ];
+            let reply = match ctx.select("Everyone!", "", &opts).await? {
+                1 => dialog::MAKE_A_PLACE,
+                2 => dialog::THINK_LATER,
+                _ => return Ok(true),
+            };
+            talk(ctx, reply)?;
+            if play(ctx, dialog::TO_MORG).await? {
+                main_story::advance(ctx, &E9, 10)?;
+            }
+        }
+        (EMIL_PLAINS, 11) => {
+            talk(ctx, dialog::PLAINS_SETOFF)?;
+            if ctx.select("Right", "", &["Let's go stop Hastur!"]).await? != 1 {
+                return Ok(true);
+            }
+            talk(ctx, dialog::PLAINS_GO)?;
             // security: the flying garden is reachable only from this step, and only once it is finished now
             if main_story::advance(ctx, &E9, 11)? {
                 ctx.warp(FLYING_GARDEN, 7, 14)?;
             }
         }
         (EMIL_GARDEN, 12) => {
-            ctx.say_t(131, "Everyone's here.$R;Hastur and Cthulhu are waiting at the end.$R;$PBefore we go, let's hear from everyone.$R;", "Emil")?;
-            for (npc, name, line) in TEAM {
-                ctx.say_npc_t(npc, 131, line, name)?;
+            if !play(ctx, dialog::FLYING_GARDEN).await? {
+                return Ok(true);
             }
-            ctx.say_t(131, "Our feelings are connected.$R;We won't lose!$R;$PLet's land in Uptown and get ready.$R;", "Emil")?;
             // security: the return warp only follows when this very step is finished now
             if main_story::advance(ctx, &E9, 12)? {
                 ctx.warp(UPTOWN, 78, 109)?;
             }
         }
         (EMIL_UPTOWN, 13) => {
-            ctx.say_t(131, "Everyone's ready.$R;$PWhen you are, talk to me again.$R;Then we go face Cthulhu.$R;", "Emil")?;
-            main_story::advance(ctx, &E9, 13)?;
+            if play(ctx, dialog::PLAN).await? {
+                main_story::advance(ctx, &E9, 13)?;
+            }
         }
         (EMIL_UPTOWN, 14) => {
-            ctx.say_t(131, "This is the last battle.$R;", "Emil")?;
-            if ctx.select("Head to the decisive battle against Cthulhu?", "", &["Go", "Not yet"]).await? != 1 {
+            if !play(ctx, dialog::SEND_OFF).await? {
                 return Ok(true);
             }
-            if main_story::done(ctx, &E9)? != 14 {
+            talk(ctx, dialog::LAST_BATTLE)?;
+            // known gap: the recording has no menu here and the send-off plays again after "Not yet"; a seen-mark
+            // would skip it on the next talk
+            let q = "Head to the decisive battle against Cthulhu?";
+            if ctx.select(q, "", &["Go", "Not yet"]).await? != 1 {
                 return Ok(true);
             }
-            ctx.say_t(131, "(Hastur stands before the awakened Cthulhu.$R;You and your friends strike together.)$R;$P(Carrying everyone's hopes and connected$R;feelings, you bring down Hastur,$R;and then Cthulhu itself.)$R;$P(The yellow wind clears from every world.)$R;", " ")?;
-            ctx.say_t(131, "We did it......$R;We really did it!$R;$PThank you. None of this$R;could have happened without you.$R;", "Emil")?;
-            if main_story::advance(ctx, &E9, 14)? {
+            // the final story field; its last kill finishes the step
+            main_story::advance(ctx, &E9, 14)?;
+        }
+        (EMIL_UPTOWN, n) if n == E9.steps.len() => {
+            if !ctx.pc_mut(|pc| pc.c_mask.test_flag(MainStory::FinalBattleDone))? {
+                // known gap: no recorded text for Emil's talk after the final battle; these lines stand in until one
+                // turns up
+                ctx.say_t(131, "We did it......$R;We really did it!$R;$PThank you. None of this$R;could have happened without you.$R;", "Emil")?;
                 ctx.pc_mut(|pc| pc.c_mask.set_flag(MainStory::FinalBattleDone, true))?;
             }
+            chronicle_box(ctx)?;
         }
         _ => return Ok(false),
     }
     Ok(true)
+}
+
+/// Counts the Chronicle BOX Emil handed out after the final battle; he gives one.
+const CHRONICLE_BOX_GIVEN: &str = "MainStory_ChronicleBox";
+const CHRONICLE_BOX_MALE: u32 = 20051520;
+const CHRONICLE_BOX_FEMALE: u32 = 20051521;
+
+/// Emil after the final battle: the Chronicle BOX of the PC's gender, once.
+// known gap: no recorded text, the lines here stand in until a recording of this talk turns up
+fn chronicle_box(ctx: &mut ScriptCtx) -> Result<(), ScriptError> {
+    if ctx.pc_mut(|pc| pc.c_int[CHRONICLE_BOX_GIVEN])? > 0 {
+        return ctx.say_t(131, "Thanks to you, every world is at peace.$R;", "Emil");
+    }
+    let female = ctx.pc_mut(|pc| pc.gender == PcGender::Female)?;
+    let bx = if female { CHRONICLE_BOX_FEMALE } else { CHRONICLE_BOX_MALE };
+    // the mark goes down with the item in one step, so a full bag keeps the box for a later talk
+    if !ctx.exchange(&[], &[(bx, 1)])? {
+        return ctx.say_t(131, "I have something for you,$R;but your bag is full.$R;", "Emil");
+    }
+    ctx.pc_mut(|pc| pc.c_int[CHRONICLE_BOX_GIVEN] = 1)?;
+    ctx.say_t(131, "This is for you.$R;Proof of the chronicle we wrote together.$R;", "Emil")
 }
 
 /// A chapter NPC with nothing to say for the PC's progress.

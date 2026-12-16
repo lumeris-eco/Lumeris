@@ -171,6 +171,7 @@ impl ActorPc {
             b => PcGender::from_u8(b).ok_or_else(|| bad("gender"))?,
         };
         pc.using_paper_id = r.usingpaper_id;
+        pc.page_exp = r.pageexp;
         pc.player_title_id = r.title_id;
         pc.set_tail_style(r.tailstyle);
         pc.set_wing_style(r.wingstyle);
@@ -454,6 +455,7 @@ impl CharSave {
             title_id: pc.player_title_id,
             abyssfloor: pc.abyss_floor,
             dualjobid: pc.dual_job_id,
+            pageexp: pc.page_exp,
         };
         let fgardens = [&pc.fgarden, &pc.fgarden2]
             .into_iter()

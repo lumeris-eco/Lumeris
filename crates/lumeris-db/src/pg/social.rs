@@ -8,7 +8,7 @@ use super::{Db, DbError, Result, conv, int, opt_int};
 use crate::bitmask::BitMask;
 use crate::global::PcJob;
 use crate::ids::{CharId, PartyId, RingId};
-use crate::social::{Mail, MemberRef, NO_SLOT, Party, Post, Ring, RingFameTable};
+use crate::social::{Mail, MemberRef, NO_SLOT, Party, Post, Ring, RingElection, RingFameTable};
 
 /// Over-long names are truncated to the column width; PostgreSQL would reject the row otherwise.
 fn cut(s: &str, width: usize) -> String {
@@ -122,14 +122,27 @@ impl Db {
     pub async fn save_ring(&self, ring: &Ring, save_members: bool) -> Result<()> {
         let id = i64::from(ring.id.0);
         let mut tx = self.pool.begin().await?;
-        sqlx::query("UPDATE ring SET leader=$1,name=$2,fame=$3,ff_id=$4 WHERE ring_id=$5")
-            .bind(i64::from(ring.leader.0))
-            .bind(cut(&ring.name, 50))
-            .bind(i64::from(ring.fame))
-            .bind(i64::from(ring.ff_id))
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
+        let e = ring.election.as_ref();
+        sqlx::query(
+            "UPDATE ring SET leader=$1,name=$2,fame=$3,ff_id=$4,candidate=$5,vote_end=$6 WHERE ring_id=$7",
+        )
+        .bind(i64::from(ring.leader.0))
+        .bind(cut(&ring.name, 50))
+        .bind(i64::from(ring.fame))
+        .bind(i64::from(ring.ff_id))
+        .bind(i64::from(e.map_or(0, |e| e.candidate.0)))
+        .bind(e.map(|e| e.ends))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("DELETE FROM ringvote WHERE ring_id=$1").bind(id).execute(&mut *tx).await?;
+        for c in e.iter().flat_map(|e| &e.votes) {
+            sqlx::query("INSERT INTO ringvote(ring_id,char_id) VALUES ($1,$2)")
+                .bind(id)
+                .bind(i64::from(c.0))
+                .execute(&mut *tx)
+                .await?;
+        }
         if save_members {
             sqlx::query("DELETE FROM ringmember WHERE ring_id=$1").bind(id).execute(&mut *tx).await?;
             for (&k, m) in &ring.members {
@@ -155,7 +168,7 @@ impl Db {
     /// leader always has a seat in `members`, even when the ring is full. `None` when the leader's char is gone.
     pub async fn get_ring(&self, id: RingId, fame: &RingFameTable) -> Result<Option<Ring>> {
         let rid = i64::from(id.0);
-        let Some(r) = sqlx::query("SELECT leader,name,fame,ff_id FROM ring WHERE ring_id=$1")
+        let Some(r) = sqlx::query("SELECT leader,name,fame,ff_id,candidate,vote_end FROM ring WHERE ring_id=$1")
             .bind(rid)
             .fetch_optional(&self.pool)
             .await?
@@ -170,6 +183,16 @@ impl Db {
             ff_id: opt_int(&r, "ff_id")?.unwrap_or(0),
             ..Ring::default()
         };
+        let candidate = CharId(int(&r, "candidate")?);
+        let ends: Option<NaiveDateTime> = r.try_get("vote_end")?;
+        if let (true, Some(ends)) = (candidate.0 != 0, ends) {
+            let votes: Vec<i64> = sqlx::query_scalar("SELECT char_id FROM ringvote WHERE ring_id=$1")
+                .bind(rid)
+                .fetch_all(&self.pool)
+                .await?;
+            let votes = votes.into_iter().map(|v| conv(v, "ringvote.char_id").map(CharId)).collect::<Result<_>>()?;
+            ring.election = Some(RingElection { candidate, ends, votes });
+        }
         let rows = sqlx::query(
             "SELECT m.char_id,m.\"right\",c.name,c.job FROM ringmember m JOIN \"char\" c ON c.char_id=m.char_id \
              WHERE m.ring_id=$1 ORDER BY m.char_id=$2 DESC, m.slot, m.char_id",
@@ -194,6 +217,7 @@ impl Db {
         let mut tx = self.pool.begin().await?;
         sqlx::query("DELETE FROM ring WHERE ring_id=$1").bind(id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM ringmember WHERE ring_id=$1").bind(id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM ringvote WHERE ring_id=$1").bind(id).execute(&mut *tx).await?;
         tx.commit().await?;
         Ok(())
     }

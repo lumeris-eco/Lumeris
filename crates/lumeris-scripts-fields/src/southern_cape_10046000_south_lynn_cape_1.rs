@@ -297,8 +297,8 @@ fn humura(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 const CORRIDOR_MENU: [&str; 3] = ["Go", "Don't go", "What is the Corridor Pet Breeding Farm?"];
 
-/// Corridor Cleaner (11000914), Step Desert (map 10042000): talks about the Corridor Pet Breeding Farm, which is not
-/// open.
+/// Corridor Cleaner (11000914), Step Desert (map 10042000): talks about the Corridor Pet Breeding Farm and takes the
+/// PC there.
 pub const CORRIDOR_CLEANER: EventDef =
     event_def(11000914, "Script.M10042000.S11000914", EventKind::Npc, corridor_cleaner);
 
@@ -314,7 +314,8 @@ fn corridor_cleaner(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             match ctx.select("Go to the Corridor Pet Breeding Farm?", "", &CORRIDOR_MENU).await? {
                 1 => {
                     ctx.say(255, "I'll just clean the inside while we're at it~$R;")?;
-                    return ctx.say(255, "Not implemented~$R;");
+                    // the farm's 1F entrance, where the desert teleport point lands
+                    return ctx.warp(20070100, 23, 84);
                 }
                 3 => ctx.say(255, "It's an additional facility of the Infinite Corridor$RIt's set up for those who don't want to disturb others$Rbut still want to raise pets$R;$RThere are 3 floors in total$RWhere you raise what kind of pet$Ris up to your own preference$R;")?,
                 _ => return Ok(()),

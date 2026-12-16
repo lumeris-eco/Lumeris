@@ -49,11 +49,30 @@ fn kind_of(m: u32) -> Option<Kind> {
     })
 }
 
+/// DEM arm parts enhance like a weapon.
+fn is_arm_part(t: ItemType) -> bool {
+    matches!(t, ItemType::PARTS_BLOW | ItemType::PARTS_SLASH | ItemType::PARTS_STAB | ItemType::PARTS_LONGRANGE)
+}
+
+/// DEM parts that can be enhanced: the arm and body parts.
+fn is_enhance_part(t: ItemType) -> bool {
+    is_arm_part(t) || t == ItemType::PARTS_BODY
+}
+
+fn weapon_like(t: ItemType) -> bool {
+    t.is_weapon() || is_arm_part(t)
+}
+
+/// DEM body parts enhance like body armor.
+fn armor_like(t: ItemType) -> bool {
+    t.is_armor() || t == ItemType::PARTS_BODY
+}
+
 /// Item category of the enhance code: armor, weapon, shield, necklace.
 fn cat(t: ItemType) -> Option<u8> {
     match t {
-        t if t.is_armor() => Some(0),
-        t if t.is_weapon() => Some(1),
+        t if armor_like(t) => Some(0),
+        t if weapon_like(t) => Some(1),
         ItemType::SHIELD => Some(2),
         ItemType::ACCESORY_NECK => Some(3),
         _ => None,
@@ -93,11 +112,11 @@ pub fn find_enhancement_value(item: &Item, material: u32) -> i16 {
         tab[..=lvl].iter().fold(0i16, |a, v| a.wrapping_add(*v)).wrapping_add(tab[lvl + 1])
     };
     match material {
-        90000043 if t.is_armor() => f(&HPS, item.life_enhance),
-        90000044 if t.is_weapon() || t.is_armor() || t == ItemType::SHIELD => f(&ATK_DEF_MATK, item.power_enhance),
-        90000045 if t.is_weapon() => f(&ATK_DEF_MATK, item.mag_enhance),
+        90000043 if armor_like(t) => f(&HPS, item.life_enhance),
+        90000044 if weapon_like(t) || armor_like(t) || t == ItemType::SHIELD => f(&ATK_DEF_MATK, item.power_enhance),
+        90000045 if weapon_like(t) => f(&ATK_DEF_MATK, item.mag_enhance),
         90000045 => f(&MDEFS, item.mag_enhance),
-        90000046 if t.is_weapon() || t.is_armor() => f(&CRIS, item.crit_enhance),
+        90000046 if weapon_like(t) || armor_like(t) => f(&CRIS, item.crit_enhance),
         _ => 0,
     }
 }
@@ -110,10 +129,10 @@ pub fn enhance_select(w: &mut World, sid: SessionId, slot: u32) {
     let t = gd().items.items.base(item.id).item_type;
     // enhance types sent to the client: HP 0, MP 1, SP 2, ATK 3, MATK 4, DEF 5, MDEF 6, CRI 13, AVOID_CRI 14
     let mut cands: Vec<(u32, i16)> = Vec::new();
-    if t.is_weapon() {
+    if weapon_like(t) {
         cands.extend([(90000044, 3), (90000045, 4), (90000046, 13)]);
     }
-    if t.is_armor() {
+    if armor_like(t) {
         cands.extend([(90000043, 0), (90000044, 5), (90000045, 6), (90000046, 14)]);
     }
     if t == ItemType::SHIELD {
@@ -231,8 +250,8 @@ fn material_list(w: &World, pc: ActorKey, seeds: Vec<(u32, u32)>, opener: bool) 
         let t = gd().items.items.base(*id).item_type;
         if opener {
             for (on, rules) in [
-                (t.is_armor(), &open_list::ARMOR),
-                (t.is_weapon(), &open_list::WEAPON),
+                (armor_like(t), &open_list::ARMOR),
+                (weapon_like(t), &open_list::WEAPON),
                 (t == ItemType::SHIELD, &open_list::SHIELD),
                 (t == ItemType::ACCESORY_NECK, &open_list::NECK),
                 (true, &open_list::ALWAYS),
@@ -242,10 +261,10 @@ fn material_list(w: &World, pc: ActorKey, seeds: Vec<(u32, u32)>, opener: bool) 
                 }
             }
         } else {
-            if t.is_armor() {
+            if armor_like(t) {
                 apply_rules(w, pc, &mut items, fail_list::ARMOR.iter().flatten());
             }
-            if t.is_weapon() {
+            if weapon_like(t) {
                 apply_rules(w, pc, &mut items, fail_list::WEAPON.iter());
             }
             if t == ItemType::SHIELD {
@@ -265,13 +284,19 @@ fn body(w: &World, pc: ActorKey) -> Vec<Item> {
     w.pc(pc).map(|p| p.inventory.get_container(ContainerType::Body).to_vec()).unwrap_or_default()
 }
 
-/// The material list when a script opens the enhance window: BODY equipment below +30 and its materials.
-pub fn opener_list(w: &World, pc: ActorKey) -> Vec<u32> {
+/// The material list when a script opens the enhance window: BODY equipment below +30 and its materials. `parts`
+/// lists only the DEM arm and body parts (the customization room); otherwise the DEM parts are left out.
+pub fn opener_list(w: &World, pc: ActorKey, parts: bool) -> Vec<u32> {
     let seeds = body(w, pc)
         .into_iter()
         .filter(|i| {
             let t = gd().items.items.base(i.id).item_type;
-            (t.is_armor() || t.is_weapon() || t == ItemType::SHIELD || t == ItemType::ACCESORY_NECK) && i.refine < 30
+            let kind = if parts {
+                is_enhance_part(t)
+            } else {
+                t.is_armor() || t.is_weapon() || t == ItemType::SHIELD || t == ItemType::ACCESORY_NECK
+            };
+            kind && i.refine < 30
         })
         .map(|i| (i.slot, i.id))
         .collect();
@@ -283,9 +308,9 @@ pub fn opener_list(w: &World, pc: ActorKey) -> Vec<u32> {
 fn can_enhance(w: &World, pc: ActorKey, t: ItemType, refine: u16) -> bool {
     let c = |id| count_item(w, pc, id) > 0;
     let k = c(10087402) || c(10087403);
-    t.is_armor() && (c(90000044) || c(90000045) || c(90000046) || c(90000043) || c(10087400) || c(10087401))
+    armor_like(t) && (c(90000044) || c(90000045) || c(90000046) || c(90000043) || c(10087400) || c(10087401))
         || k
-        || t.is_weapon() && (c(90000044) || c(90000045) || c(90000046) || c(10087401))
+        || weapon_like(t) && (c(90000044) || c(90000045) || c(90000046) || c(10087401))
         || t == ItemType::SHIELD && (c(90000044) || c(90000045) || c(10087401) || c(10087403))
         || t == ItemType::ACCESORY_NECK && (c(90000044) || c(10087403)) && refine < 30 && gold(w, pc) >= COST
 }
@@ -429,7 +454,7 @@ pub fn on_item_enhance_confirm(w: &mut World, sid: SessionId, p: &mut Packet) ->
                 }
                 if roll <= fin {
                     // intentional: 90000053 on armor uses 90000043's table; other untabled crystals set the stat to 0
-                    let v = find_enhancement_value(&last, if t.is_armor() && material == 90000053 { 90000043 } else { material });
+                    let v = find_enhancement_value(&last, if armor_like(t) && material == 90000053 { 90000043 } else { material });
                     if let Some(it) = w.pc_mut(pc)?.inventory.get_item_mut(slot) {
                         for s in stats {
                             it.stats[*s] = v;

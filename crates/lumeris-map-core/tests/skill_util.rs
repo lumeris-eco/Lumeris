@@ -167,6 +167,23 @@ fn target_and_range_checks() {
     assert!(su::is_in_range(&t.w, s, m, 200));
 }
 
+/// A combat NPC a PC owns is the players' ally: players leave it alone, hostile mobs may attack it.
+#[test]
+fn pc_ally_combat_npc_is_no_player_target() {
+    let mut t = tw();
+    let (_, s) = pc(&mut t, 10050, 100);
+    let foe = mob(&mut t.w, 10050, 20050);
+    let ally = mob(&mut t.w, 10050, 20150);
+    if let Some(m) = t.w.resolve_mut(ally).and_then(|a| a.actor.as_mob_mut()) {
+        (m.another_id, m.owner) = (10006100, Some(s));
+    }
+    assert!(su::is_pc_ally_npc(&t.w, ally));
+    assert!(!su::is_pc_ally_npc(&t.w, foe));
+    assert!(!su::check_valid_attack_target(&t.w, s, ally));
+    assert!(su::check_valid_attack_target(&t.w, foe, ally));
+    assert!(su::check_valid_attack_target(&t.w, s, foe));
+}
+
 /// The MP/SP charge when a cast completes, worked out by hand: MP 100 / SP 50 with HarvestMaster lv 2 → 100 × 0.9
 /// truncated to u16 = 90, 50 × 0.9 = 45; EnergyExcess lv 2 on the reduced cost → 90 + (90 × 0.16 truncated) = 104.
 /// An EnergyExcess level outside the table charges nothing: the cast stops before the deduction.

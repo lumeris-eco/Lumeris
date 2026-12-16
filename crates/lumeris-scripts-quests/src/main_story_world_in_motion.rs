@@ -4,87 +4,421 @@
 //! `MainStory::Branch*` flag and opens that branch's chain. Each branch ends with the same Titania tail.
 
 use futures::future::BoxFuture;
+use lumeris_db::global::{PcGender, PcRace};
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
 use lumeris_scripts::flags::MainStory;
 
-use crate::main_story::{self, Chain, E2, E3, E4, E5};
+use crate::main_story::{self, Chain, E2, E3, E4, E5, Page, talk};
+
+#[path = "main_story_world_in_motion_text.rs"]
+mod text;
+use text::*;
 
 const LEADER: u32 = 11001647;
 const HERSCHEL_B1F: u32 = 11001906;
 
-/// One step: the NPCs that run it, the speaker shown and the line.
+/// One beat of a scene.
+enum Beat {
+    /// Pages to show.
+    P(&'static [Page]),
+    /// A menu; every answer goes on.
+    Ask(&'static str, &'static [&'static str]),
+    /// A menu where only the 1-based answer `go` goes on; any other plays its pages and ends the talk unfinished.
+    Gate(&'static str, &'static [&'static str], u8, &'static [Page]),
+    /// A menu whose answer picks the pages shown next, then goes on.
+    Pick(
+        &'static str,
+        &'static [&'static str],
+        &'static [&'static [Page]],
+    ),
+    /// Beats for a PC of the three races, then for a DEM.
+    Race(&'static [Beat], &'static [Beat]),
+    /// Beats for a male PC, then for a female PC.
+    Sex(&'static [Beat], &'static [Beat]),
+    /// Pages by PC race: Emil, Titania, Dominion, DEM.
+    Kin([&'static [Page]; 4]),
+}
+use Beat::*;
+
+/// Plays `beats`; `false` when a menu answer ended the talk before the step is done.
+fn play<'a>(
+    ctx: &'a mut ScriptCtx,
+    beats: &'static [Beat],
+) -> BoxFuture<'a, Result<bool, ScriptError>> {
+    Box::pin(async move {
+        for b in beats {
+            match b {
+                P(pages) => talk(ctx, pages)?,
+                Ask(q, opts) => {
+                    ctx.select(q, "", opts).await?;
+                }
+                Gate(q, opts, go, no) => {
+                    if ctx.select(q, "", opts).await? != *go {
+                        talk(ctx, no)?;
+                        return Ok(false);
+                    }
+                }
+                Pick(q, opts, pages) => {
+                    let n = ctx.select(q, "", opts).await?;
+                    talk(
+                        ctx,
+                        pages
+                            .get(usize::from(n).wrapping_sub(1))
+                            .copied()
+                            .unwrap_or_default(),
+                    )?;
+                }
+                Race(others, dem) => {
+                    let is_dem = ctx.pc_mut(|pc| pc.race == PcRace::Dem)?;
+                    if !play(ctx, if is_dem { dem } else { others }).await? {
+                        return Ok(false);
+                    }
+                }
+                Sex(male, female) => {
+                    let female_pc = ctx.pc_mut(|pc| pc.gender == PcGender::Female)?;
+                    if !play(ctx, if female_pc { female } else { male }).await? {
+                        return Ok(false);
+                    }
+                }
+                Kin(by_race) => {
+                    let r = ctx.pc_mut(|pc| pc.race)?;
+                    let i = match r {
+                        PcRace::Titania => 1,
+                        PcRace::Dominion => 2,
+                        PcRace::Dem => 3,
+                        _ => 0,
+                    };
+                    talk(ctx, by_race[i])?;
+                }
+            }
+        }
+        Ok(true)
+    })
+}
+
+/// One step: the NPCs that run it and its scene.
 struct Step {
     npcs: &'static [u32],
-    who: &'static str,
-    text: &'static str,
+    scene: &'static [Beat],
 }
 
-const fn st(npcs: &'static [u32], who: &'static str, text: &'static str) -> Step {
-    Step { npcs, who, text }
+const fn st(npcs: &'static [u32], scene: &'static [Beat]) -> Step {
+    Step { npcs, scene }
 }
 
-const LEADER_NAME: &str = "Resistance Leader";
+const WHAT_WILL_YOU_DO: &str = "What will you do?";
+const BUSINESS: &str = "What business with the Resistance?";
+const BUSINESS_OPTS: &[&str] = &[
+    "Nothing in particular",
+    "I want to know more about the Resistance",
+];
+const JOIN: &str = "Why don't you join us?";
+const JOIN_OPTS: &[&str] = &["Decline", "Join the Resistance"];
 
 static OPENING: [Step; 11] = [
-    st(&[11004762], "Primula", "Something is wrong in the Dominion World.$R;Word came that it is in danger.$R;$PPlease, talk to Emil in Uptown.$R;He was looking for you.$R;"),
-    st(&[11004763], "Emil", "There you are!$R;The Dominion World needs help.$R;$PBelial and the others are waiting$R;on Sky Tower Island. Let's go!$R;"),
-    st(&[11004764, 11004765, 11004766, 11004767], "Belial", "Everyone's here. To the Dominion World!$R;$P......The DEM are everywhere!$R;Stay close......!$R;$PIn the chaos of the invasion$R;you lose sight of your friends.$R;$PWord says the Resistance gathers$R;in West Fort. Go there.$R;"),
-    st(&[LEADER], LEADER_NAME, "You came from the Emil World?$R;Your friends? We have no word of them.$R;$PAsk around West Fort.$R;The guard knows where the Silk Gate is.$R;"),
-    st(&[11001619], "Resistance Guard", "The Silk Gate?$R;Its passage lies outside West Fort.$R;$RThe WF Defense Supreme Commander$R;guards it. Ask him.$R;"),
-    st(&[11001718], "WF Defense Supreme Commander", "Your friends? None passed this gate.$R;$PIf they fled the fighting, the Resistance$R;would know. Report to your leader.$R;"),
-    st(&[LEADER], LEADER_NAME, "Not at the gate...... Then try Sky Tower Island.$R;$RThe Resistance Receptionist there$R;sees everyone who arrives.$R;"),
-    st(&[11001589], "Resistance Receptionist", "A Dominion and his friends?$R;Yes, they came through, worn out.$R;$PThey went to rest in the refugees' tent$R;on Battleship Island.$R;"),
-    st(&[11004778, 11004775, 11004776, 11004777], "Belial", "You found us!$R;We got split up when the DEM hit.$R;$PEveryone is safe.$R;Let's go to the Resistance together.$R;"),
-    st(&[LEADER], LEADER_NAME, "So you are all together again. Good.$R;$PWe need every hand we have.$R;There are three missions open.$R;"),
-    st(&[LEADER], LEADER_NAME, "Decide who you go with.$R;$PDr. Stein needs an assistant,$R;the scouts go out at night,$R;and the cities need an envoy.$R;"),
+    st(
+        &[11004762],
+        &[
+            P(PRIMULA),
+            Gate(
+                "Take you there?",
+                &["Go to Uptown", "Not yet"],
+                1,
+                PRIMULA_NOT_YET,
+            ),
+            P(PRIMULA_GO),
+        ],
+    ),
+    st(
+        &[11004763],
+        &[
+            P(EMIL_UPTOWN),
+            Ask("What's wrong?", &["Tell him about Belial"]),
+            P(EMIL_BELIAL),
+            Race(&[P(EMIL_DEM_THREE_RACES)], &[P(EMIL_DEM_FOR_A_DEM)]),
+            P(EMIL_PREPARE),
+        ],
+    ),
+    st(
+        &[11004764, 11004765, 11004766, 11004767],
+        &[
+            P(TOWER),
+            Ask("Lend your strength?", &["Of course"]),
+            P(TOWER_GO),
+        ],
+    ),
+    st(
+        &[LEADER],
+        &[
+            Race(
+                &[
+                    P(LEADER_MEET),
+                    Ask(WHAT_WILL_YOU_DO, &["Introduce yourself"]),
+                    P(LEADER_WHO),
+                    Gate(BUSINESS, BUSINESS_OPTS, 2, NO_BUSINESS),
+                    P(RESISTANCE),
+                    Pick(
+                        "Do you know about \"DEM\"?",
+                        &["Not at all", "I sort of know", "I know"],
+                        &[DEM_INFO, DEM_INFO],
+                    ),
+                    P(LAST_FORT),
+                    Gate(JOIN, JOIN_OPTS, 2, NO_BUSINESS),
+                ],
+                &[
+                    P(DEM_MEET),
+                    Ask(WHAT_WILL_YOU_DO, &["Introduce yourself"]),
+                    P(DEM_WHO),
+                    Gate(BUSINESS, BUSINESS_OPTS, 2, NO_BUSINESS),
+                    P(DEM_JOIN),
+                    Gate(JOIN, JOIN_OPTS, 2, NO_BUSINESS),
+                ],
+            ),
+            P(OATH),
+            Ask(WHAT_WILL_YOU_DO, &["Sign it"]),
+            P(SWORN),
+        ],
+    ),
+    st(&[11001619], &[P(GUARD)]),
+    st(
+        &[11001718],
+        &[
+            P(GATE_COMMANDER),
+            // the reply to "Refuse" is not recorded: the talk just ends
+            Gate(WHAT_WILL_YOU_DO, &["Refuse", "Accept the request"], 2, &[]),
+            P(GATE_ACCEPT),
+            // known gap: "Run" has no recorded outcome, it ends the talk unfinished; replace when a recording shows it
+            Gate("What will you do!!!", &["Run", "Fight!"], 2, &[]),
+            P(GATE_FIGHT),
+        ],
+    ),
+    st(
+        &[LEADER],
+        &[
+            P(LEADER_WOUNDED),
+            Ask("", &["Isn't that Emil's friend \"Belial\"?"]),
+            P(LEADER_BELIAL),
+        ],
+    ),
+    st(&[11001589], &[P(RECEPTIONIST)]),
+    st(
+        &[11004778, 11004775, 11004776, 11004777],
+        &[
+            P(TENT),
+            Ask("", &["Explain what has happened so far"]),
+            P(TENT_NEWS),
+        ],
+    ),
+    st(&[LEADER], &[P(LEADER_PLAN)]),
+    // the route menu itself is `choose_branch`
+    st(&[LEADER], &[P(BRANCH_ASK)]),
 ];
 
+// R'lyeh waits at the HQ in the original; the game data has no R'lyeh NPC event there, so the leader runs the step.
 static STEIN: [Step; 6] = [
-    st(&[LEADER], LEADER_NAME, "Dr. Stein is in West Fort.$R;He asked for someone he can rely on.$R;"),
-    st(&[11001609], "Doctor Stein", "Hm? The Resistance sent you?$R;I'll hear you out......$R;"),
-    st(&[11001609], "Doctor Stein", "An assistant, you say?$R;Very well. From today you work for me.$R;"),
-    st(&[11001609], "Doctor Stein", "Hold this. Now that. Careful!$R;$P......Good, the work is done.$R;"),
-    st(&[11001609], "Doctor Stein", "Finished? Excellent.$R;Tell your leader I am satisfied.$R;"),
-    st(&[LEADER], LEADER_NAME, "Dr. Stein is pleased with you.$R;$PNext, we need a road to the Titania World.$R;Find Herschel in ECO Town there.$R;"),
+    st(
+        &[LEADER],
+        &[
+            P(RLYEH_HQ),
+            // known gap: "I remember" and "Yes" have no recorded outcome, they go on like the recorded answers
+            Pick(
+                "Remember our mission?",
+                &["I remember", "......What was our mission again?"],
+                &[&[], RLYEH_RECAP],
+            ),
+            P(RLYEH_ABOUT),
+            Ask("......", &["......What's wrong?"]),
+            P(RLYEH_FAVOR),
+            Ask("Bring Emil back?", &["Yes", "No"]),
+            P(RLYEH_LEADER),
+        ],
+    ),
+    st(
+        &[11001609],
+        &[
+            P(STEIN_MUTTER),
+            Ask(WHAT_WILL_YOU_DO, &["Try talking to him", "Wait and see"]),
+            P(STEIN_DATA),
+        ],
+    ),
+    st(
+        &[11001609],
+        &[
+            P(STEIN_ASSISTANT),
+            Gate(
+                "Become Stein's assistant?",
+                &["Let me think about it", "Become his assistant"],
+                2,
+                STEIN_THINK,
+            ),
+            P(STEIN_HIRED),
+        ],
+    ),
+    // known gap: no Private Room field yet, so Emil's briefing plays straight through and ends with the cleared talk
+    st(&[11001609], &[P(STEIN_JOB)]),
+    st(&[11001609], &[P(STEIN_REPORT)]),
+    st(&[LEADER], &[P(STEIN_ROUTE_END), P(RLYEH_MESSAGE)]),
 ];
 
 static SCOUT: [Step; 14] = [
-    st(&[LEADER], LEADER_NAME, "We need eyes on the enemy.$R;Ask Ada in West Fort first.$R;"),
-    st(&[11001628], "Ada", "Scouting? The DEM move at night.$R;Instructor Gunbal knows more.$R;"),
-    st(&[11001622], "Gunbal", "Our people in Hell Desert saw them.$R;Talk to the intelligence agent$R;in the refugees' tent there.$R;"),
-    st(&[11001633], "Resistance Intelligence Agent", "Something moves on Battleship Island$R;after dark.$R;Our man there will tell you more.$R;"),
-    st(&[11001592], "Resistance", "Strange lights near the graves at night.$R;Report it to the leader.$R;"),
-    st(&[LEADER], LEADER_NAME, "Lights at the graves......$R;Go back with Belial and watch at night.$R;"),
-    st(&[11004780], "Belial", "Let's rest here until night falls.$R;"),
-    st(&[11004781], "Belial", "It's dark now.$R;Let's check the graves.$R;"),
-    st(&[11004782, 11004783, 11004784], "Mysterious Girl", "......Who are you?$R;You shouldn't be here.$R;$PThe girl and the boy vanish$R;with a DEM into the dark.$R;"),
-    st(&[LEADER], LEADER_NAME, "Children with the DEM?$R;$PFind Yorn and Thor.$R;They know the area.$R;"),
-    st(&[11004788, 11004789], "Yorn", "The DEM gather beyond the Silk Gate.$R;Ask the WF Defense Supreme Commander.$R;"),
-    st(&[11001919], "WF Defense Supreme Commander", "The DEM are deeper in.$R;Go, we'll hold the gate.$R;"),
-    st(&[11001919], "WF Defense Supreme Commander", "You fought your way through the DEM$R;and drove them back. Well done.$R;Report to your leader.$R;"),
-    st(&[LEADER], LEADER_NAME, "Good work out there.$R;$PNext, we need a road to the Titania World.$R;Find Herschel in ECO Town there.$R;"),
+    st(&[LEADER], &[P(SCOUT_ORDERS)]),
+    st(&[11001628], &[P(ADA)]),
+    st(&[11001622], &[P(GUNBAL)]),
+    st(&[11001633], &[P(AGENT)]),
+    st(&[11001592], &[P(BATTLESHIP)]),
+    st(&[LEADER], &[P(NIGHT_ORDERS)]),
+    st(&[11004780], &[P(REST)]),
+    st(&[11004781], &[P(NIGHT)]),
+    st(&[11004782, 11004783, 11004784], &[P(GRAVE)]),
+    st(&[LEADER], &[P(GRAVE_REPORT)]),
+    st(&[11004788, 11004789], &[P(YORN_THOR)]),
+    st(
+        &[11001919],
+        &[
+            P(GATE_AGAIN),
+            Ask(WHAT_WILL_YOU_DO, &["Go on ahead and look"]),
+            P(GATE_AGAIN_GO),
+        ],
+    ),
+    st(
+        &[11001919],
+        &[
+            P(GIRL),
+            Ask("Let's go!", &["Fight together"]),
+            P(GIRL_YORN),
+            Ask("Ugh, I let my guard down......", &["It's alright now"]),
+            P(GIRL_FIGHT),
+        ],
+    ),
+    st(&[LEADER], &[P(SCOUT_ROUTE_END), P(RLYEH_MESSAGE)]),
 ];
 
 static ENVOY: [Step; 8] = [
-    st(&[LEADER], LEADER_NAME, "We need the cities on our side.$R;Marsha will go with you.$R;Eric on Sky Tower Island knows where she is.$R;"),
-    st(&[11001575], "Eric", "Marsha? She went to see her mother$R;in Downtown.$R;"),
-    st(&[11004793], "Marsha", "Mom is fine.$R;Let's go talk to the cities.$R;Iron City first.$R;"),
-    st(&[11004794], "Marsha", "Iron City will send help.$R;Next, Acropolis City.$R;"),
-    st(&[11004795], "Marsha", "Acropolis City agrees too.$R;Next, Far East City.$R;"),
-    st(&[11004796], "Marsha", "Far East City is with us.$R;Last, Tonka City.$R;"),
-    st(&[11004797], "Marsha", "Tonka City is in.$R;Let's tell the leader.$R;"),
-    st(&[LEADER], LEADER_NAME, "Four cities with us! Well done.$R;$PNext, we need a road to the Titania World.$R;Find Herschel in ECO Town there.$R;"),
+    st(&[LEADER], &[P(ENVOY_ORDERS)]),
+    st(&[11001575], &[P(ERIC)]),
+    st(
+        &[11004793],
+        &[
+            P(GRANDMA),
+            Ask("Where to start?", &["Head to Iron City"]),
+            P(GRANDMA_GO),
+        ],
+    ),
+    st(
+        &[11004794],
+        &[
+            P(IRON),
+            Ask("Do you have 1 gold?", &["I don't"]),
+            P(IRON_GOLD),
+            Ask("Where to go?", &["Head to Acropolis City"]),
+            P(IRON_GO),
+        ],
+    ),
+    st(
+        &[11004795],
+        &[
+            P(ACROPOLIS),
+            Ask("Where to go?", &["Head to Far East City"]),
+            P(ACROPOLIS_GO),
+        ],
+    ),
+    st(&[11004796], &[P(FAR_EAST)]),
+    st(
+        &[11004797],
+        &[
+            P(TONKA),
+            Ask(
+                "What will you tell him?",
+                &["Every city in the Emil World has agreed to cooperate"],
+            ),
+            P(TONKA_YES),
+        ],
+    ),
+    st(&[LEADER], &[P(ENVOY_ROUTE_END), P(RLYEH_MESSAGE)]),
 ];
 
-/// The Titania tail every branch ends with.
+/// The Titania tail every branch ends with. The Tinies' rainbow ride and the rope up the whale are not NPC events
+/// here, so the tail plays Herschel's talks only.
 static TAIL: [Step; 6] = [
-    st(&[11001833], "Herschel", "The Resistance? I'm busy.$R;Find me in the Shop Zone.$R;"),
-    st(&[11004799], "Herschel", "Still here? Fine.$R;I'm going to the hot spring.$R;"),
-    st(&[11004800], "Herschel", "Even here...... Hm?$R;Do you feel that? Something is off$R;by the hot spring.$R;"),
-    st(&[11004800], "Herschel", "You looked around the hot spring?$R;An uneasy air, wasn't it.$R;$PMeet me outside, in Old Acropolis.$R;"),
-    st(&[HERSCHEL_B1F], "Herschel", "Here we can talk.$R;$PI know a road to the Titania World.$R;Tell your leader.$R;"),
-    st(&[LEADER], LEADER_NAME, "A road to Titania......$R;Thank you. Rest for now.$R;"),
+    st(
+        &[11001833],
+        &[
+            P(BEACH),
+            Sex(&[P(BEACH_MALE)], &[P(BEACH_FEMALE)]),
+            P(BEACH_END),
+        ],
+    ),
+    st(&[11004799], &[Sex(&[P(SHOP_MALE)], &[P(SHOP_FEMALE)])]),
+    // the changing-room woman has no NPC event of her own: a female PC plays her pages on Herschel
+    st(
+        &[11004800],
+        &[Sex(
+            &[
+                P(SPRING_MALE),
+                Gate(
+                    WHAT_WILL_YOU_DO,
+                    &["Watch and wait", "Talk to him"],
+                    2,
+                    SPRING_MALE_WAIT,
+                ),
+                P(SPRING_MALE_TALK),
+                Gate(
+                    WHAT_WILL_YOU_DO,
+                    &["Don't interfere", "Interfere"],
+                    2,
+                    SPRING_MALE_STAY,
+                ),
+                P(SPRING_MALE_INTERFERE),
+            ],
+            &[
+                P(SPRING_FEMALE),
+                Gate(WHAT_WILL_YOU_DO, &["Ignore it", "Look around"], 2, &[]),
+                P(SPRING_FEMALE_LOOK),
+                Gate(
+                    WHAT_WILL_YOU_DO,
+                    &["Ignore it after all", "Peek through"],
+                    2,
+                    &[],
+                ),
+                P(SPRING_FEMALE_PEEK),
+            ],
+        )],
+    ),
+    // the navi puts this step on a map spot of the hot spring, which has no event here; Herschel keeps it
+    st(
+        &[11004800],
+        &[Sex(
+            &[P(SPRING_MALE_CAUGHT)],
+            &[
+                Gate(
+                    WHAT_WILL_YOU_DO,
+                    &["Leave it be", "Jab a stick into the peephole"],
+                    2,
+                    &[],
+                ),
+                P(SPRING_FEMALE_JAB),
+            ],
+        )],
+    ),
+    // the Emil and DEM male lines are not recorded: those PCs go straight on
+    st(
+        &[HERSCHEL_B1F],
+        &[
+            Sex(
+                &[
+                    P(WHALE_MALE),
+                    Kin([&[], WHALE_TITANIA, WHALE_DOMINION, &[]]),
+                ],
+                &[
+                    P(WHALE_FEMALE),
+                    Kin([&[], WHALE_TITANIA, WHALE_DOMINION, WHALE_DEM_FEMALE]),
+                ],
+            ),
+            P(WHALE_TRUTH),
+        ],
+    ),
+    st(&[LEADER], &[P(TEAM)]),
 ];
 
 /// Step `at` of the branch `head` followed by the Titania tail.
@@ -138,7 +472,9 @@ pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
     if !s.npcs.contains(&ctx.event_id) {
         return Ok(false);
     }
-    ctx.say_t(131, s.text, s.who)?;
+    if !play(ctx, s.scene).await? {
+        return Ok(true);
+    }
     if c.key == E2.key && at == E2.steps.len() - 1 {
         choose_branch(ctx).await?;
         return Ok(true);
@@ -153,18 +489,30 @@ pub async fn hook(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
 
 async fn choose_branch(ctx: &mut ScriptCtx) -> ScriptResult {
     let n = ctx
-        .select("Who will you go with?", "", &["Dr. Stein's mission", "Night scouting", "Envoy to the cities", "Not yet"])
+        .select(
+            WHAT_WILL_YOU_DO,
+            "",
+            &[
+                "Think about it",
+                "Go with Emil and R'lyeh",
+                "Go with Belial",
+                "Go with Marsha",
+            ],
+        )
         .await?;
-    let (flag, next) = match n {
-        1 => (MainStory::BranchStein, &E3),
-        2 => (MainStory::BranchScout, &E4),
-        3 => (MainStory::BranchEnvoy, &E5),
-        _ => return Ok(()),
+    // Emil and R'lyeh work for Dr. Stein (event 3), Belial scouts (event 4), Marsha is the envoy (event 5)
+    let (flag, next, route) = match n {
+        2 => (MainStory::BranchStein, &E3, ROUTE_EMIL),
+        3 => (MainStory::BranchScout, &E4, ROUTE_BELIAL),
+        4 => (MainStory::BranchEnvoy, &E5, ROUTE_MARSHA),
+        _ => return talk(ctx, BRANCH_LATER),
     };
     // security: the choice counts only while the PC is still on the last opening step with no branch picked
     if main_story::done(ctx, &E2)? != E2.steps.len() - 1 || branch(ctx)?.is_some() {
         return Ok(());
     }
+    talk(ctx, route)?;
+    talk(ctx, SET_OFF)?;
     ctx.pc_mut(|pc| pc.c_mask.set_flag(flag, true))?;
     main_story::advance(ctx, &E2, E2.steps.len() - 1)?;
     ctx.open_navi(next.steps[0], 1)?;

@@ -3,6 +3,7 @@
 
 use futures::future::BoxFuture;
 use lumeris_db::actor::PlayerMode;
+use lumeris_db::global::PcRace;
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptResult};
 use lumeris_scripts::flags::World_01;
@@ -176,8 +177,8 @@ fn dr_quark(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             "DEMIC",
             "Buy Parts",
             "Buy Chips",
-            "EP Battery (Not Implemented)",
-            "Parts Enhancement (Not Implemented)",
+            "EP Battery",
+            "Parts Enhancement",
             "Parts Fusion (Not Implemented)",
             "Nothing",
         ];
@@ -194,9 +195,28 @@ fn dr_quark(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 }
             }
             5 => ctx.dem_chip_shop().await,
+            6 => ep_battery(ctx),
+            7 => {
+                if !ctx.item_enhance_parts().await? {
+                    ctx.say_t(131, "Hmm...$R;$RYou don't seem to have$R;any Arm or Body Parts I can enhance,$R;or the crystals to do it.$R;", QUARK)?;
+                }
+                Ok(())
+            }
             _ => Ok(()),
         }
     })
+}
+
+/// Charges the EP stored in the EP Battery into the DEM's EP.
+fn ep_battery(ctx: &mut ScriptCtx) -> ScriptResult {
+    if ctx.pc_mut(|pc| pc.race)? != PcRace::Dem {
+        return ctx.say_t(131, "The EP Battery is$R;only for DEMs.$R;", QUARK);
+    }
+    match lumeris_scripts::bases::discharge_ep_battery(ctx)? {
+        (0, 0) => ctx.say_t(131, "Your EP Battery is empty.$R;$PEP builds up in it$R;as you take part in events.$R;", QUARK),
+        (0, _) => ctx.say_t(131, "Your EP is already full.$R;$RCome back after you've used some.$R;", QUARK),
+        (moved, left) => ctx.say_t(131, &format!("Charging complete!$R;$R{moved} EP moved from the EP Battery.$R;$P{left} EP is still stored.$R;"), QUARK),
+    }
 }
 
 // ---- Daily stamps (19230000..19230003) ------------------------------------------------------------------------------

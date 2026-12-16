@@ -128,6 +128,7 @@ async fn exp_stock(ctx: &mut ScriptCtx, item: u32, job: bool, msg: &'static str)
             pc.jexp = pc.jexp.saturating_add(5000);
         } else {
             pc.cexp = pc.cexp.saturating_add(5000);
+            lumeris_map_core::combat::exp::add_page_exp(pc, 5000);
         }
     })?;
     boost_fx(ctx)?;

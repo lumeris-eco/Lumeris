@@ -28,6 +28,19 @@ impl ScriptCtx {
         self.pc_mut(|pc| pc.set_stats_point(v))
     }
 
+    /// Unlocks title `id` and sends the title list when it was not owned yet.
+    pub fn unlock_title(&mut self, id: u32) -> ScriptResult {
+        self.with(|w, h| {
+            let pc = w.pc_mut(h.pc).map_err(|_| ScriptError::PcGone)?;
+            if crate::pc::actor::unlock_title(pc, i32::try_from(id).unwrap_or(0))
+                && let Some(sid) = h.sid
+            {
+                crate::pc::map_loaded::send_title_list(w, sid);
+            }
+            Ok(())
+        })?
+    }
+
     /// Sends nothing.
     pub fn set_job(&mut self, v: PcJob) -> ScriptResult {
         self.pc_mut(|pc| pc.job = v)

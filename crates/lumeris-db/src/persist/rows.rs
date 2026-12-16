@@ -40,7 +40,7 @@ macro_rules! char_cols {
                 fame: u32, party: u32, ring: u32, golem: u32, cp: u32, ecoin: u32, ncpoint: u32, wrp: i32,
                 ep: u32, eplogindate: NaiveDateTime, epgreetingdate: NaiveDateTime, epused: i16, cl: i16,
                 tailstyle: u8, wingstyle: u8, wingcolor: u8, usingpaper_id: u16, title_id: u16,
-                abyssfloor: i32, dualjobid: u8,
+                abyssfloor: i32, dualjobid: u8, pageexp: u64,
             }
         }
     };

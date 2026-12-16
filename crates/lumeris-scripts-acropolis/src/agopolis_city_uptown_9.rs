@@ -6,6 +6,7 @@ use lumeris_db::actor::StampGenre;
 use lumeris_db::global::PcGender;
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
+use lumeris_map_core::social::ring::{ELECTION_DAYS, OFFER_MINUTES, RingRefusal};
 use lumeris_scripts::flags::Acropolisut_01;
 
 /// The body of an NPC without dialog: the click only ends the event.
@@ -414,7 +415,6 @@ const LEGION_FEE: i64 = 10000;
 /// The input box type that the client shows as a name entry.
 const INPUT_NAME: i32 = 4;
 const REGISTRY_WELCOME: &str = "Welcome to the Legion Registry. What can I do for you?";
-const NOT_IMPLEMENTED: &str = "Not yet implemented$R;";
 const INFO_OPTIONS: [&str; 5] =
     ["Create a Legion (paid)", "Disband Legion", "Change Legion Leader", "Set Legion Emblem", "Nothing"];
 
@@ -454,36 +454,105 @@ fn corps_administrator(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     })
 }
 
-/// The leader menu: disband and leader change are not available, the rest is the registry help.
+/// The leader menu: disband, hand the leader role to a member standing near, or the registry help.
 async fn legion_leader(ctx: &mut ScriptCtx) -> ScriptResult {
     ctx.say_t(111, "Welcome, Legion Leader!!$R;$PI've been waiting for you!$R;", LEGION_MANAGER)?;
+    election_notice(ctx)?;
     let options = ["Disband Legion", "Change Legion Leader", "How to use the Legion Registry", "Nothing"];
     match ctx.select(REGISTRY_WELCOME, "", &options).await? {
         1 => {
             let sure = ["Yes, I'm sure I want to disband", "Cancel"];
-            if ctx.select("Are you sure you want to disband the legion?", "", &sure).await? == 1 {
-                ctx.say_npc_t(0, 65535, NOT_IMPLEMENTED, " ")?;
+            if ctx.select("Are you sure you want to disband the legion?", "", &sure).await? != 1 {
+                return Ok(());
             }
-            Ok(())
+            match ctx.ring_disband()? {
+                Ok(()) => ctx.say_t(131, "The legion has been disbanded.$R;$RThank you for everything!$R;", LEGION_MANAGER),
+                Err(RingRefusal::Election) => ctx.say_t(131, ELECTION_RUNNING, LEGION_MANAGER),
+                Err(_) => Ok(()),
+            }
         }
-        2 => ctx.say_npc_t(0, 65535, NOT_IMPLEMENTED, " "),
+        2 => hand_over(ctx).await,
         3 => legion_info(ctx).await,
         _ => Ok(()),
     }
 }
 
-/// The member menu: the leader election and the registry help.
+const ELECTION_RUNNING: &str = "A leader election is under way!$R;$RNothing can be changed$R;until the vote is over.$R;";
+
+/// Tells a member about the running leader election.
+fn election_notice(ctx: &mut ScriptCtx) -> ScriptResult {
+    let Some(e) = ctx.ring_election()? else { return Ok(()) };
+    let ends = e.ends.format("%Y/%m/%d %H:%M");
+    ctx.say_t(111, &format!("A leader election is under way!$R;$RCandidate: {}$R;Voting ends: {ends}$R;", e.candidate), LEGION_MANAGER)
+}
+
+/// The leader names a member standing near; that member accepts here.
+async fn hand_over(ctx: &mut ScriptCtx) -> ScriptResult {
+    if ctx.ring_election()?.is_some() {
+        return ctx.say_t(131, ELECTION_RUNNING, LEGION_MANAGER);
+    }
+    // known gap: at most 9 names fit the select window, in ring order; a paged list if rings this close get larger
+    let members: Vec<_> = ctx.ring_nearby_members()?.into_iter().take(9).collect();
+    if members.is_empty() {
+        return ctx.say_t(131, "The member who will take over$R;must be standing right here with you!$R;", LEGION_MANAGER);
+    }
+    let mut names: Vec<&str> = members.iter().map(|(_, n)| n.as_str()).collect();
+    names.push("Cancel");
+    let pick = usize::from(ctx.select("Who will be the new Legion Leader?", "", &names).await?);
+    let Some((target, name)) = members.get(pick.wrapping_sub(1)) else { return Ok(()) };
+    match ctx.ring_offer_master(*target)? {
+        Ok(()) => ctx.say_t(
+            111,
+            &format!("Understood!$R;$R{name} only has to talk to me$R;within {OFFER_MINUTES} minutes and accept,$R;and the role is theirs!$R;"),
+            LEGION_MANAGER,
+        ),
+        Err(_) => ctx.say_t(131, "The member who will take over$R;must be standing right here with you!$R;", LEGION_MANAGER),
+    }
+}
+
+/// The member menu: accept a handover, stand in or vote in the leader election, or the registry help.
 async fn legion_member(ctx: &mut ScriptCtx) -> ScriptResult {
+    if ctx.ring_has_offer()? {
+        ctx.say_t(111, "Your Legion Leader wants to hand$R;the leader role over to you!$R;", LEGION_MANAGER)?;
+        if ctx.select("Become the new Legion Leader?", "", &["Accept", "Decline"]).await? == 1 {
+            return match ctx.ring_accept_master()? {
+                Ok(()) => ctx.say_t(131, "Congratulations!$R;$RYou are the new Legion Leader!!$R;", LEGION_MANAGER),
+                Err(_) => ctx.say_t(131, "The offer is no longer valid.$R;", LEGION_MANAGER),
+            };
+        }
+    }
+    election_notice(ctx)?;
     let options = ["Change Legion Leader", "How to use the Legion Registry", "Nothing"];
     match ctx.select(REGISTRY_WELCOME, "", &options).await? {
-        1 => {
-            ctx.say_t(111, "When a regular member applies to change the Legion Leader,$R;members must participate in the leader election!!$R;$RWill you participate in the leader election?$R;", LEGION_MANAGER)?;
-            let options = ["Participate", "Cancel"];
-            if ctx.select("Will you participate in the leader election?", "", &options).await? == 1 {
-                ctx.say_npc_t(0, 65535, NOT_IMPLEMENTED, " ")?;
+        1 => match ctx.ring_election()? {
+            Some(e) if e.mine => ctx.say_t(131, "You are the candidate!$R;$RPlease wait for the vote to end.$R;", LEGION_MANAGER),
+            Some(e) if e.voted => ctx.say_t(131, "You have already voted.$R;$RPlease wait for the vote to end.$R;", LEGION_MANAGER),
+            Some(e) => {
+                let q = format!("Agree that {} becomes the Legion Leader?", e.candidate);
+                if ctx.select(&q, "", &["Agree", "Cancel"]).await? != 1 {
+                    return Ok(());
+                }
+                match ctx.ring_vote()? {
+                    Ok(()) => ctx.say_t(131, "Your vote has been counted!$R;", LEGION_MANAGER),
+                    Err(_) => ctx.say_t(131, "The vote is already over.$R;", LEGION_MANAGER),
+                }
             }
-            Ok(())
-        }
+            None => {
+                ctx.say_t(111, "When a regular member applies to change the Legion Leader,$R;members must participate in the leader election!!$R;$RWill you participate in the leader election?$R;", LEGION_MANAGER)?;
+                let options = ["Participate", "Cancel"];
+                if ctx.select("Will you participate in the leader election?", "", &options).await? != 1 {
+                    return Ok(());
+                }
+                match ctx.ring_stand()? {
+                    Ok(()) => ctx.say_t(
+                        131,
+                        &format!("You are now the candidate!$R;$RThe vote lasts {ELECTION_DAYS} days.$R;If more than half of the members agree,$R;you become the new Legion Leader!$R;"),
+                        LEGION_MANAGER,
+                    ),
+                    Err(_) => ctx.say_t(131, ELECTION_RUNNING, LEGION_MANAGER),
+                }
+            }
+        },
         2 => legion_info(ctx).await,
         _ => Ok(()),
     }

@@ -95,7 +95,10 @@ async fn main() -> Result<()> {
     ]
     .concat();
     world.script.registry = lumeris_map_core::script::Registry::build(&sets);
-    world.script.npc_visibility = lumeris_scripts_quests::amis_tutorial::npc_visible;
+    world.script.npc_visibility = |pc, npc| {
+        lumeris_scripts_quests::amis_tutorial::npc_visible(pc, npc)
+            .or_else(|| lumeris_scripts_quests::ancient_ark::npc_visible(pc, npc))
+    };
     startup::load_overlays(&mut world, &root);
     let srv = Server::new(world, Some(db.clone()));
 

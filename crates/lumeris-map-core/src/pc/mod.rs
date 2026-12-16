@@ -49,6 +49,9 @@ pub struct PcSession {
     pub move_check_stamp: Option<Instant>,
     /// Distance a client move may still cover. security: caps client movement speed (see `movement::take_step`).
     pub move_budget: f64,
+    /// The last paper equip or take-off; the next one waits `PAPER_CHANGE_COOLDOWN`. known gap: kept per session, so a
+    /// relog clears it; persist it if a 1-minute bypass ever matters.
+    pub paper_change_stamp: Option<Instant>,
 }
 
 impl Default for PcSession {
@@ -65,6 +68,7 @@ impl Default for PcSession {
             hack_stamp: None,
             move_check_stamp: None,
             move_budget: 0.0,
+            paper_change_stamp: None,
         }
     }
 }

@@ -21,6 +21,7 @@ pub fn on_create(w: &mut World, sid: SessionId, success: bool) {
         return;
     }
     let speed = pc.speed();
+    let unlocked = super::actor::another_unlocked(pc);
     let first = w.session(sid).is_ok_and(|s| s.player.first_login);
     if first {
         info::send_actor_speed(w, sid, speed);
@@ -28,7 +29,9 @@ pub fn on_create(w: &mut World, sid: SessionId, success: bool) {
         crate::item::send_items(w, k);
         info::send_char_info(w, sid);
         info::send_ring_ff(w, sid);
-        w.send(sid, pk::ano_button(1));
+        if unlocked {
+            w.send(sid, pk::ano_button(1));
+        }
         if let Ok(s) = w.session_mut(sid) {
             s.player.first_login = false;
         }

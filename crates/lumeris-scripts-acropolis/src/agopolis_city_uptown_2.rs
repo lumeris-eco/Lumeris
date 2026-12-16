@@ -525,7 +525,8 @@ fn swordsman_headmaster(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             ctx.say_t(131, &format!(" If it isn't {name}!$R;$RGood to see you,$R;what brings you here today?$R;"), SWORDSMAN)?;
             let options = ["Quest desk", "I want to advance", "Buy entry permit", "Nothing"];
             match ctx.select("What would you like to do?", "", &options).await? {
-                1 => ctx.say_npc_t(0, 0, "Not yet implemented.$R;", " ")?,
+                // the job-only quests (group 29); the list shows only the Swordsman one
+                1 => ctx.handle_quest(29).await?,
                 2 => sword_saint_change(ctx).await?,
                 3 => ctx.open_shop_buy(105).await?,
                 _ => {}

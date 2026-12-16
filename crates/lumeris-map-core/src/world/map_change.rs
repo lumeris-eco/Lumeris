@@ -92,6 +92,11 @@ fn move_to(w: &mut World, m: ActorKey, map_id: u32, x: i16, y: i16, is_pc: bool)
             pc.motion = MotionType::STAND;
         }
         register_actor_with_id(w, m, map_id);
+        // a story field's level sync holds on its map only: every map change sets it from the new map
+        let sync = w.maps.get(&map_id).and_then(|map| map.inst.as_ref()).map_or(0, |i| i.level_sync);
+        if w.pc_mut(m).is_ok_and(|pc| std::mem::replace(&mut pc.level_sync, sync) != sync) {
+            crate::status_calc::calc_status(w, m);
+        }
     } else {
         register_actor(w, m, map_id);
     }
