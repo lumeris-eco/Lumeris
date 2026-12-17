@@ -19,6 +19,7 @@ const NS4410_CORE: u32 = 11002163;
 const NS4410_TRAINING: u32 = 11002164;
 const NS4410_CANYON: u32 = 11002165;
 const NS4410_RADIO: u32 = 11002166;
+const RECALL: u32 = 18001049;
 const AMBUSH: u32 = 11002199;
 const CANYON_EXIT: u32 = 10001790;
 const QUARK: u32 = 11002174;
@@ -52,8 +53,9 @@ fn registry_holds_every_event() {
     assert_eq!(r.get(FRAISE_UPTOWN).unwrap().name, "Script.DualJobQuest.S11004412");
     assert_eq!(r.get(WARRIOR).unwrap().name, "Script.M20070050.S11003467");
     assert_eq!(r.get(WARRIOR).unwrap().texts.quest_completed, "Well done. You have my respect.$R;");
-    assert_eq!(EVENTS.len(), 17);
+    assert_eq!(EVENTS.len(), 18);
     assert_eq!(r.get(NS4410_RADIO).unwrap().name, "Script.M50083000.S11002166");
+    assert_eq!(r.get(RECALL).unwrap().name, "Script.M50083000.S18001049");
 }
 
 /// security: a second talk gives no second gift and no more quest points.
@@ -269,6 +271,15 @@ async fn dem_training_gives_ep_chips_and_cost_limit_items() {
     assert_eq!(s.step(|w| (count(w, k, 16006102), count(w, k, 16006112))), (1, 1));
     assert_eq!(ep(&s, k), ep0 + 30);
     s.step(|w| w.pc_mut(k).unwrap().c_str["CostLimitAlphaExpiry"] = "2999-01-01 00:00:00".into());
+    // a chip still in the bag: the first "ready" talk only reminds, once
+    s.step(|w| {
+        let items = &lumeris_db::gd().items.items;
+        let it = items.new_item(85100000, true);
+        w.pc_mut(k).unwrap().inventory.add_item(ContainerType::Body, it, items).unwrap();
+    });
+    a.activate(&s, NS4410_TRAINING).await;
+    assert_eq!(cint(&s, k, "DEM_Tutorial"), 4);
+    assert_eq!(cint(&s, k, "DEM_Reminded"), 1);
     a.activate(&s, NS4410_TRAINING).await;
     wait_instance(&s, k, 50082000).await;
     assert_eq!(cint(&s, k, "DEM_Tutorial"), 5);
@@ -315,11 +326,15 @@ async fn dem_canyon_escape_hands_gun_and_axe_then_hell_desert() {
     a.activate(&s, CANYON_EXIT).await;
     assert_eq!(cint(&s, k, "DEM_Tutorial"), 6);
     assert!(s.step(|w| w.pc(k).unwrap().map_id) < 50082000);
-    a.activate(&s, NS4410_RADIO).await;
+    // the recall area near the canyon's far end makes the first call
+    a.activate(&s, RECALL).await;
     wait_instance(&s, k, 50082000).await;
     assert_eq!(cint(&s, k, "DEM_Tutorial"), 7);
     a.activate(&s, NS4410_CANYON).await;
     assert_eq!(s.step(|w| (count(w, k, 81700000), count(w, k, 20050537))), (1, 1));
+    // the first talk again only repeats the gear pages
+    a.activate(&s, NS4410_CANYON).await;
+    assert_eq!(cint(&s, k, "DEM_Tutorial"), 8);
     a.activate(&s, NS4410_CANYON).await;
     wait_instance(&s, k, 50083000).await;
     assert_eq!(s.step(|w| count(w, k, 81700000)), 1);
@@ -329,6 +344,8 @@ async fn dem_canyon_escape_hands_gun_and_axe_then_hell_desert() {
     wait_instance(&s, k, 50082000).await;
     a.activate(&s, NS4410_CANYON).await;
     assert_eq!(s.step(|w| (count(w, k, 81400000), count(w, k, 20050538))), (1, 1));
+    a.activate(&s, NS4410_CANYON).await;
+    assert_eq!(cint(&s, k, "DEM_Tutorial"), 11);
     a.activate(&s, NS4410_CANYON).await;
     wait_instance(&s, k, 50083000).await;
     // after the last escape the radio is silent
@@ -367,6 +384,7 @@ async fn dem_quark_gives_the_starter_items_and_thirty_ep() {
         assert_eq!(s.step(|w| count(w, k, id)), 1, "item {id}");
     }
     assert_eq!(ep(&s, k), ep0 + 30);
+    assert_eq!(cint(&s, k, "DEM_QuarkEp"), 2);
     assert_eq!(cint(&s, k, "Beginner_Map"), 0);
     assert_eq!(cint(&s, k, "DEM_Tutorial"), 13);
     s.stop().await;

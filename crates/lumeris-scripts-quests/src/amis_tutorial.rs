@@ -22,7 +22,7 @@ const NAVI_CATEGORY: u32 = 1;
 const NAVI_FIRST_EVENT: u32 = 6;
 const AMIS_ID: u32 = 18001619;
 const AMIS: &str = "Amis";
-const AIRSHIP: (u32, u8, u8) = (20081002, 13, 20);
+const AIRSHIP: (u32, u8, u8) = (20081002, 12, 22);
 const UPTOWN_LANDING: (u32, u8, u8) = (10023000, 94, 137);
 const DREAM: (u32, u8, u8) = (50229000, 15, 22);
 
@@ -1479,8 +1479,7 @@ static STOP_GIFTS: &[StopGift] = &[
     // 11: Professor Zinnia's Noble Rod and the Enigma Egg IRIS card, the sister's beginner slot drill at the close
     at(TutorialStep::Step11Done, 2, &[(60070300, 1), (70203020, 1)]),
     at(TutorialStep::Step11Done, 4, &[(16001406, 1)]),
-    // 12: Tiny Zero's Alma form after Amis' ritual
-    at(TutorialStep::Step12Done, 1, &[(TINY_ZERO_ALMA, 1)]),
+    // 12: no gift, the ritual turns the summoned Tiny Zero into its Alma form (Act::TinyZero50)
 ];
 
 /// The gift of lesson `l` at stop `stop`, if any.
@@ -1960,7 +1959,12 @@ async fn run_stop(ctx: &mut ScriptCtx, l: &Lesson, stop: &Stop, sub: i32) -> Scr
                 q.status = QUEST_STATUS_COMPLETED;
             }
         })?,
-        Act::Talk | Act::Lv35Armor | Act::TinyZero50 | Act::Kill(_) | Act::Warp(..) | Act::Summoned => {}
+        // the ritual: the summoned Tiny Zero becomes Tiny Zero Alma, keeping its level, rank and cubes (an Alma
+        // form already summoned is left as it is)
+        Act::TinyZero50 => {
+            ctx.change_partner(&[(TINY_ZERO, TINY_ZERO_ALMA)], 50, false)?;
+        }
+        Act::Talk | Act::Lv35Armor | Act::Kill(_) | Act::Warp(..) | Act::Summoned => {}
     }
     give_gift(ctx, gift, picked)?;
     if matches!(stop.act, Act::Give(..)) || gift.is_some() || picked.is_some() {
@@ -2378,6 +2382,30 @@ lesson_npcs! {
     SARTO_AIRSHIP = 18001698, "Script.M20081002.S18001698";
     DRAKI = 18001687, "Script.M30166000.S18001687";
     DEATH_AIRSHIP = 18001684, "Script.M20081002.S18001684";
+    // NPCs that only stand beside a stop's NPC: a click on them runs the stop too
+    SCENE_ANGEL_FEATHER_ALMA_1642 = 18001642, "Script.M10023100.S18001642";
+    SCENE_TENTACLE_ALMA_1695 = 18001695, "Script.M10023000.S18001695";
+    SCENE_MARKER_1697 = 18001697, "Script.M10023000.S18001697";
+    SCENE_SALAMANDER_ALMA_1704 = 18001704, "Script.M20081002.S18001704";
+    SCENE_FLY_FISH_ALMA_1705 = 18001705, "Script.M20081002.S18001705";
+    SCENE_WOUNDED_ADVENTURER_1710 = 18001710, "Script.M20000000.S18001710";
+    SCENE_BEAR_ALMA_1712 = 18001712, "Script.M30012000.S18001712";
+    SCENE_BEAR_ALMA_1714 = 18001714, "Script.M10024000.S18001714";
+    SCENE_BEAR_ALMA_1720 = 18001720, "Script.M30020000.S18001720";
+    SCENE_TARANTULA_ALMA_1722 = 18001722, "Script.M10024000.S18001722";
+    SCENE_TARANTULA_ALMA_1724 = 18001724, "Script.M30166000.S18001724";
+    SCENE_BARURU_ALMA_1775 = 18001775, "Script.M10025000.S18001775";
+    SCENE_KOKKOKKO_ALMA_1776 = 18001776, "Script.M10025000.S18001776";
+    SCENE_ANGEL_FEATHER_ALMA_1645 = 18001645, "Script.M10024000.S18001645";
+    SCENE_FLY_FISH_ALMA_1707 = 18001707, "Script.M10034000.S18001707";
+    SCENE_BEAR_ALMA_1716 = 18001716, "Script.M10024000.S18001716";
+    SCENE_BEAR_ALMA_1718 = 18001718, "Script.M30021000.S18001718";
+    SCENE_CRYING_GIRL_1767 = 18001767, "Script.M10025000.S18001767";
+    SCENE_BARURU_ALMA_1768 = 18001768, "Script.M10025000.S18001768";
+    SCENE_KOKKOKKO_ALMA_1772 = 18001772, "Script.M10018100.S18001772";
+    SCENE_KOKKOKKO_ALMA_1774 = 18001774, "Script.M10017000.S18001774";
+    // stands on the airship after lesson 11 (slot expansion is not offered yet: she greets)
+    ASH_COLCHICA_SISTER_HOME = 18001688, "Script.M20081002.S18001688";
     BUCH_AIRSHIP = 18001685, "Script.M20081002.S18001685";
 }
 
@@ -2482,6 +2510,13 @@ mod tests {
                     "stop npc {}",
                     s.npc
                 );
+                // a click on any NPC of the scene runs the stop, so each one needs its event
+                for w in s.with {
+                    assert!(*w == AMIS_ID || ids.contains(w), "scene npc {w} of stop npc {}", s.npc);
+                }
+            }
+            for h in l.home {
+                assert!(ids.contains(h), "home npc {h} of {:?}", l.step);
             }
         }
         let mut sorted = ids.clone();

@@ -299,6 +299,8 @@ fn teeta_dem_dream(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             "It's already time to wake up.$R;$PDon't worry.$R;The world is on your side...$R;",
             TITA,
         )?;
+        // 2017: the dream fades to white before the loading screen; the warp clears the fade
+        ctx.fade(1, 1)?;
         ctx.wait(990)?;
         navi_next(ctx, 1)?;
         // a new DEM wakes into the DEM tutorial; the Amis lessons come later
@@ -314,6 +316,28 @@ const DEM_CORE_ENTRY: (u8, u8) = (26, 24);
 
 /// Tutorial progress after the City Core, in `c_int[DEM_STAGE]`.
 const DEM_STAGE: &str = "DEM_Tutorial";
+/// Dr. Quark's EP: marked due with his gifts, paid on his last page.
+const QUARK_EP: &str = "DEM_QuarkEp";
+const EP_DUE: i32 = 1;
+const EP_PAID: i32 = 2;
+/// Once-only reminders on a talk again (bits): the unset chips in the Training Room, then the gear pages of the Gun
+/// Hand and the Axe Hand stops. Once each, so a PC that keeps a chip or the old hand is never held back.
+/// The DEMIC how-to pages (2017 #23-27), read with the panel open.
+const DEMIC_HOW: &str = "First press the \"Swap\" button at$R;the lower left.$R;$R;Then you can swap chips$R;on the panel.$R;$PNormally this costs 5 EP, but$R;not while DEMIC Customize$R;is active.$R;$PNext pick the chip type at the top$R;right, and drag and drop a chip$R;icon from the list onto the panel.$R;$PWhen you've placed them,$R;press \"Confirm\" and you're done.$R;$PWhen the chips are placed,$R;report to me again.$R;";
+
+const REMINDED: &str = "DEM_Reminded";
+const REMIND_CHIPS: i32 = 1;
+const REMIND_GUN: i32 = 2;
+const REMIND_AXE: i32 = 4;
+
+/// Marks reminder `bit` shown; true when it was not shown before.
+fn remind_once(ctx: &mut ScriptCtx, bit: i32) -> Result<bool, ScriptError> {
+    ctx.pc_mut(|pc| {
+        let first = pc.c_int[REMINDED] & bit == 0;
+        pc.c_int[REMINDED] |= bit;
+        first
+    })
+}
 /// Training Room: the 30 EP top-up was given.
 const T_EP: i32 = 1;
 /// Training Room: the Melee Chip BOX and the DEMIC Customize were given.
@@ -433,6 +457,8 @@ fn dem_ns4410_core(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 pc.c_mask.set_flag(DEMNewbie::GotEp, true);
             }
         })?;
+        // 2017: the window opens on 「コストリミットウィンドウを開くぞ」 and the next pages are read with it open
+        ctx.dem_cl_open()?;
         ctx.say_t(
             0,
             "We are not living beings.$R;$R;So \"growth,\" for us, means$R;customizing ourselves.$R;$PWe store points$R;called \"EP.\"$R;$PIt stands for Engage Points: battle$R;experience updates our database$R;and slowly increases$R;expandability.$R;$PThink of the cost limit I mentioned$R;as that expandability.$R;$PI hear those who travel to many$R;lands or do infiltration work store$R;EP faster than by fighting...$R;but that is only a rumour.$R;",
@@ -443,12 +469,15 @@ fn dem_ns4410_core(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             "Spending this stored EP$R;raises your \"Cost Limit.\"$R;$PWhen the \"Cost Limit\" rises far$R;enough, your own level rises too.$R;$PThe panel called \"DEMIC\"$R;also expands...$R;I'll explain that later.$R;$PFor now, use all your EP$R;to raise the \"Cost Limit.\"$R;$PPress \"Spend EP\" and enter$R;the amount to spend.$R;$R;Close the Cost Limit Window$R;when done.$R;",
             DEM_NS4410,
         )?;
-        ctx.dem_cl().await?;
+        ctx.dem_cl_wait().await?;
         ctx.say_t(
             0,
             "On to the next lesson.$R;...There isn't enough equipment here.$R;$R;We're moving.$R;",
             DEM_NS4410,
         )?;
+        // 2017: a white fade before the move to the Training Room
+        ctx.fade(1, 1)?;
+        ctx.wait(990)?;
         navi_next(ctx, 2)?;
         let old = next_instance(ctx, 50081000, None, 10, 14)?;
         delete_old_instance(ctx, old)
@@ -525,13 +554,16 @@ fn dem_ns4410_training(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             );
         }
         if at < T_DEMIC {
+            ctx.say_t(0, "Set the chips$R;in your DEMIC.$R;", DEM_NS4410)?;
+            // 2017: the panel opens on this page and the how-to pages are read with it open
+            ctx.dem_ic_open()?;
             ctx.say_t(
                 0,
-                "Set the chips$R;in your DEMIC.$R;$PFirst press the \"Swap\" button at$R;the lower left.$R;$R;Then you can swap chips$R;on the panel.$R;$PNormally this costs 5 EP, but$R;not while DEMIC Customize$R;is active.$R;$PNext pick the chip type at the top$R;right, and drag and drop a chip$R;icon from the list onto the panel.$R;$PWhen you've placed them,$R;press \"Confirm\" and you're done.$R;$PWhen the chips are placed,$R;report to me again.$R;",
+                DEMIC_HOW,
                 DEM_NS4410,
             )?;
             set_stage(ctx, T_DEMIC)?;
-            return ctx.dem_ic().await;
+            return ctx.dem_ic_wait().await;
         }
         if at < T_COST {
             ctx.say_t(
@@ -572,6 +604,17 @@ fn dem_ns4410_training(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 &format!("Cost Limit Add α$R;doesn't seem to be active.$R;$P{ECO_SHOP_HOW}$PFrom \"Free support items for$R;LV30 and below,\" buy$R;\"Cost Limit Add α.\"$R;$POnce bought, double-click$R;the item to use it.$R;"),
                 DEM_NS4410,
             );
+        }
+        // 2017 #50: a first "are you ready" with chips still in the bag reopens the panel with the how-to pages
+        if ctx.has_unset_chips()? && remind_once(ctx, REMIND_CHIPS)? {
+            ctx.say_t(
+                0,
+                "Some chips aren't set$R;yet. Is your DEMIC$R;adjustment done?$R;",
+                DEM_NS4410,
+            )?;
+            ctx.dem_ic_open()?;
+            ctx.say_t(0, DEMIC_HOW, DEM_NS4410)?;
+            return ctx.dem_ic_wait().await;
         }
         ctx.say_t(
             0,
@@ -624,8 +667,11 @@ fn step_canyon_ambush(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         ctx.npc_move(11002171, 27, 28, 380, 0, 7, 331, 1, 0)?;
         ctx.wait(495)?;
         ctx.npc_motion_ex(11002168, 341, false, 10)?;
+        // 2017: the DEM attack is a white flash (394.5-396.5 s)
+        ctx.fade(1, 1)?;
         ctx.wait(165)?;
         ctx.wait(660)?;
+        ctx.fade(0, 1)?;
         ctx.npc_motion_ex(11002171, 363, true, 10)?;
         ctx.play_sound(2143, false, 100, 50)?;
         ctx.wait(660)?;
@@ -663,7 +709,7 @@ fn step_canyon_ambush(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         ctx.play_sound(2169, false, 100, 50)?;
         ctx.wait(990)?;
         ctx.wait(990)?;
-        ctx.fade(0, 1)?;
+        // 2017: the screen stays white through the narration and both "irregular" pages; the warp clears it
         ctx.say_npc_t(
             0,
             0,
@@ -719,6 +765,8 @@ const AXE_HAND: u32 = 81400000;
 const MAGIC_CHIP_BOX: u32 = 20050538;
 
 const DONT_DIE: &str = "Don't you die.$R;";
+/// DEM-NS4410's gear pages after the Gun Hand (2017 #18-20), repeated once on a talk again.
+const GEAR_PAGES: &str = "There's not enough equipment here,$R;so only \"DEMIC\" and$R;\"Parts Customize\"...$R;$PDo your utmost$R;to survive.$R;$PReport when you're ready.$R;";
 
 /// DEM-NS4410 (11002165), Step Canyon (map 50082000): points the PC to its comrades; after the ambush it hides the
 /// PC, hands the Gun Hand and the Axe Hand with their chip boxes and sends it back out.
@@ -756,9 +804,13 @@ fn dem_ns4410_canyon(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
                 got(ctx, "(Got \"Gun Hand\" and$R;\"Ranged Chip BOX\"!)$R;")?;
                 ctx.say_t(
                     0,
-                    "That's gear for efficient$R;ranged attacks.$R;Give it a try.$R;$PThere's not enough equipment here,$R;so only \"DEMIC\" and$R;\"Parts Customize\"...$R;$PDo your utmost$R;to survive.$R;$PReport when you're ready.$R;",
+                    &format!("That's gear for efficient$R;ranged attacks.$R;Give it a try.$R;$P{GEAR_PAGES}"),
                     DEM_NS4410,
                 )
+            }
+            // 2017 (444.5 s, 486.3 s): the first talk again repeats the gear pages #18-20
+            C_GUN | C_AXE if remind_once(ctx, if at == C_GUN { REMIND_GUN } else { REMIND_AXE })? => {
+                ctx.say_t(0, GEAR_PAGES, DEM_NS4410)
             }
             C_GUN => {
                 ctx.say_t(
@@ -812,6 +864,16 @@ const CANYON_HIDEOUT: (u8, u8) = (52, 45);
 pub const DEM_NS4410_RADIO: EventDef = event_def(
     11002166,
     "Script.M50083000.S11002166",
+    EventKind::Npc,
+    dem_ns4410_radio,
+);
+
+/// Step Canyon recall area (18001049), map 50083000: the client fires it while the PC walks toward the far end of the
+/// canyon (it has no NPC placement). On an escape stage DEM-NS4410's radio calls the PC back, as a 2014 guide describes
+/// (docs/trace/race-start-2026-12/dem-tutorial-2017.md, round 3); otherwise nothing happens.
+pub const STEP_CANYON_RECALL: EventDef = event_def(
+    18001049,
+    "Script.M50083000.S18001049",
     EventKind::Npc,
     dem_ns4410_radio,
 );
@@ -887,6 +949,8 @@ fn dimensional_rift(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             == 2
         {
             ctx.play_sound(3161, false, 100, 50)?;
+            // 2017: a white fade as the PC leaps in (559-561 s); the warp clears it
+            ctx.fade(1, 1)?;
             ctx.wait(990)?;
             ctx.wait(990)?;
             navi_next(ctx, 12)?;
@@ -978,12 +1042,13 @@ fn dr_quark(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         if !on_own_instance(ctx)? {
             return Ok(());
         }
-        // security: the gifts and the EP come once, after the canyon; the stage is moved on in the same step
+        // security: the gifts come once, after the canyon; the stage is moved on in the same step, and the EP is marked
+        // due here and paid on the last page (2017 logs it at the end), so a talk cut short still pays it later
         let first = ctx.pc_mut(|pc| {
             let first = pc.c_int[DEM_STAGE] == C_EXIT;
             if first {
                 pc.c_int[DEM_STAGE] = DONE;
-                pc.ep = pc.ep.saturating_add(30);
+                pc.c_int[QUARK_EP] = EP_DUE;
             }
             first
         })?;
@@ -1054,6 +1119,13 @@ fn dr_quark(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             "Where... um, faster than words$R;is having \"Primula\"$R;show you the way.$R;$PWell then, start$R;\"DEM Tutorial 2.\"$R;$PIf you close the navigation info$R;by mistake, open the event$R;navigation from \"Event Navi\" in$R;Quest Navi Info in the menu and$R;you can resume anytime.$R;",
             QUARK,
         )?;
+        // security: paid once, only while marked due
+        ctx.pc_mut(|pc| {
+            if pc.c_int[QUARK_EP] == EP_DUE {
+                pc.c_int[QUARK_EP] = EP_PAID;
+                pc.ep = pc.ep.saturating_add(30);
+            }
+        })?;
         navi_next(ctx, 13)?;
         let old = ctx.pc_mut(|pc| pc.c_int["Beginner_Map"])?;
         ctx.warp(DEM_CUSTOMIZE_ROOM.0, DEM_CUSTOMIZE_ROOM.1, DEM_CUSTOMIZE_ROOM.2)?;
@@ -1410,6 +1482,7 @@ pub static EVENTS: &[EventDef] = &[
     STEP_CANYON_ALLIES,
     DEM_NS4410_CANYON,
     DEM_NS4410_RADIO,
+    STEP_CANYON_RECALL,
     STEP_CANYON_EXIT,
     DIMENSIONAL_RIFT,
     MYSTERIOUS_WOMAN,

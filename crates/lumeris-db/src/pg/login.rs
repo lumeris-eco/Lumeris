@@ -113,16 +113,17 @@ impl Db {
         write_account(&mut *self.pool.acquire().await?, a).await
     }
 
-    /// Account registration: md5 hex password, deletepass "0000".
+    /// Account registration: md5 hex password, deletepass md5 hex of "0000" (the client sends the PIN as md5 hex).
     pub async fn create_account(&self, username: &str, plaintext: &str) -> Result<u32> {
         let now = now_local();
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO login(username,password,deletepass,banned,gmlevel,bank,vshop_points,\
-             used_vshop_points,lastip,questresettime,lastlogintime) VALUES ($1,$2,'0000',0,0,0,0,0,'',$3,$4) \
+             used_vshop_points,lastip,questresettime,lastlogintime) VALUES ($1,$2,$3,0,0,0,0,0,'',$4,$5) \
              RETURNING account_id",
         )
         .bind(username)
         .bind(md5_hex(plaintext))
+        .bind(md5_hex("0000"))
         .bind(now)
         .bind(now)
         .fetch_one(&self.pool)
@@ -221,10 +222,11 @@ impl Db {
              sp,max_sp,str,dex,intel,vit,agi,mag,statspoint,skillpoint,skillpoint2x,\
              skillpoint2t,gold,ep,eplogindate,tailstyle,wingstyle,wingcolor,lv1,jlv3,\
              skillpoint3,explorerexp) VALUES ($1,$2,$3,$4,$5,$6,255,$7,0,$8,1,1,1,1,9,$9,$10,$11,0,120,120,\
-             120,220,100,100,$12,$13,$14,$15,$16,$17,2,3,0,0,0,100,$18,0,0,0,0,0,0,0) RETURNING char_id",
+             120,220,100,100,$12,$13,$14,$15,$16,$17,2,3,0,0,0,$19,$18,0,0,0,0,0,0,0) RETURNING char_id",
         )
         // wig=0xFF, lv/jlv1/2x/2t=1, questremaining=9, dir=2 -> stored dir/45=0, HP 120/120, MP 120/220,
-        // SP 100/100, statspoint=2, skillpoint=3, gold=0, EP=100.
+        // SP 100/100, statspoint=2, skillpoint=3, gold=0, EP=100 (capped to the max EP at login); a DEM starts at EP 0,
+        // as the 2017 game shows 0/30 on arrival in the dream and the tutorial tops it up.
         .bind(i64::from(nc.account_id))
         .bind(&nc.name)
         .bind(i16::from(nc.race))
@@ -243,6 +245,7 @@ impl Db {
         .bind(i32::from(nc.agi))
         .bind(i32::from(nc.mag))
         .bind(ep_login)
+        .bind(if nc.race == crate::global::PcRace::Dem as u8 { 0i64 } else { 100 })
         .fetch_one(&mut *tx)
         .await?;
         sqlx::query("INSERT INTO inventory(char_id,data) VALUES ($1,$2)")
@@ -634,7 +637,8 @@ mod tests {
         let a = db.get_account("ALICE").await.unwrap().unwrap();
         assert_eq!((a.account_id, a.username.as_str()), (id, "Alice"));
         assert_eq!(a.password, "5ebe2294ecd0e0f08eab7690d2a6ee69");
-        assert_eq!(a.delete_password, "0000");
+        // the client sends the delete PIN as md5 hex: this is md5("0000")
+        assert_eq!(a.delete_password, "4a7d1ed414474e4033ac29ccb8653d9b");
         assert_eq!((a.gm_level, a.bank, a.banned, a.ex_storage), (0, 0, false, 0));
         assert!(db.get_account("bob").await.unwrap().is_none());
 
@@ -713,6 +717,17 @@ mod tests {
         let got: Vec<u32> = ["wig", "job", "lv", "jlv1", "jlv2x", "jlv2t", "jlv3", "questremaining", "dir", "hp", "max_hp", "mp", "max_mp", "sp", "max_sp", "statspoint", "skillpoint", "ep", "x", "y", "str", "mag"].iter().map(|c| int(&r, c).unwrap()).collect();
         assert_eq!(got, [255, 0, 1, 1, 1, 1, 0, 9, 0, 120, 120, 120, 220, 100, 100, 2, 3, 100, 128, 129, 8, 7]);
         assert_eq!(r.try_get::<i64, _>("gold").unwrap(), 0);
+        // a DEM starts at EP 0 (the tutorial tops it up)
+        let other = db.create_account("dem", "p").await.unwrap();
+        let mut dem = new_char(other, "Demy", 0);
+        dem.race = crate::global::PcRace::Dem as u8;
+        let d = db.create_char(&dem, &inv, &wh).await.unwrap();
+        let ep: i64 = sqlx::query_scalar("SELECT ep FROM \"char\" WHERE char_id=$1")
+            .bind(i64::from(d))
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+        assert_eq!(ep, 0);
         assert_eq!(r.try_get::<String, _>("epl").unwrap(), "0001-01-01 00:00:00");
         assert_eq!(r.try_get::<NaiveDateTime, _>("questresettime").unwrap().to_string(), "2000-01-01 00:00:00");
 
@@ -763,7 +778,7 @@ mod tests {
             assert_eq!(t.count(&format!("SELECT COUNT(*) FROM {tbl} WHERE char_id={c1}")).await, 0, "{tbl}");
         }
         assert_eq!(t.count("SELECT COUNT(*) FROM friend").await, 0);
-        assert_eq!(t.count("SELECT COUNT(*) FROM warehouse").await, 1);
+        assert_eq!(t.count(&format!("SELECT COUNT(*) FROM warehouse WHERE account_id={acc}")).await, 1);
         assert_eq!(db.get_chars(acc).await.unwrap().len(), 1);
         t.finish().await;
     }

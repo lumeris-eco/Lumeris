@@ -261,8 +261,10 @@ async fn login_server_end_to_end() {
         .await;
     assert_eq!(c1.expect(0x00A6).await[2], 0x9C);
     assert!(c1.char_list().await.0.windows(4).any(|w| w == b"Hero"));
-    c1.send(&[0x00, 0xA5, 0, 5, b'0', b'0', b'0', b'0', 0])
-        .await;
+    // the client sends the PIN as md5 hex: md5("0000")
+    let mut del = vec![0x00, 0xA5, 0, 33];
+    del.extend_from_slice(b"4a7d1ed414474e4033ac29ccb8653d9b\0");
+    c1.send(&del).await;
     assert_eq!(c1.expect(0x00A6).await[2], 0);
     assert_eq!(c1.char_list().await.0.len(), 156);
 

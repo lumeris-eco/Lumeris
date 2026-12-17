@@ -119,16 +119,25 @@ impl ScriptCtx {
         Ok(())
     }
 
-    /// Opens the DEM CL window (DEM only).
+    /// Opens the DEM CL window (DEM only) and waits until it closes.
     pub async fn dem_cl(&mut self) -> ScriptResult {
+        self.dem_cl_open()?;
+        self.dem_cl_wait().await
+    }
+
+    /// Opens the DEM CL window (DEM only) without waiting, so the NPC can go on talking while it is open.
+    pub fn dem_cl_open(&mut self) -> ScriptResult {
         if !self.is_dem()? {
             return Ok(());
         }
         let p = self.pc_mut(|p| pk::dem_cost_limit(p.ep_used, dem::ep_required(p).wrapping_sub(p.ep_used)))?;
-        if self.open_window(vec![p], |f| f.dem_cl_buy = true)? {
-            self.wait_window(DEM_POLL, |f| f.dem_cl_buy).await?;
-        }
+        self.open_window(vec![p], |f| f.dem_cl_buy = true)?;
         Ok(())
+    }
+
+    /// Waits until the DEM CL window opened by [`Self::dem_cl_open`] closes (at once when it is not open).
+    pub async fn dem_cl_wait(&mut self) -> ScriptResult {
+        self.wait_window(DEM_POLL, |f| f.dem_cl_buy).await
     }
 
     /// Opens the DEM parts window (DEM only).
@@ -142,18 +151,35 @@ impl ScriptCtx {
         Ok(())
     }
 
-    /// Opens the DEM IC window (DEM only; the normal panels).
+    /// True when a DEMIC chip is still in the bags (a chip set on the panel leaves the bag).
+    pub fn has_unset_chips(&mut self) -> Result<bool, crate::script::ctx::ScriptError> {
+        self.pc_mut(|p| {
+            // the four bags; the golem warehouse (last) is not carried
+            p.inventory.bags_in_slot_order().take(4).any(|(_, items)| items.iter().any(|i| gd().econ.chips.get(i.id).is_some()))
+        })
+    }
+
+    /// Opens the DEM IC window (DEM only; the normal panels) and waits until it closes.
     pub async fn dem_ic(&mut self) -> ScriptResult {
+        self.dem_ic_open()?;
+        self.dem_ic_wait().await
+    }
+
+    /// Opens the DEM IC window (DEM only) without waiting, so the NPC can go on talking while it is open.
+    pub fn dem_ic_open(&mut self) -> ScriptResult {
         if !self.is_dem()? {
             return Ok(());
         }
         // a closed alpha or beta page gives its chips back before the panel opens
         self.with(|w, h| dem::return_expired_pages(w, h.pc, chrono::Local::now().naive_local()))?;
         let p = self.pc_mut(dem::demic_window)?;
-        if self.open_window(p, |f| f.demic = true)? {
-            self.wait_window(DEM_POLL, |f| f.demic).await?;
-        }
+        self.open_window(p, |f| f.demic = true)?;
         Ok(())
+    }
+
+    /// Waits until the DEM IC window opened by [`Self::dem_ic_open`] closes (at once when it is not open).
+    pub async fn dem_ic_wait(&mut self) -> ScriptResult {
+        self.wait_window(DEM_POLL, |f| f.demic).await
     }
 
     /// Opens the DEM chip shop (no race check).
