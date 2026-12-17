@@ -12,7 +12,6 @@ use lumeris_scripts::flags::{Beginner01, DEMNewbie, DJQuest};
 
 const TEETA: &str = "Teeta";
 const DEM_NS4410: &str = "DEM-NS4410";
-const MYSTERIOUS_GIRL: &str = "Mysterious Girl";
 const QUARK: &str = "Quark";
 const FRAISE: &str = "Fraise";
 
@@ -222,7 +221,23 @@ fn luna_cosplayer(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 
 // ---- Emil Tribe's Dream (30203003) ---------------------------------------------------------------------------------
 
-/// Teeta (11002162), Emil Tribe's Dream (map 30203003): wakes a new DEM and warps it to map 20081002.
+const TITA: &str = "Tita";
+const PRIMULA: &str = "Fairy Primula";
+
+/// First step of the event navi "DEM Tutorial"; step `n` is `DEM_NAVI + 10 * n`, 13 steps.
+const DEM_NAVI: u32 = 10201200;
+
+/// Finishes the DEM tutorial navi step `done` and shows the next one.
+fn navi_next(ctx: &mut ScriptCtx, done: u32) -> ScriptResult {
+    ctx.navi_quest_completed_up(DEM_NAVI + 10 * done)?;
+    if done < 13 {
+        ctx.navi_quest_mark_up(DEM_NAVI + 10 * (done + 1))?;
+    }
+    Ok(())
+}
+
+/// Tita (11002162), Emil Tribe's Dream (map 30203003): meets a new DEM, starts the event navi "DEM Tutorial" with
+/// Primula and wakes the PC into the DEM tutorial (map 50080000).
 pub const TEETA_DEM_DREAM: EventDef = event_def(
     11002162,
     "Script.M30203003.S11002162",
@@ -235,23 +250,116 @@ fn teeta_dem_dream(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         let name = ctx.pc_mut(|pc| pc.name.clone())?;
         ctx.say_t(
             131,
-            &format!("{name}…?$R;Is this our first meeting?;Hello!$R;"),
-            TEETA,
+            &format!("Nice to meet you, I believe.$R;Your name is...$R;{name}, it seems.$R;$P...Though it seems you don't$R;have that name yet.$R;I just have a feeling you will.$R;$P...Oh, I'm late in$R;introducing myself.$R;"),
+            "???",
         )?;
         ctx.say_t(
-            132,
-            "Hello, I am Teeta.$R;Archangel of the Third Clan of Titania.$R;$RIt's an honor to meet you.$R;$PAs the one in your dream... I must tell you$R;you've already awakened!$R;$PDon't worry too much...$R;$PFor the world still has...$R;friends for you......$R;",
-            TEETA,
+            131,
+            "I am Tita,$R;archangel of Titania's third clan.$R;$R;I'm honoured to meet you.$R;$PNormally a DEM like you$R;never comes here...$R;$R;After all, machines without a heart$R;do not dream.$R;$PYou are a newborn doll...$R;$R;but a special doll with a heart...$R;...because this is$R;inside your dream.$R;$PIt seems the world has begun$R;to change toward hope.$R;$PSince we've finally met, before$R;you set out let me briefly explain$R;the \"Event Navigation\"$R;so you won't lose your way.$R;",
+            TITA,
+        )?;
+        ctx.say_t(
+            131,
+            "I will now open the$R;\"Event Navigation Window\"$R;for you.$R;$PIn the navigation window, choose$R;\"DEM Tutorial\" and click$R;the \"Start Navi\" button.$R;",
+            TITA,
+        )?;
+        ctx.open_navi(DEM_NAVI + 10, 1)?;
+        ctx.navi_quest_mark_up(DEM_NAVI + 10)?;
+        ctx.say_t(
+            131,
+            "Can you see the pink fairy?$R;$R;That's the fairy \"Primula.\"$R;",
+            TITA,
+        )?;
+        ctx.say_t(
+            0,
+            "Tita! Is this my partner?$R;Yeah, looks pretty promising!$R;$R;Nice to meet you!$R;",
+            "???",
+        )?;
+        ctx.say_t(
+            0,
+            "My name's Primula!$R;Primula the fairy.$R;$PTita can't go where you're going,$R;so I'll guide and support you$R;in her place.$R;$PWhy me as your guide? Well, we$R;fairies are really curious, so we$R;know all kinds of rumours$R;from all over the world.$R;$PSo whenever someone's in trouble,$R;or we hear some strange story,$R;we fairies share$R;those rumours with each other.$R;$PMy hobby is writing them down$R;like a diary, and I update them$R;in the \"Event Navigation.\"$R;",
+            PRIMULA,
+        )?;
+        ctx.say_t(
+            131,
+            "When you start the navi like now,$R;Primula appears$R;at your side.$R;$PRight now Primula is facing me;$R;that's her telling you$R;\"go this way.\"$R;$PBut Primula slips through walls,$R;so think of it as only$R;a rough direction, all right?$R;",
+            TITA,
+        )?;
+        ctx.say_t(
+            0,
+            "Geez, just go through the walls.$R;I've met lots of people, but you're$R;the only one who ever walked into$R;a wall doing what I said, Tita!$R;",
+            PRIMULA,
+        )?;
+        ctx.say_t(131, "Ah, I asked you to keep$R;that a secret...$R;", TITA)?;
+        ctx.say_t(
+            131,
+            "Like this, Primula will teach you$R;all sorts of things.$R;$PThe world is wide. If you ever$R;wonder \"what should I do now?\",$R;please ask Primula.$R;$PEven if you close the event$R;navigation by mistake,$R;don't panic.$R;$PPress \"Event Navi\" under$R;Quest Navi Info in the menu$R;and the navigation window$R;will open again.$R;",
+            TITA,
+        )?;
+        ctx.say_t(
+            131,
+            "It's already time to wake up.$R;$PDon't worry.$R;The world is on your side...$R;",
+            TITA,
         )?;
         ctx.wait(990)?;
-        ctx.warp(20081002, 13, 20)
+        navi_next(ctx, 1)?;
+        // a new DEM wakes into the DEM tutorial; the Amis lessons come later
+        let old = next_instance(ctx, DEM_CORE, None, DEM_CORE_ENTRY.0, DEM_CORE_ENTRY.1)?;
+        delete_old_instance(ctx, old)
     })
+}
+
+/// Dominion World - Acropolis City Core, the first map of the DEM tutorial.
+const DEM_CORE: i32 = 50080000;
+/// Entry cell in front of DEM-NS4410 (26,20).
+const DEM_CORE_ENTRY: (u8, u8) = (26, 24);
+
+/// Tutorial progress after the City Core, in `c_int[DEM_STAGE]`.
+const DEM_STAGE: &str = "DEM_Tutorial";
+/// Training Room: the 30 EP top-up was given.
+const T_EP: i32 = 1;
+/// Training Room: the Melee Chip BOX and the DEMIC Customize were given.
+const T_BOX: i32 = 2;
+/// Training Room: the DEMIC lesson was heard.
+const T_DEMIC: i32 = 3;
+/// Training Room: Cost Limit Add alpha and beta were given.
+const T_COST: i32 = 4;
+/// Step Canyon: sent to the ambush.
+const C_AMBUSH: i32 = 5;
+/// Step Canyon: the ambush is over; the first escape.
+const C_ESCAPE1: i32 = 6;
+/// Step Canyon: back with DEM-NS4410 for the Gun Hand.
+const C_GUN_TALK: i32 = 7;
+/// Step Canyon: the Gun Hand and the Ranged Chip BOX were given.
+const C_GUN: i32 = 8;
+/// Step Canyon: the second escape.
+const C_ESCAPE2: i32 = 9;
+/// Step Canyon: back with DEM-NS4410 for the Axe Hand.
+const C_AXE_TALK: i32 = 10;
+/// Step Canyon: the Axe Hand and the Magic Chip BOX were given.
+const C_AXE: i32 = 11;
+/// Step Canyon: the last run to the exit.
+const C_EXIT: i32 = 12;
+/// Dr. Quark: the starter gifts and the EP were given.
+const DONE: i32 = 13;
+
+fn stage(ctx: &mut ScriptCtx) -> Result<i32, ScriptError> {
+    ctx.pc_mut(|pc| pc.c_int[DEM_STAGE])
+}
+
+fn set_stage(ctx: &mut ScriptCtx, v: i32) -> ScriptResult {
+    ctx.pc_mut(|pc| pc.c_int[DEM_STAGE] = v)
+}
+
+/// A get-message window without a speaker.
+fn got(ctx: &mut ScriptCtx, text: &str) -> ScriptResult {
+    ctx.say_npc_t(0, 65535, text, " ")
 }
 
 // ---- DEM beginner quest: Acropolis City Core (50080000) and Training Room (50081000) --------------------------------
 
-/// DEM-NS4410 (11002163), Dominion World - Acropolis City Core (map 50080000): DEM introduction, one EP and the
-/// cost limit lesson, then the Training Room instance.
+/// DEM-NS4410 (11002163), Dominion World - Acropolis City Core (map 50080000): DEM introduction, form change, the
+/// Blade Hand and the parts window, 6 EP and the cost limit lesson, then the Training Room instance.
 pub const DEM_NS4410_CORE: EventDef = event_def(
     11002163,
     "Script.M50080000.S11002163",
@@ -259,56 +367,111 @@ pub const DEM_NS4410_CORE: EventDef = event_def(
     dem_ns4410_core,
 );
 
+const FORM_CHANGE_HOW: &str = "To change form, right-click$R;yourself and choose$R;\"Form Change.\"$R;$PNow try it for real.$R;Switch to \"Machina Form.\"$R;";
+const PARTS_HOW: &str = "Now, let's fit the part. I'll open$R;the \"Customize Window\"; equip$R;the part I just gave you.$R;$PPick \"Arm Parts\" from the types$R;at the top right, then double-click$R;the part icon you want in the list.$R;$PReport to me when done.$R;";
+
 fn dem_ns4410_core(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        if !ctx.pc_mut(|pc| pc.c_mask.test_flag(DEMNewbie::GotEp))? {
-            loop {
-                ctx.say_t(
-                    131,
-                    "Are you awake?$R;MS-67$R;$PTo help you better understand yourself$R;you need education.$R;$PYour education has been entrusted$R;to a comrade of model \"DEM-NS4410.\"$R;$RFirst, an introduction to our race.$R;Listen carefully.$R;",
-                    DEM_NS4410,
-                )?;
-                ctx.say_t(
-                    131,
-                    "The inhabitants of this place$R;are humanoid weapons known as \"DEM.\"$R;$POur will is unified by the \"Leader,\"$R;ordering us to attack this place.$R;$PThe Dominion and other living races$R;are all enemies to us.$R;$PBesides them,$R;there are the Emir race and the Titania race,$R;races that recognize the Dominion.$R;$RDo you understand so far?$R;",
-                    DEM_NS4410,
-                )?;
-                if ctx
-                    .select("What now?", "", &["Hear it again", "Continue"])
-                    .await?
-                    == 2
-                {
-                    break;
-                }
-            }
-            // security: the flag is read again after the menu, so the EP is granted once
-            ctx.pc_mut(|pc| {
-                if !pc.c_mask.test_flag(DEMNewbie::GotEp) {
-                    pc.ep = pc.ep.wrapping_add(1);
-                    pc.c_mask.set_flag(DEMNewbie::GotEp, true);
-                }
-            })?;
-        }
-        if ctx.pc_mut(|pc| pc.cl < 10 && pc.dominion_cl < 10)? {
+        let (intro, parts) = ctx.pc_mut(|pc| {
+            let m = &pc.c_mask;
+            (
+                m.test_flag(DEMNewbie::HeardFormChangeIntro),
+                m.test_flag(DEMNewbie::GotModParts),
+            )
+        })?;
+        if !intro {
             ctx.say_t(
-                131,
-                "Good.$R;$PThen take some simple training right away$R;and head to the battlefield.$R;$RThat is the reason you were made,$R;the reason to live.$R;$P...Before that,$R;let me explain growth status.$R;$PThe window now open$R;is the \"Cost Limit Window.\"$R;$PWe are not living beings.$R;$RTherefore, even as we grow, there are limits.$R;We use something called \"EP\"$R;$Pto make ourselves grow.$R;Spending \"EP\"$R;$Pwill raise your abilities.$R;$RWhen the \"Cost Limit\" reaches a certain point$R;$Ryou will level up.$R;$PThere's also the \"DEMIC\" slot$R;but I'll explain that later.$R;$PThe \"EP\" you've spent$R;will raise your \"Growth Limit.\"$R;$PPress the \"Spend EP\" button,$R;input the amount of EP you wish to spend.$R;$RConfirm, then press OK$R;and your abilities will rise.$R;",
+                0,
+                "You're awake.$R;$PYou took quite a while$R;to boot up.$R;$PI am model \"DEM-NS4410,\"$R;in charge of your education.$R;$R;First, take in some input$R;about ourselves.$R;$PThe natives of this land$R;call us \"DEM.\"$R;$PWe are weapons, an army.$R;By the will of \"Mother,\" who unites$R;us, we are invading this land.$R;$PThe lifeforms living here, the$R;Dominion, are a human race$R;hostile to us.$R;$PThere are other humans too, the$R;Emil and Titania races, but you may$R;regard them all as enemies.$R;$R;Has all that been input?$R;",
                 DEM_NS4410,
             )?;
-            return ctx.dem_cl().await;
+            ctx.say_t(
+                0,
+                "Good.$R;$PNow, you'll undergo some simple$R;training, then go straight$R;to the battlefield.$R;$PThat is why you were made,$R;your reason to exist.$R;$P...What you can do should already$R;be input, but let's recheck it,$R;as a calibration too.$R;",
+                DEM_NS4410,
+            )?;
+            ctx.say_t(
+                0,
+                "First, form change.$R;$PAll new-model DEMs like you$R;have this function as standard...$R;a human look close to the Emil$R;race is your normal appearance.$R;$PThis is called Normal Form.$R;$PThis form's main trait$R;is its low combat power.$R;$PIt was added so you new DEMs$R;can infiltrate and hide in the$R;human world without$R;drawing suspicion.$R;$PAnd to fight,$R;we must change \"Form.\"$R;$PIn \"Normal Form\" you can equip$R;weapons and clothes, but you$R;can't use our true power.$R;$PIn \"Machina Form,\" however,$R;you can use your full power.$R;",
+                DEM_NS4410,
+            )?;
+            ctx.say_t(0, FORM_CHANGE_HOW, DEM_NS4410)?;
+            return ctx.pc_mut(|pc| pc.c_mask.set_flag(DEMNewbie::HeardFormChangeIntro, true));
+        }
+        if !parts {
+            if ctx.pc_mut(|pc| pc.form)? != DemForm::Machina {
+                return ctx.say_t(0, FORM_CHANGE_HOW, DEM_NS4410);
+            }
+            ctx.say_t(
+                0,
+                "Good, you changed$R;form without trouble.$R;$POn to the next lesson.$R;$R;...Hm, you have no armament.$R;$PYou new models are flexible, so you$R;carry no fixed weapons; that should$R;already be input.$R;$R;For now, I'll give you a weapon.$R;",
+                DEM_NS4410,
+            )?;
+            // gift: the Blade Hand, once; GotModParts is set in the same step
+            ctx.give_item(BLADE_HAND, 1, 0, 0)?;
+            ctx.pc_mut(|pc| pc.c_mask.set_flag(DEMNewbie::GotModParts, true))?;
+            got(ctx, "(Got \"Blade Hand\"!)$R;")?;
+            ctx.say_t(
+                0,
+                "What I gave you is Machina Form$R;equipment called$R;an \"Arm Part.\"$R;$PIn Machina Form you can swap the$R;head, body, arms, legs and back$R;part by part.$R;$PSome come as one piece, called$R;Set Form... but never mind that.$R;",
+                DEM_NS4410,
+            )?;
+            ctx.say_t(0, PARTS_HOW, DEM_NS4410)?;
+            return ctx.dem_parts().await;
+        }
+        if ctx.pc_mut(|pc| pc.inventory.parts()[EquipSlot::RightHand as usize].is_none())? {
+            ctx.say_t(0, PARTS_HOW, DEM_NS4410)?;
+            return ctx.dem_parts().await;
         }
         ctx.say_t(
-            131,
-            "Looks like the cost limit$R;has risen.$R;$PNow let's prepare the next lesson.$R;$RLet's move on to the next place.$R;",
+            0,
+            "Looks like the arm part$R;is equipped.$R;$PNext, chips...$R;Hm, your cost limit$R;hasn't grown enough.$R;$PI'll open the$R;\"Cost Limit Window.\"$R;",
             DEM_NS4410,
         )?;
-        let old = next_instance(ctx, 50081000, Some("DB/Spawns/50081000.xml"), 10, 14)?;
+        // security: the EP and its flag are set together, before the cost limit window wait
+        ctx.pc_mut(|pc| {
+            if !pc.c_mask.test_flag(DEMNewbie::GotEp) {
+                pc.ep = pc.ep.saturating_add(6);
+                pc.c_mask.set_flag(DEMNewbie::GotEp, true);
+            }
+        })?;
+        ctx.say_t(
+            0,
+            "We are not living beings.$R;$R;So \"growth,\" for us, means$R;customizing ourselves.$R;$PWe store points$R;called \"EP.\"$R;$PIt stands for Engage Points: battle$R;experience updates our database$R;and slowly increases$R;expandability.$R;$PThink of the cost limit I mentioned$R;as that expandability.$R;$PI hear those who travel to many$R;lands or do infiltration work store$R;EP faster than by fighting...$R;but that is only a rumour.$R;",
+            DEM_NS4410,
+        )?;
+        ctx.say_t(
+            0,
+            "Spending this stored EP$R;raises your \"Cost Limit.\"$R;$PWhen the \"Cost Limit\" rises far$R;enough, your own level rises too.$R;$PThe panel called \"DEMIC\"$R;also expands...$R;I'll explain that later.$R;$PFor now, use all your EP$R;to raise the \"Cost Limit.\"$R;$PPress \"Spend EP\" and enter$R;the amount to spend.$R;$R;Close the Cost Limit Window$R;when done.$R;",
+            DEM_NS4410,
+        )?;
+        ctx.dem_cl().await?;
+        ctx.say_t(
+            0,
+            "On to the next lesson.$R;...There isn't enough equipment here.$R;$R;We're moving.$R;",
+            DEM_NS4410,
+        )?;
+        navi_next(ctx, 2)?;
+        let old = next_instance(ctx, 50081000, None, 10, 14)?;
         delete_old_instance(ctx, old)
     })
 }
 
-/// DEM-NS4410 (11002164), Training Room (map 50081000): form change, hand parts, DEMIC and target practice lessons,
-/// then the Step Canyon instance.
+/// Blade Hand, the first arm part.
+const BLADE_HAND: u32 = 81500300;
+/// Melee Chip BOX.
+const MELEE_CHIP_BOX: u32 = 20050536;
+/// DEMIC Customize (LV30 and below).
+const DEMIC_CUSTOMIZE: u32 = 16006432;
+/// Cost Limit Add alpha (LV30 and below).
+const COST_LIMIT_ALPHA: u32 = 16006102;
+/// Cost Limit Add beta (LV30 and below).
+const COST_LIMIT_BETA: u32 = 16006112;
+
+const ECO_SHOP_HOW: &str = "At the edge of your view, probably$R;the right, there's an icon marked$R;\"ECO SHOP.\" Click it.$R;";
+
+/// DEM-NS4410 (11002164), Training Room (map 50081000): 30 EP, the DEMIC and chip lessons with the Melee Chip BOX,
+/// DEMIC Customize and Cost Limit Add alpha and beta, then the Step Canyon instance.
 pub const DEM_NS4410_TRAINING: EventDef = event_def(
     11002164,
     "Script.M50081000.S11002164",
@@ -318,141 +481,120 @@ pub const DEM_NS4410_TRAINING: EventDef = event_def(
 
 fn dem_ns4410_training(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        let (intro, parts, demic, target) = ctx.pc_mut(|pc| {
-            let m = &pc.c_mask;
-            (
-                m.test_flag(DEMNewbie::HeardFormChangeIntro),
-                m.test_flag(DEMNewbie::GotModParts),
-                m.test_flag(DEMNewbie::DemicModDone),
-                m.test_flag(DEMNewbie::AskedToHitTarget),
-            )
-        })?;
-        if !intro {
+        if stage(ctx)? < T_EP {
             ctx.say_t(
-                131,
-                "Now then...$R;Move around a bit and$R;test your performance.$R;$PTo fight for our DEM race,$R;you must change your \"Form.\"$R;$PIn \"Human Form,\"$R;we can equip weapons and clothing,$R;but our true power is suppressed.$R;$PIn \"Battle Form,\" however,$R;we can unleash our full might.$R;$PTo change \"Form,\"$R;right-click yourself$R;and select \"Change Form.\"$R;$PThat will turn you into$R;\"Battle Form.\"$R;",
+                0,
+                "Once more, chips next...$R;Hm, your cost limit still$R;hasn't grown enough.$R;$PI've just topped up your EP.$R;Use all of it to$R;raise your cost limit.$R;",
                 DEM_NS4410,
             )?;
-            return ctx.pc_mut(|pc| pc.c_mask.set_flag(DEMNewbie::HeardFormChangeIntro, true));
-        }
-        if !parts {
-            if ctx.pc_mut(|pc| pc.form)? != DemForm::Machina {
-                return ctx.say_t(
-                    131,
-                    "That's not Battle Form.$R;$PTo change \"Form,\"$R;right-click yourself$R;and select \"Change Form.\"$R;",
-                    DEM_NS4410,
-                );
-            }
-            ctx.say_t(
-                131,
-                "Hmm.. no need to change form if there's no problem.$R;Now let me explain weapon switching.$R;$PAh! Some armaments haven't arrived yet......$R;$RWhich do you prefer,$R;close-combat type$R;or long-range attack type?$R;",
-                DEM_NS4410,
-            )?;
-            let choice = ctx
-                .select(
-                    "Which type do you prefer?",
-                    "",
-                    &["Close-combat type", "Long-range attack type"],
-                )
-                .await?;
-            // security: the flag is read again after the menu and set with the parts, before the parts window wait
-            if ctx.pc_mut(|pc| pc.c_mask.test_flag(DEMNewbie::GotModParts))? {
-                return Ok(());
-            }
-            ctx.say_t(164, "Is that so?$R;Then take this.$R;", DEM_NS4410)?;
-            // gift: the starter parts, once; GotModParts is set in the same step
-            ctx.give_item(85302500, 1, 0, 0)?;
-            if choice == 1 {
-                // gift: same step as above
-                ctx.give_item(81600300, 1, 0, 0)?;
-                ctx.pc_mut(|pc| pc.c_mask.set_flag(DEMNewbie::GotModParts, true))?;
-                ctx.say_npc_t(
-                    0,
-                    65535,
-                    "Spear Hand$R;■SK-[Rookie Bullet]$R;obtained.$R;",
-                    " ",
-                )?;
-            } else {
-                // gift: same step as above
-                ctx.give_item(81700000, 1, 0, 0)?;
-                ctx.pc_mut(|pc| pc.c_mask.set_flag(DEMNewbie::GotModParts, true))?;
-                ctx.say_npc_t(
-                    0,
-                    65535,
-                    "Gun Hand$R;■SK-[Rookie Bullet]$R;obtained.$R;",
-                    " ",
-                )?;
-            }
-            ctx.say_t(
-                131,
-                "What I just gave you$R;is called a \"Hand Part,\"$R;Machina Form equipment.$R;$PAnd the window now open$R;is called the \"Equipment Window.\"$R;$PIn Machina Form,$R;head, body, arms, legs, back$R;can each be fitted with different parts.$R;$PNow then, equip the part right away.$R;$RArm part installed.$R;$PDouble-click the part you want to swap to equip it.$R;",
-                DEM_NS4410,
-            )?;
-            return ctx.dem_parts().await;
-        }
-        if ctx.pc_mut(|pc| pc.inventory.parts()[EquipSlot::RightHand as usize].is_none())? {
-            ctx.say_t(
-                131,
-                "What I just gave you$R;is called a \"Hand Part,\"$R;Machina Form equipment.$R;$PAnd the window now open$R;is called the \"Equipment Window.\"$R;$PIn Machina Form,$R;head, body, arms, legs, back$R;can each be fitted with different parts.$R;$PNow then, equip the part right away.$R;$RDouble-click the part you want to swap to equip it.$R;",
-                DEM_NS4410,
-            )?;
-            return ctx.dem_parts().await;
-        }
-        if !demic {
-            ctx.say_t(
-                131,
-                "Looks like the part was equipped successfully.$R;$PWith part swaps,$R;if installed incorrectly$R;they cannot be used.$R;$PNow then, on to the next lesson.$R;$PThe window now open$R;is called \"DEMIC.\"$R;$PWhat I just gave you is a capacity-boosting chip,$R;but it won't make you stronger on its own.$R;$PTo actually improve performance,$R;you must use \"Chips.\"$R;$PIn \"DEMIC\" you can install enhancement chips$R;to raise your performance.$R;",
-                DEM_NS4410,
-            )?;
-            ctx.say_t(
-                131,
-                "As for chips,$R;there are \"Status Chips\" that boost basic stats,$R;\"Skill Chips\" for learning skills,$R;$Pand \"Limit Chips\" that combine all techniques together.$R;$PThese three kinds of \"Chips\"$R;can be installed freely$R;in the DEMIC panel,$R;$Rallowing tactics tailored to the user's preference.$R;$PIf you exceed the enhancement limit,$R;your DEMIC slots are too few.$R;If chips take up too much space,$R;$Ryou'll need smaller chips or to upgrade,$R;roughly speaking.$R;$PAlso,$R;using DEMIC chip functions costs 1 EP as a resource fee.$R;Put that way$R;it should be easier to understand.$R;$PTake the \"Enhancement Chip\" I just gave you$R;and install it in your DEMIC.$R;First, press the \"Swap\" button at the lower left.$R;$PThe chip panel will open$R;and you can swap in the chip you need.$R;$PThen place it in the position you like.$R;$RBut watch the slot count.$R;When you've decided,$R;$Ppress \"Confirm\" to complete the DEMIC enhancement.$R;",
-                DEM_NS4410,
-            )?;
-            // security: the EP and its flag are set together, before the DEMIC window wait
+            // security: the EP and the stage are set together, before the cost limit window wait
             ctx.pc_mut(|pc| {
-                pc.ep = pc.ep.wrapping_add(1);
-                pc.c_mask.set_flag(DEMNewbie::DemicModDone, true);
+                if pc.c_int[DEM_STAGE] < T_EP {
+                    pc.ep = pc.ep.saturating_add(30);
+                    pc.c_int[DEM_STAGE] = T_EP;
+                }
             })?;
+            ctx.dem_cl().await?;
+        }
+        let at = stage(ctx)?;
+        if at < T_BOX {
+            ctx.say_t(
+                0,
+                "...Good, that should do for now.$R;$PNow, the next explanation.$R;$R;You raised your cost limit, but$R;that alone won't make you stronger.$R;$PTo actually raise performance,$R;you must use \"Chips.\"$R;$PBy setting chips in a panel called$R;\"DEMIC,\" you raise$R;your performance.$R;$PSo we gain \"strength\" by raising$R;the cost limit, expanding$R;the panel and$R;embedding chips.$R;",
+                DEM_NS4410,
+            )?;
+            ctx.say_t(
+                0,
+                "Chips come as \"Status Chips\"$R;that raise base stats,$R;$P\"Skill Chips\"$R;that grant skills,$R;$Pand \"Limitation Chips\" that raise$R;all base stats at once.$R;$R;Three kinds in all.$R;$PPlace these chips freely on the$R;DEMIC panel to shape$R;the stats you want.$R;$P...Rather than lecture, you'll$R;learn faster by trying it.$R;$PHere are some chips;$R;try setting them in your DEMIC.$R;",
+                DEM_NS4410,
+            )?;
+            // gift: the chip box and the DEMIC Customize, once; the stage is set in the same step
+            ctx.give_item(MELEE_CHIP_BOX, 1, 0, 0)?;
+            // gift: same step as the chip box
+            ctx.give_item(DEMIC_CUSTOMIZE, 1, 0, 0)?;
+            set_stage(ctx, T_BOX)?;
+            got(ctx, "(Got \"Melee Chip BOX\"!)$R;")?;
+            ctx.say_t(
+                0,
+                "I'll only give it once,$R;so don't lose it.$R;$R;Double-click the \"Melee Chip BOX\"$R;to take out its contents.$R;",
+                DEM_NS4410,
+            )?;
+            got(ctx, "(Got \"DEMIC Customize\"!)$R;")?;
+            return ctx.say_t(
+                0,
+                "DEMIC normally costs 5 EP,$R;but with \"DEMIC Customize\"$R;it costs no EP.$R;Use it.$R;$PCall me once you've$R;taken out the chips.$R;",
+                DEM_NS4410,
+            );
+        }
+        if at < T_DEMIC {
+            ctx.say_t(
+                0,
+                "Set the chips$R;in your DEMIC.$R;$PFirst press the \"Swap\" button at$R;the lower left.$R;$R;Then you can swap chips$R;on the panel.$R;$PNormally this costs 5 EP, but$R;not while DEMIC Customize$R;is active.$R;$PNext pick the chip type at the top$R;right, and drag and drop a chip$R;icon from the list onto the panel.$R;$PWhen you've placed them,$R;press \"Confirm\" and you're done.$R;$PWhen the chips are placed,$R;report to me again.$R;",
+                DEM_NS4410,
+            )?;
+            set_stage(ctx, T_DEMIC)?;
             return ctx.dem_ic().await;
         }
-        if !target {
+        if at < T_COST {
             ctx.say_t(
-                131,
-                "Over there is a test dummy.$R;Try attacking it.$R;$PLeft-click the target$R;you wish to attack$R;and the attack will be processed.$R;$PYour character will attack automatically.$R;Also, in the DEMIC section earlier,$R;if you installed a \"Skill Chip,\" you can use skills.$R;When you want to use a skill,$R;open the skill window and double-click,$R;$Ptest dummies are set up in the corner of the room.$R;Designate the target to use it.$R;Test targets are ready.$R;$PAttack them,$R;$Pand when you feel ready,$R;",
+                0,
+                "Set the chips$R;in your DEMIC.$R;$PCan't place all the chips...?$R;Strange, that shouldn't be.$R;$PAh, I see. Your setup$R;isn't finished yet.$R;$PWith Mother's support we can go to$R;battle with an expanded$R;cost limit from the start.$R;",
                 DEM_NS4410,
             )?;
-            return ctx.pc_mut(|pc| pc.c_mask.set_flag(DEMNewbie::AskedToHitTarget, true));
-        }
-        ctx.say_t(131, "Are you ready now?$R;", DEM_NS4410)?;
-        if ctx
-            .select(
-                "Are you ready now?",
-                "",
-                &["Want to try a bit more", "No problem"],
-            )
-            .await?
-            == 2
-        {
             ctx.say_t(
-                131,
-                "Then it's time$R;for real combat on the battlefield.$R;$PFortunately, our forces are$R;currently engaging the Dominion.$R;$RGo there and join the fight against the Dominion.$R;$PCome along.$R;",
+                0,
+                &format!("{ECO_SHOP_HOW}$PUnder \"Free support items for$R;LV30 and below\" there are$R;\"Cost Limit Add α\" and$R;\"Cost Limit Add β.\"$R;$PThanks to Mother's support you$R;can get these unconditionally.$R;"),
                 DEM_NS4410,
             )?;
-            let old = next_instance(ctx, 50082000, None, 58, 47)?;
-            delete_old_instance(ctx, old)?;
+            // gift: alpha and beta, once; the stage is set in the same step
+            ctx.give_item(COST_LIMIT_ALPHA, 1, 0, 0)?;
+            // gift: same step as alpha
+            ctx.give_item(COST_LIMIT_BETA, 1, 0, 0)?;
+            set_stage(ctx, T_COST)?;
+            got(ctx, "(Got \"Cost Limit Add α\" and$R;\"Cost Limit Add β\"!)$R;")?;
+            ctx.say_t(
+                0,
+                "I'm issuing them this time; if you$R;need more, get them$R;from the ECO SHOP.$R;$PThey have a time limit; when it$R;runs out, just get them again.$R;$PReport to me when all$R;the chips are placed.$R;",
+                DEM_NS4410,
+            )?;
+            return ctx.say_t(
+                0,
+                "Right, I must explain a phenomenon$R;unique to you new models.$R;$PAt the top right of the DEMIC$R;there's a yellow, round,$R;chip-like thing.$R;$PIt's called an$R;\"Engage Task.\"$R;$PMuch about Engage Tasks is still$R;unknown, but they seem to boost$R;the output of adjacent chips.$R;$R;Use them well when$R;placing chips.$R;$POnce you're ready,$R;next comes real combat.$R;",
+                DEM_NS4410,
+            );
         }
-        Ok(())
+        ctx.say_t(0, "Are you ready?$R;", DEM_NS4410)?;
+        // security: only a PC still at this step moves on, so a later stage never goes back to the canyon gifts
+        if at != T_COST {
+            return Ok(());
+        }
+        if !ctx.is_cost_limit_active(false)? {
+            return ctx.say_t(
+                0,
+                &format!("Cost Limit Add α$R;doesn't seem to be active.$R;$P{ECO_SHOP_HOW}$PFrom \"Free support items for$R;LV30 and below,\" buy$R;\"Cost Limit Add α.\"$R;$POnce bought, double-click$R;the item to use it.$R;"),
+                DEM_NS4410,
+            );
+        }
+        ctx.say_t(
+            0,
+            "Good, the chips are placed.$R;$PNow you go into real combat. Our$R;forces have gone ahead; your mission$R;is to destroy a small$R;Dominion village.$R;$P...They have a few warriors, the rest$R;are non-combatants. It won't be$R;hard. Eliminate every enemy$R;you see.$R;$P...Is that truly what we$R;should be doing...$R;No, never mind.$R;One must not question orders.$R;",
+            DEM_NS4410,
+        )?;
+        set_stage(ctx, C_AMBUSH)?;
+        navi_next(ctx, 3)?;
+        let old = next_instance(ctx, 50082000, None, 58, 47)?;
+        delete_old_instance(ctx, old)
     })
 }
 
 // ---- DEM beginner quest: Step Canyon (50082000, 50083000) -----------------------------------------------------------
 
-const DOMINION_WARRIOR: &str = "Dominion Warrior";
-const DOMINION_GIRL: &str = "Dominion Girl";
+/// Step Canyon (50083000) with its attackers.
+const CANYON_ESCAPE: i32 = 50083000;
+const CANYON_SPAWNS: &str = "DB/Spawns/50083000.xml";
 
-/// Dominion Warrior (11002199), Step Canyon (map 50082000): the ambush scene; striking the ally opens the next
-/// Step Canyon instance.
+/// Dominion Warrior (11002199), Step Canyon (map 50082000): the ambush scene; the new model strikes its ally and
+/// the next Step Canyon instance opens.
 pub const STEP_CANYON_AMBUSH: EventDef = event_def(
     11002199,
     "Script.M50082000.S11002199",
@@ -460,27 +602,27 @@ pub const STEP_CANYON_AMBUSH: EventDef = event_def(
     step_canyon_ambush,
 );
 
+const DEM_AT121: &str = "DEM-AT121";
+const DEM_KN82: &str = "DEM-KN82";
+const DEM_NG62: &str = "DEM-NG62";
+const DOMINION_GIRL: &str = "Dominion Girl";
+const DOMINION_WARRIOR: &str = "Dominion Warrior";
+
 fn step_canyon_ambush(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
         // security: the scene runs only on the PC's own Step Canyon instance, so another player's canyon never opens
-        // the next instance
-        if !on_own_instance(ctx)? {
+        // the next instance; the canyons DEM-NS4410 opens later skip it
+        if !on_own_instance(ctx)? || stage(ctx)? > C_AMBUSH {
             return Ok(());
         }
         ctx.say_npc_t(
             0,
             0,
-            "I beg you!$R;Whatever happens to me!$R;Just spare this one!$R;",
-            DOMINION_WARRIOR,
+            "Please!$R;Do what you want with me!$R;Just spare her!$R;",
+            "",
         )?;
-        ctx.say_npc_t(
-            0,
-            0,
-            "Dominion... target acquired... attack the Dominion warrior.$R;",
-            "DEM",
-        )?;
+        ctx.say_npc_t(0, 0, "Dominion... target acquired...$R;attacking...$R;", DEM_AT121)?;
         ctx.npc_motion_ex(11002168, 331, true, 10)?;
-        ctx.say_npc_t(0, 0, "...!!$R;", DOMINION_WARRIOR)?;
         ctx.npc_move(11002171, 27, 28, 380, 0, 7, 331, 1, 0)?;
         ctx.wait(495)?;
         ctx.npc_motion_ex(11002168, 341, false, 10)?;
@@ -496,29 +638,25 @@ fn step_canyon_ambush(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         ctx.say_npc_t(
             0,
             0,
-            "Just like that, escape...!$R;You alone... must survive...!$R;",
+            "R-run...!$R;You at least... must live...!$R;",
             DOMINION_WARRIOR,
         )?;
-        ctx.say_npc_t(0, 0, "Father……?$R;", DOMINION_GIRL)?;
-        ctx.say_npc_t(0, 0, "……。$R;", DOMINION_WARRIOR)?;
+        ctx.say_npc_t(0, 0, "......$R;", DOMINION_WARRIOR)?;
         ctx.say_npc_t(
             0,
             0,
-            "The Dominion warrior$R;was struck down by a comrade's attack....$R;",
+            "(The Dominion warrior was struck$R;down by your allies' attack...)$R;",
             "",
         )?;
         ctx.wait(1980)?;
-        ctx.say_npc_t(0, 0, "Just right.$R;New one, kill that woman.$R;", "DEM")?;
-        let choice = ctx
-            .select(
-                "Strike down the foe before you who slew an ally",
-                "",
-                &["Attack the ally", "Strike down the foe before you"],
-            )
-            .await?;
-        if choice != 1 {
-            return Ok(());
-        }
+        ctx.say_npc_t(
+            0,
+            0,
+            "...Reinforcement. Good timing.$R;New model, erase that girl.$R;",
+            DEM_KN82,
+        )?;
+        // no choice: the new model strikes its ally on its own, hidden by a white fade
+        ctx.fade(1, 1)?;
         ctx.wait(990)?;
         ctx.npc_move_actor(11002168, -9850, 9950, 270, 0)?;
         ctx.npc_motion_ex(11002169, 363, true, 10)?;
@@ -527,22 +665,29 @@ fn step_canyon_ambush(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         ctx.play_sound(2169, false, 100, 50)?;
         ctx.wait(990)?;
         ctx.wait(990)?;
-        ctx.say_npc_t(0, 0, "Attacked the ally before you....$R;", "")?;
+        ctx.fade(0, 1)?;
         ctx.say_npc_t(
             0,
             0,
-            "...ally's back-strike confirmed.$R;Changing attack target....$R;Eliminating as \"irregular.\"$R;",
-            "DEM",
+            "(Before you knew it, you had$R;attacked the \"ally\"$R;in front of you...)$R;",
+            "",
         )?;
-        ctx.say_npc_t(0, 0, "!$R;", DOMINION_GIRL)?;
+        ctx.say_npc_t(
+            0,
+            0,
+            "...New unit malfunction confirmed.$R;Judged an \"irregular.\"$R;Changing target and priority.$R;",
+            DEM_NG62,
+        )?;
         ctx.npc_move(11002172, 26, 0, 380, 0, 7, 122, 10, 0)?;
         ctx.say_npc_t(
             0,
             0,
-            "Irregular....$R;Irregular....$R;Eliminate....$R;",
-            "DEM",
+            "...Eliminate the \"irregular\"$R;with top priority!$R;",
+            "",
         )?;
-        let old = next_instance(ctx, 50083000, Some("DB/Spawns/50083000.xml"), 30, 34)?;
+        set_stage(ctx, C_ESCAPE1)?;
+        navi_next(ctx, 4)?;
+        let old = next_instance(ctx, CANYON_ESCAPE, Some(CANYON_SPAWNS), 30, 34)?;
         delete_old_instance(ctx, old)
     })
 }
@@ -566,7 +711,19 @@ fn step_canyon_allies(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     })
 }
 
-/// DEM-NS4410 (11002165), Step Canyon (map 50082000): points the PC onward to its comrades.
+/// Gun Hand.
+const GUN_HAND: u32 = 81700000;
+/// Ranged Chip BOX.
+const RANGED_CHIP_BOX: u32 = 20050537;
+/// Axe Hand.
+const AXE_HAND: u32 = 81400000;
+/// Magic Chip BOX.
+const MAGIC_CHIP_BOX: u32 = 20050538;
+
+const DONT_DIE: &str = "Don't you die.$R;";
+
+/// DEM-NS4410 (11002165), Step Canyon (map 50082000): points the PC to its comrades; after the ambush it hides the
+/// PC, hands the Gun Hand and the Axe Hand with their chip boxes and sends it back out.
 pub const DEM_NS4410_CANYON: EventDef = event_def(
     11002165,
     "Script.M50082000.S11002165",
@@ -576,15 +733,113 @@ pub const DEM_NS4410_CANYON: EventDef = event_def(
 
 fn dem_ns4410_canyon(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        ctx.say_t(
-            131,
-            "If you press onward from here$R;you should meet our comrades.$R;$RWord is they've caught up with the enemy...$R;Go and lend them aid.$R;",
-            DEM_NS4410,
-        )
+        let at = stage(ctx)?;
+        // security: the gifts and the next canyon only on the PC's own instance
+        if !(C_GUN_TALK..=C_AXE).contains(&at) || !on_own_instance(ctx)? {
+            return ctx.say_t(
+                0,
+                "Go on ahead and you should meet$R;our comrades.$R;$R;I hear they've cornered the enemy...$R;go back them up, just in case.$R;",
+                DEM_NS4410,
+            );
+        }
+        match at {
+            C_GUN_TALK => {
+                ctx.say_t(
+                    0,
+                    "Here we can buy$R;a little time.$R;What on earth did you do?$R;$P...What?$R;I... see...$R;$PI won't ask why.$R;First, think about$R;surviving this.$R;",
+                    DEM_NS4410,
+                )?;
+                // gift: the Gun Hand and its chip box, once; the stage is set in the same step
+                ctx.give_item(GUN_HAND, 1, 0, 0)?;
+                // gift: same step as the Gun Hand
+                ctx.give_item(RANGED_CHIP_BOX, 1, 0, 0)?;
+                set_stage(ctx, C_GUN)?;
+                navi_next(ctx, 6)?;
+                got(ctx, "(Got \"Gun Hand\" and$R;\"Ranged Chip BOX\"!)$R;")?;
+                ctx.say_t(
+                    0,
+                    "That's gear for efficient$R;ranged attacks.$R;Give it a try.$R;$PThere's not enough equipment here,$R;so only \"DEMIC\" and$R;\"Parts Customize\"...$R;$PDo your utmost$R;to survive.$R;$PReport when you're ready.$R;",
+                    DEM_NS4410,
+                )
+            }
+            C_GUN => {
+                ctx.say_t(
+                    0,
+                    &format!("Ready?$R;I'll secure an escape route.$R;$P{DONT_DIE}"),
+                    DEM_NS4410,
+                )?;
+                set_stage(ctx, C_ESCAPE2)?;
+                navi_next(ctx, 7)?;
+                let old = next_instance(ctx, CANYON_ESCAPE, Some(CANYON_SPAWNS), 30, 34)?;
+                delete_old_instance(ctx, old)
+            }
+            C_AXE_TALK => {
+                ctx.say_t(
+                    0,
+                    "They haven't sensed I'm here yet,$R;but you should get away$R;as soon as you can.$R;$PI don't know this world well enough$R;to tell you where to go...$R;but there's a way out to the north.$R;$PBeyond that, you'll have to$R;carve your own path.$R;$PFrom here on I can do$R;nothing for you.$R;A parting gift, at least:$R;take this.$R;",
+                    DEM_NS4410,
+                )?;
+                // gift: the Axe Hand and its chip box, once; the stage is set in the same step
+                ctx.give_item(AXE_HAND, 1, 0, 0)?;
+                // gift: same step as the Axe Hand
+                ctx.give_item(MAGIC_CHIP_BOX, 1, 0, 0)?;
+                set_stage(ctx, C_AXE)?;
+                navi_next(ctx, 9)?;
+                got(ctx, "(Got \"Axe Hand\" and$R;\"Magic Chip BOX\"!)$R;")?;
+                ctx.say_t(
+                    0,
+                    "Melee, ranged and magic each have$R;their traits; none is best.$R;Find the one that suits you.$R;$PDEMIC and parts customizing really$R;need a properly equipped place.$R;$PWhen you'll next get maintenance$R;is down to luck.$R;$PReport when you're ready.$R;",
+                    DEM_NS4410,
+                )
+            }
+            _ => {
+                ctx.say_t(
+                    0,
+                    &format!("If you reach the exit at the far end$R;that leads to another area, you can$R;throw their main force$R;into confusion.$R;$P{DONT_DIE}"),
+                    DEM_NS4410,
+                )?;
+                set_stage(ctx, C_EXIT)?;
+                let old = next_instance(ctx, CANYON_ESCAPE, Some(CANYON_SPAWNS), 30, 34)?;
+                delete_old_instance(ctx, old)
+            }
+        }
     })
 }
 
-/// Canyon exit (10001790), Step Canyon (map 50083000): deletes the beginner instance and warps to Hell Desert.
+/// Cell beside DEM-NS4410 (53,44) in Step Canyon (50082000), where the radio calls bring the PC back.
+const CANYON_HIDEOUT: (u8, u8) = (52, 45);
+
+/// DEM-NS4410 (11002166), Step Canyon (map 50083000): on the first two escapes its radio call brings the PC back to
+/// DEM-NS4410 in the hideout.
+pub const DEM_NS4410_RADIO: EventDef = event_def(
+    11002166,
+    "Script.M50083000.S11002166",
+    EventKind::Npc,
+    dem_ns4410_radio,
+);
+
+fn dem_ns4410_radio(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
+    Box::pin(async move {
+        let at = stage(ctx)?;
+        // security: the radio opens a new canyon only on an escape stage and from the PC's own instance
+        if (at != C_ESCAPE1 && at != C_ESCAPE2) || !on_own_instance(ctx)? {
+            return Ok(());
+        }
+        let call = if at == C_ESCAPE1 {
+            "Kssh...$R;(...What happened?$R; A malfunction?)...$R;Kssh... kssh...$R;(Come back here$R; for now!)$R;"
+        } else {
+            "Kssh...$R;(...Still alive?$R; We're ready here)...$R;Kssh... kssh...$R;(Come back here$R; for now!)$R;"
+        };
+        ctx.say_npc_t(0, 0, call, "")?;
+        set_stage(ctx, at + 1)?;
+        navi_next(ctx, if at == C_ESCAPE1 { 5 } else { 8 })?;
+        let old = next_instance(ctx, 50082000, None, CANYON_HIDEOUT.0, CANYON_HIDEOUT.1)?;
+        delete_old_instance(ctx, old)
+    })
+}
+
+/// Canyon exit (10001790), Step Canyon (map 50083000): after the last escape it deletes the beginner instance and
+/// warps to Hell Desert; on the first two escapes it stays shut.
 pub const STEP_CANYON_EXIT: EventDef = event_def(
     10001790,
     "Script.M50083000.S10001790",
@@ -594,10 +849,16 @@ pub const STEP_CANYON_EXIT: EventDef = event_def(
 
 fn step_canyon_exit(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        let at = stage(ctx)?;
+        // the first two escapes end at DEM-NS4410's radio, not here
+        if at == C_ESCAPE1 || at == C_ESCAPE2 {
+            return Ok(());
+        }
         let old = ctx.pc_mut(|pc| pc.c_int["Beginner_Map"])?;
         delete_old_instance(ctx, old)?;
         // security: the deleted id is cleared, so a later reuse of that id is never taken for this PC's instance
         ctx.pc_mut(|pc| pc.c_int["Beginner_Map"] = 0)?;
+        navi_next(ctx, 10)?;
         ctx.warp(50084000, 41, 252)
     })
 }
@@ -605,6 +866,7 @@ fn step_canyon_exit(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 // ---- DEM beginner quest: Hell Desert (50084000) and DEM Customize Room (50085000) -----------------------------------
 
 const HELL_DESERT: u32 = 50084000;
+const WOMAN: &str = "Mysterious Woman";
 
 /// Dimensional rift (11002201), Hell Desert (map 50084000): leaping in opens the DEM Customize Room instance.
 pub const DIMENSIONAL_RIFT: EventDef = event_def(
@@ -629,6 +891,7 @@ fn dimensional_rift(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
             ctx.play_sound(3161, false, 100, 50)?;
             ctx.wait(990)?;
             ctx.wait(990)?;
+            navi_next(ctx, 12)?;
             // the previous instance is already gone: the canyon exit deletes it
             next_instance(ctx, 50085000, None, 5, 5)?;
         }
@@ -644,47 +907,50 @@ pub const MYSTERIOUS_WOMAN: EventDef = event_def(
     mysterious_woman,
 );
 
+const WOMAN_GAZE: &str = "The woman's sharp gaze is fixed$R;on a vast vortex of power...$R;";
+
 fn mysterious_woman(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
         // intentional: nothing sets this flag, so the first branch always runs
         if ctx.pc_mut(|pc| pc.c_mask.test_flag(DEMNewbie::TalkedToMysteriousWoman))? {
-            ctx.say_t(111, "……。$R;", MYSTERIOUS_GIRL)?;
-            return ctx.say_npc_t(
-                0,
-                65535,
-                "The girl's piercing gaze...$R;is fixed upon this mighty whirlwind of fate....$R;",
-                " ",
-            );
+            ctx.say_t(111, "……。$R;", WOMAN)?;
+            return ctx.say_npc_t(0, 65535, WOMAN_GAZE, " ");
         }
         ctx.npc_move_actor(11002173, -10050, -10550, 315, 0)?;
         ctx.say_t(
             131,
-            "Hm..? That one has found something new....$R;$PA DEM, yet hunted by DEM...$R;$PLately....,$R;I've heard of many such \"exceptions.\"$R;$RWell... it's all good news to me...$R;",
-            MYSTERIOUS_GIRL,
+            "...Hmm, a rare one indeed.$R;$PA DEM, yet hunted by DEM.$R;$PI hear such \"exceptions\" have$R;grown common lately.$R;$R;...Not that it matters to me.$R;",
+            WOMAN,
         )?;
         if ctx
-            .select("……", "", &["Mysterious Girl", "Dominion Girl"])
+            .select(
+                "",
+                "",
+                &["Ask who she is", "Ask about the Dominion girl"],
+            )
             .await?
             == 2
         {
             ctx.say_t(
                 131,
-                "About the Dominion girl?$R;$PIf so,$R;her heart must be malfunctioning.$R;$PIf it's you,$R;as an ally of the Dominion$R;protect her....$R;",
-                MYSTERIOUS_GIRL,
+                "The Dominion girl?$R;$P...Ah, I did see a girl$R;with a broken heart earlier...$R;$PI saw Dominion, her people$R;no doubt, taking her$R;under protection.$R;",
+                WOMAN,
+            )?;
+            ctx.say_t(
+                131,
+                "Still, to think a dimensional rift$R;formed in a place like this...$R;$PThat pillar of light is the rift.$R;A warp in the world that$R;appears now and then.$R;$PIt leads somewhere,$R;but where, no one knows.$R;$PEither way, you are lucky.$R;$PIf you want to live as a DEM, stay$R;here and die as a traitor$R;within the ranks.$R;$PNo, not \"die.\"$R;A doll is merely destroyed.$R;$P...But if you want to walk this$R;\"path of your own,\" leaping into$R;the rift is one way.$R;$R;...Where it leads, who knows.$R;$PThe choice is yours.$R;$R;Do as you please.$R;",
+                WOMAN,
             )?;
             ctx.npc_move_actor(11002173, -10050, -10550, 135, 0)?;
-            ctx.say_t(
-                111,
-                "But.. this dimensional rift... isn't quite normal...$R;$PThat glowing area ahead is the dimensional rift.$R;Time distortions occur there often.$R;$PThe distortion can take you anywhere...$R;but where you end up is unknown.$R;$PIn this world...$R;$PYou are very fortunate....$R;$PIf you wish to live as a DEM,$R;leap in,$R;$Por stay here and die.$R;If you wish to forge your own path...$R;leap into the dimensional rift...$R;$Reven if you don't know where it leads....$R;$PThe choice is yours.$R;$RFreedom is precious....$R;",
-                MYSTERIOUS_GIRL,
-            )?;
+            ctx.say_npc_t(0, 65535, WOMAN_GAZE, " ")?;
+            navi_next(ctx, 11)?;
         }
         Ok(())
     })
 }
 
-/// Dr. Quark (11002174), DEM Customize Room (map 50085000): gives the DEM Guide, sets EP to 30 and sends the PC to
-/// Downtown.
+/// Dr. Quark (11002174), DEM Customize Room (map 50085000): gives the DEManual and the beginner support items, names
+/// the PC, adds 30 EP and sends the PC to the DEM Customize Room (50072000).
 pub const DR_QUARK: EventDef = event_def(
     11002174,
     "Script.M50085000.S11002174",
@@ -692,53 +958,107 @@ pub const DR_QUARK: EventDef = event_def(
     dr_quark,
 );
 
+/// Where the PC lands after Quark: the DEM Customize Room, at the Lab Guide's entry cell.
+const DEM_CUSTOMIZE_ROOM: (u32, u8, u8) = (50072000, 13, 11);
+/// DEManual.
+const DEMANUAL: u32 = 10063701;
+/// Tiny's Secret Storage Technique (LV30 and below).
+const TINY_STORAGE: u32 = 16001107;
+/// Quark's gifts: the DEManual, Item Drop Booster (Beginner), EXP Booster 50 (LV30 and below), Job EXP Booster 50
+/// (LV30 and below) and Tiny's Secret Storage Technique (LV30 and below).
+const QUARK_GIFTS: [u32; 5] = [DEMANUAL, 16000203, 16000105, 16001008, TINY_STORAGE];
+
 fn dr_quark(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
         ctx.say_t(
             131,
-            "Because... that's how it is.$R;$P…$R;$P……$R;",
-            "Hello...",
+            "Um, this goes like this, so...$R;Um, this repair method$R;should be right, but...$R;$P......$R;",
+            "???",
         )?;
-        ctx.select("Speak……?", "", &["Greet"]).await?;
-        // security: the guide and the EP are handed out only on the PC's own customization room instance, which the
+        // security: the gifts and the EP are handed out only on the PC's own customization room instance, which the
         // run deletes at its end
         if !on_own_instance(ctx)? {
             return Ok(());
         }
-        ctx.show_effect_on(11002174, 4520)?;
+        // security: the gifts and the EP come once, after the canyon; the stage is moved on in the same step
+        let first = ctx.pc_mut(|pc| {
+            let first = pc.c_int[DEM_STAGE] == C_EXIT;
+            if first {
+                pc.c_int[DEM_STAGE] = DONE;
+                pc.ep = pc.ep.saturating_add(30);
+            }
+            first
+        })?;
+        if first {
+            for id in QUARK_GIFTS {
+                // gift: Quark's five items, once; `first` is true only at the canyon exit stage
+                ctx.give_item(id, 1, 0, 0)?;
+            }
+        }
+        ctx.show_effect_on(11002174, 4501)?;
         ctx.wait(495)?;
+        ctx.say_t(131, "Whoa!?$R;", "???")?;
         ctx.npc_move_actor(11002174, 350, 650, 45, 0)?;
         ctx.say_t(
             131,
-            "What!?$R;$PWhere is this place...$R;$RThis is a laboratory.$R;Yes! A lab once used to research \"Mechanical Civilization.\"$R;$PThat's right, this place...$R;Lately I don't know what they're up to... what could their goal be?$R;$PYou probably don't know what I'm talking about,$R;but to put it plainly,$R;this is the laboratory in Emir's world,$R;located in the central city street.$R;",
+            "Y-you're awake!?$R;$R;You startled me,$R;calling out so suddenly...$R;$PHuh? Where is this, you ask?$R;$PThis is the \"Elekiter Laboratory.\"$R;$R;A lab studying the \"Machine$R;Civilization\" that once flourished$R;on Acronia. ...Does that help?$R;$PWell, this room was built$R;recently for another purpose.$R;$PSimply put, this is the \"Elekiter$R;Laboratory\" in \"Acropolis$R;Downtown\" in the \"Emil World.\"$R;$PThe lab has another official name,$R;but everyone calls it that,$R;so you can too.$R;$P\"Acropolis\" is the biggest$R;city in this world.$R;",
             "???",
         )?;
         ctx.say_t(
             131,
-            "\"Acropolis\"$R;Speaking of it... it's the world's greatest city — a true metropolis.$R;$PWhile investigating the ruins$R;we found you unconscious...$R;$PSo we examined your body$R;and during the investigation found you were a DEM... and discovered a strange structure.$R;First, your metabolism was a startling discovery to us.$R;$PYour body is mechanical,$R;$Ryet you can ingest food and drink and convert them to energy.$R;Sadly, you still need to breathe air...$R;Simply put,$R;$Pfood and air are essential for you, just as for humans.$R;But because the body is mechanical, you cannot rely on it alone...$R;$RForgive me...$R;I haven't introduced myself yet.$R;I am Doctor Quark.$R;$PHello...$R;",
+            "Under this city there are ruins from$R;the machine age. Probably from$R;the Resource War, I think...$R;$PWe dive into those ruins and dig up$R;and study old technology$R;and relics.$R;$PAnd while surveying the ruins as$R;usual, I happened to find you$R;in sleep mode.$R;$PToo new for a dig find, which$R;intrigued me. So I brought you$R;back and repaired you.$R;$PI took the liberty of examining$R;you; you're built strangely$R;for a DEM.$R;",
             "???",
         )?;
         ctx.say_t(
             131,
-            "This is the Electrical Laboratory.$R;The head of this laboratory will$R;$Phelp you,$R;as his only interest is inventing machines.$R;$PFor a DEM, that may sound frightening,$R;that feeling...$R;doesn't seem like a real reason,$R;but for now please live in this world.$R;$RWhen the time is right,$R;$Pthe Human and Heavenly Realms,$R;these two worlds, will come to favor you again...$R;$RWelcome.$R;",
+            "First, your metabolism is really$R;close to ours.$R;$R;Your body is a machine, but you can$R;eat and drink and turn it to energy.$R;$PBut that alone can't sustain you;$R;you need air as well.$R;$PIn short, like humans, you need$R;food and air to live.$R;$PBut your body is still a machine,$R;so you can't \"Possess\"$R;or use \"Marionettes.\"$R;$PDo you know possession or$R;marionettes? ...Well, you won't$R;use them, so I'll skip it.$R;$P...Huh, me?$R;$R;Oh dear, I forgot$R;to introduce myself.$R;",
+            "???",
+        )?;
+        ctx.say_t(
+            131,
+            "I'm Quark.$R;$PChief researcher and head of$R;this Elekiter Laboratory.$R;$PWhy I helped you...$R;I was simply curious, I suppose.$R;$PNot many know it, but you DEMs$R;are supposedly hostile to us.$R;$PSo DEMs are frightening to us,$R;yet somehow you didn't feel$R;that way at all.$R;$PThat's about all the reason there is.$R;Call it a researcher's hunch?$R;$PThat you're probably$R;not a bad kid...$R;",
             QUARK,
         )?;
         ctx.say_t(
             131,
-            "I'm always here.$R;If you need to repair your machinery,$R;$Pcome by anytime.$R;Or perhaps...$R;any matter regarding the DEM race, just come.$R;$PIf you ever feel troubled...$R;please use this.$R;",
+            "Anyway, you'll be living in this$R;world now, so you'll need to$R;see and learn a lot.$R;$PI'm always here, so come whenever$R;you want maintenance$R;or customizing.$R;$POr questions about yourself...$R;that is, about DEM as a race.$R;$PIf you get stuck out there,$R;use the \"DEManual.\"$R;$PUse it and a curious girl$R;will explain all sorts of things.$R;",
             QUARK,
         )?;
-        // gift: the DEM Guide, once per customization room; the room is deleted at the end of this run
-        ctx.give_item(10063701, 1, 0, 0)?;
-        ctx.say_npc_t(0, 65535, "Obtained \"DEM Guide.\"$R;", " ")?;
+        if first {
+            got(ctx, "(Got the \"DEManual\"!)$R;")?;
+        }
+        let name = ctx.pc_mut(|pc| pc.name.clone())?;
         ctx.say_t(
             131,
-            "Use this and...$R;there's much more explanation about it.$R;$PThat's how it is.$R;This needs a few things.$R;$RI'm thinking...$R;$PThat's right... that would be...$R;the mysterious Alice,$R;what kind of being is she......$R;$POkay,$R;$Pmy home is to the southeast...$R;Why not go take a look?$R;$RGive it a try.$R;",
+            &format!("...Oh, right.$R;What's your name?$R;$P...A model number!?$R;How dreary...$R;$PYou need a real name.$R;$R;I'll think of one for you!$R;$PLet's see... got it!$R;\"{name}.\"$R;...How about that?$R;$PThat'll do, yes.$R;Nice to meet you,$R;{name}.$R;"),
             QUARK,
         )?;
-        ctx.set_ep(30)?;
+        ctx.say_t(
+            131,
+            "By the way, you seem to carry$R;lots of chips. Aren't they$R;in the way?$R;$PSpare chips that don't fit$R;your DEMIC, I can$R;keep for you.$R;$PTalk to me when you want$R;to use the chip storage.$R;$PNow then, to celebrate your$R;lovely new name, a present$R;from me♪$R;$PIt'll surely help, so use it freely!$R;...This room has no space$R;left anyway.$R;",
+            QUARK,
+        )?;
+        if first {
+            got(ctx, "(Got \"Tiny's Secret Storage$R;Technique\"!)$R;")?;
+        }
+        ctx.say_t(
+            131,
+            "\"EXP Booster 50,\" \"Job EXP$R;Booster 50\" and \"Tiny's Secret$R;Storage Technique\" can be bought$R;in the ECO SHOP under \"Free$R;support items for LV30 and below.\"$R;$PBut... the \"Item Drop Booster\"$R;alone can't be bought,$R;so be careful.$R;",
+            QUARK,
+        )?;
+        ctx.say_t(
+            131,
+            "Now, about what's next.$R;I think you should first$R;get used to the town.$R;$PLately another DEM besides you came$R;to this world... Know her?$R;She's a bit of an exception,$R;I think...?$R;$PWell, you're both stray DEMs and$R;both seem able to get along with$R;us humans; go and meet her$R;if you like.$R;$PAlso, that girl... her name is$R;Lavietta. Ask her, then go greet$R;\"the refined lady of Downtown.\"$R;$PSay Quark sent you and it$R;shouldn't go too badly.$R;",
+            QUARK,
+        )?;
+        ctx.say_t(
+            131,
+            "Where... um, faster than words$R;is having \"Primula\"$R;show you the way.$R;$PWell then, start$R;\"DEM Tutorial 2.\"$R;$PIf you close the navigation info$R;by mistake, open the event$R;navigation from \"Event Navi\" in$R;Quest Navi Info in the menu and$R;you can resume anytime.$R;",
+            QUARK,
+        )?;
+        navi_next(ctx, 13)?;
         let old = ctx.pc_mut(|pc| pc.c_int["Beginner_Map"])?;
-        ctx.warp(10024000, 157, 157)?;
+        ctx.warp(DEM_CUSTOMIZE_ROOM.0, DEM_CUSTOMIZE_ROOM.1, DEM_CUSTOMIZE_ROOM.2)?;
         delete_old_instance(ctx, old)?;
         // security: the deleted id is cleared, so a later reuse of that id is never taken for this PC's instance
         ctx.pc_mut(|pc| pc.c_int["Beginner_Map"] = 0)
@@ -1091,6 +1411,7 @@ pub static EVENTS: &[EventDef] = &[
     STEP_CANYON_AMBUSH,
     STEP_CANYON_ALLIES,
     DEM_NS4410_CANYON,
+    DEM_NS4410_RADIO,
     STEP_CANYON_EXIT,
     DIMENSIONAL_RIFT,
     MYSTERIOUS_WOMAN,

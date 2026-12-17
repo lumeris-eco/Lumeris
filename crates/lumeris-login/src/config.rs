@@ -305,6 +305,25 @@ mod tests {
         let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docker/config/LumerisLogin.xml");
         let c = load(p).unwrap();
         assert_eq!((c.port, c.db_port), (12001, 5432));
+
+        // The 2014 starting kit: race tops, bottom and shoes, no gift box or sword.
+        let ids = |r, g| c.start_items[&(r, g)].iter().map(|i| (i.slot, i.item_id)).collect::<Vec<_>>();
+        use ContainerType::*;
+        for (r, top, bottom) in
+            [(PcRace::Emil, 60156400, 50240500), (PcRace::Titania, 60156401, 50240501), (PcRace::Dominion, 60156402, 50240502)]
+        {
+            for g in [PcGender::Male, PcGender::Female] {
+                assert_eq!(ids(r, g), [(UpperBody, top), (LowerBody, bottom), (Shoes, 50240600)]);
+            }
+        }
+        assert_eq!(
+            ids(PcRace::Dem, PcGender::Male),
+            [(FaceAcce, 50111700), (UpperBody, 50000900), (LowerBody, 50068500), (Shoes, 50060300)]
+        );
+        assert_eq!(
+            ids(PcRace::Dem, PcGender::Female),
+            [(FaceAcce, 50111700), (UpperBody, 50000950), (LowerBody, 50068550), (Shoes, 50060350)]
+        );
     }
 
     #[test]

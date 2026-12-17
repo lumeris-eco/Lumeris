@@ -149,6 +149,11 @@ impl ScriptCtx {
         self.send_raw(P::show_effect(0xFFFF_FFFF, x, y, height, effect, one_time))
     }
 
+    /// Opens the picture window with the client picture `path` (relative to `data/sprite/`) and a window title.
+    pub fn show_picture(&mut self, path: &str, title: &str) -> ScriptResult {
+        self.send_raw(P::show_picture(path, title))
+    }
+
     /// Screen fade: `kind` in = 0 / out = 1, `effect` black = 0 / white = 1.
     pub fn fade(&mut self, kind: u8, effect: u8) -> ScriptResult {
         self.send_raw(P::fade(kind, effect))

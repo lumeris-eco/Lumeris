@@ -401,3 +401,12 @@ fn treasure_rows() {
     }
     assert_eq!((db.pick("STAMP_G", 0), db.pick("NOPE", 0)), (None, None));
 }
+
+/// A new DEM enters the Acropolis City Core (50080000) on a walkable cell in front of DEM-NS4410 (26,20).
+#[test]
+fn dem_tutorial_entry_cell() {
+    let Some(db) = maps() else { return };
+    let m = db.get(50080000).unwrap();
+    let around: Vec<_> = (16..=24u8).map(|y| (y, m.walkable_at(26, y))).collect();
+    assert!(m.walkable_at(26, 24).is_some_and(|c| c != 0), "26,y walkable: {around:?}");
+}

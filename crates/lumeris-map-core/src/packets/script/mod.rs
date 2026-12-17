@@ -116,6 +116,18 @@ pub fn wait(ms: u32) -> Vec<u8> {
     with_u32(0x05EB, 6, ms)
 }
 
+/// Show picture (0x067C): a window with the client picture `path` (under `data/sprite/`). Path and title are
+/// length-prefixed with a NUL; the two u32 and the last byte stay 0 (0 = open the picture window).
+pub fn show_picture(path: &str, title: &str) -> Vec<u8> {
+    let mut p = fixed(0x067C, 2);
+    p.put_string_at(path, 2);
+    p.put_u32(0);
+    p.put_u32(0);
+    p.put_string(title);
+    p.put_u8(0);
+    p.data
+}
+
 /// Play sound (0x05F2; 0x05EE when `stop_bgm`).
 pub fn play_sound(sound: u32, looped: u8, volume: u32, balance: u8, stop_bgm: bool) -> Vec<u8> {
     let mut p = fixed(if stop_bgm { 0x05EE } else { 0x05F2 }, 13);
@@ -318,6 +330,11 @@ mod tests {
     #[test]
     fn fade_1_0() {
         assert_eq!(fade(1, 0), hex("05 FE 01 00 00 00 00 00 00 00"));
+    }
+
+    #[test]
+    fn show_picture_bytes() {
+        assert_eq!(show_picture("a.bmp", "T"), hex("06 7C 06 61 2E 62 6D 70 00 00 00 00 00 00 00 00 00 02 54 00 00"));
     }
 
     #[test]

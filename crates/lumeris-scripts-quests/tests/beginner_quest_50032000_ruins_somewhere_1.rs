@@ -1,16 +1,29 @@
-//! Teeta's prologue gift, Fraise's supplies turn-in and dual job switch, and the Junior Warrior counter on the real
-//! server.
+//! Teeta's prologue gift, Fraise's supplies turn-in and dual job switch, the Junior Warrior counter and the DEM
+//! tutorial on the real server.
 
 #[path = "../../lumeris-scripts/tests/support/mod.rs"]
 mod support;
 
 use lumeris_db::actor::MaskFlags;
+use lumeris_db::global::DemForm;
 use lumeris_db::ids::ActorKey;
-use lumeris_scripts::flags::{Beginner01, DJQuest};
+use lumeris_db::item::types::ContainerType;
+use lumeris_scripts::flags::{Beginner01, DEMNewbie, DJQuest};
 use lumeris_scripts_quests::beginner_quest_50032000_ruins_somewhere_1::EVENTS;
 use support::*;
 
 const TEETA: u32 = 13000165;
+const TEETA_DEM: u32 = 11002162;
+const DEM_CORE: u32 = 50080000;
+const NS4410_CORE: u32 = 11002163;
+const NS4410_TRAINING: u32 = 11002164;
+const NS4410_CANYON: u32 = 11002165;
+const NS4410_RADIO: u32 = 11002166;
+const AMBUSH: u32 = 11002199;
+const CANYON_EXIT: u32 = 10001790;
+const QUARK: u32 = 11002174;
+/// The DEM tutorial maps, the beginner instance exit (Uptown 10023100) and the DEM Customize Room.
+const MAPS: &[u32] = &[DEM_CORE, 50081000, 50082000, 50083000, 50084000, 50085000, 10023100, 50072000];
 const FRAISE_UPTOWN: u32 = 11004412;
 const FRAISE_CORRIDOR: u32 = 11004402;
 const WARRIOR: u32 = 11003467;
@@ -20,7 +33,8 @@ const CYLINDER: u32 = 10134400;
 const LUNAR: u32 = 10135000;
 
 async fn start() -> Option<TestServer> {
-    support::start(&[EVENTS], &[]).await
+    // one map list for every test: only the first server of the binary installs it
+    support::start(&[EVENTS], MAPS).await
 }
 
 fn set<F: MaskFlags>(s: &TestServer, k: ActorKey, f: F) {
@@ -38,7 +52,8 @@ fn registry_holds_every_event() {
     assert_eq!(r.get(FRAISE_UPTOWN).unwrap().name, "Script.DualJobQuest.S11004412");
     assert_eq!(r.get(WARRIOR).unwrap().name, "Script.M20070050.S11003467");
     assert_eq!(r.get(WARRIOR).unwrap().texts.quest_completed, "Well done. You have my respect.$R;");
-    assert_eq!(EVENTS.len(), 16);
+    assert_eq!(EVENTS.len(), 17);
+    assert_eq!(r.get(NS4410_RADIO).unwrap().name, "Script.M50083000.S11002166");
 }
 
 /// security: a second talk gives no second gift and no more quest points.
@@ -156,5 +171,203 @@ async fn junior_warrior_nothing_ends() {
     let mut a = enter(&s, "frank").await;
     has(&a.activate(&s, WARRIOR).await, 0x05F6);
     has(&a.select(3).await, 0x05DD);
+    s.stop().await;
+}
+
+/// A new DEM wakes from Teeta's dream into its own DEM tutorial instance, not on Amis' airship.
+#[tokio::test]
+async fn dem_dream_opens_the_dem_tutorial() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "demdream").await;
+    let k = a.key(&s);
+    a.activate(&s, TEETA_DEM).await;
+    // copying the tutorial map is slow while the other tests start their servers
+    wait_until(&s, 30000, |w| w.pc(k).unwrap().c_int["Beginner_Map"] != 0).await;
+    let inst = cint(&s, k, "Beginner_Map") as u32;
+    assert!(inst > DEM_CORE && inst < DEM_CORE + 1000, "instance {inst}");
+    wait_until(&s, 2000, |w| w.pc(k).unwrap().map_id == inst).await;
+    s.stop().await;
+}
+
+/// The PC's beginner instance once it is an instance of `template` and the PC stands on it.
+async fn wait_instance(s: &TestServer, k: ActorKey, template: u32) -> u32 {
+    // copying a tutorial map is slow while the other tests start their servers
+    wait_until(s, 30000, |w| {
+        let inst = w.pc(k).unwrap().c_int["Beginner_Map"] as u32;
+        inst > template && inst < template + 1000 && w.pc(k).unwrap().map_id == inst
+    })
+    .await;
+    cint(s, k, "Beginner_Map") as u32
+}
+
+fn ep(s: &TestServer, k: ActorKey) -> u32 {
+    s.step(|w| w.pc(k).unwrap().ep)
+}
+
+/// City Core: the form change lesson, the Blade Hand once in Machina Form, 6 EP once the arm part is fitted, then
+/// the Training Room.
+#[tokio::test]
+async fn dem_core_gives_the_blade_hand_and_six_ep() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "demcore").await;
+    let k = a.key(&s);
+    // no "hear it again" menu: the lesson goes straight on
+    let got = a.activate(&s, NS4410_CORE).await;
+    assert!(!ops(&got).contains(&0x05F6), "{:04X?}", ops(&got));
+    assert!(flag(&s, k, DEMNewbie::HeardFormChangeIntro));
+    // Normal Form: only the reminder
+    a.activate(&s, NS4410_CORE).await;
+    assert_eq!(s.step(|w| count(w, k, 81500300)), 0);
+    s.step(|w| w.pc_mut(k).unwrap().form = DemForm::Machina);
+    a.activate(&s, NS4410_CORE).await;
+    assert_eq!(s.step(|w| count(w, k, 81500300)), 1);
+    // no arm part fitted: no EP, no second Blade Hand
+    let ep0 = ep(&s, k);
+    a.activate(&s, NS4410_CORE).await;
+    assert_eq!(ep(&s, k), ep0);
+    assert_eq!(s.step(|w| count(w, k, 81500300)), 1);
+    s.step(|w| {
+        let items = &lumeris_db::gd().items.items;
+        let it = items.new_item(81500300, true);
+        w.pc_mut(k).unwrap().inventory.add_item(ContainerType::RightHand2, it, items).unwrap();
+    });
+    a.activate(&s, NS4410_CORE).await;
+    assert_eq!(ep(&s, k), ep0 + 6);
+    assert!(flag(&s, k, DEMNewbie::GotEp));
+    wait_instance(&s, k, 50081000).await;
+    s.stop().await;
+}
+
+/// Training Room: 30 EP, the Melee Chip BOX with DEMIC Customize, Cost Limit Add alpha and beta, each once; Step
+/// Canyon only with alpha active.
+#[tokio::test]
+async fn dem_training_gives_ep_chips_and_cost_limit_items() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "demtrain").await;
+    let k = a.key(&s);
+    let ep0 = ep(&s, k);
+    a.activate(&s, NS4410_TRAINING).await;
+    assert_eq!(ep(&s, k), ep0 + 30);
+    assert_eq!(s.step(|w| (count(w, k, 20050536), count(w, k, 16006432))), (1, 1));
+    // the DEMIC lesson gives nothing
+    a.activate(&s, NS4410_TRAINING).await;
+    assert_eq!(s.step(|w| (count(w, k, 20050536), count(w, k, 16006432))), (1, 1));
+    a.activate(&s, NS4410_TRAINING).await;
+    assert_eq!(s.step(|w| (count(w, k, 16006102), count(w, k, 16006112))), (1, 1));
+    // alpha not used yet: no warp, nothing more
+    a.activate(&s, NS4410_TRAINING).await;
+    assert_eq!(cint(&s, k, "DEM_Tutorial"), 4);
+    assert_eq!(s.step(|w| (count(w, k, 16006102), count(w, k, 16006112))), (1, 1));
+    assert_eq!(ep(&s, k), ep0 + 30);
+    s.step(|w| w.pc_mut(k).unwrap().c_str["CostLimitAlphaExpiry"] = "2999-01-01 00:00:00".into());
+    a.activate(&s, NS4410_TRAINING).await;
+    wait_instance(&s, k, 50082000).await;
+    assert_eq!(cint(&s, k, "DEM_Tutorial"), 5);
+    s.stop().await;
+}
+
+/// Step Canyon ambush: no menu at the kill order; the scene runs on and opens the escape canyon.
+#[tokio::test]
+async fn dem_canyon_ambush_has_no_menu() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "demambush").await;
+    let k = a.key(&s);
+    // any own beginner instance stands in for the canyon
+    a.activate(&s, TEETA_DEM).await;
+    wait_instance(&s, k, DEM_CORE).await;
+    s.step(|w| w.pc_mut(k).unwrap().c_int["DEM_Tutorial"] = 5);
+    let mut got = a.activate(&s, AMBUSH).await;
+    wait_instance(&s, k, 50083000).await;
+    got.extend(a.c.drain_for(300).await);
+    assert!(!ops(&got).contains(&0x05F6), "{:04X?}", ops(&got));
+    assert_eq!(cint(&s, k, "DEM_Tutorial"), 6);
+    s.stop().await;
+}
+
+/// Step Canyon after the ambush: two radio calls, each from a click on DEM-NS4410 in the escape canyon, bring the PC
+/// back to DEM-NS4410, who hands the Gun Hand and the Axe Hand with their chip boxes once each; the exit stays shut
+/// until the third run, which reaches Hell Desert.
+#[tokio::test]
+async fn dem_canyon_escape_hands_gun_and_axe_then_hell_desert() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "demcanyon").await;
+    let k = a.key(&s);
+    // any own beginner instance stands in for the canyon after the ambush
+    a.activate(&s, TEETA_DEM).await;
+    wait_instance(&s, k, DEM_CORE).await;
+    s.step(|w| w.pc_mut(k).unwrap().c_int["DEM_Tutorial"] = 6);
+    // the exit does not call: only the radio click does
+    a.activate(&s, CANYON_EXIT).await;
+    assert_eq!(cint(&s, k, "DEM_Tutorial"), 6);
+    assert!(s.step(|w| w.pc(k).unwrap().map_id) < 50082000);
+    a.activate(&s, NS4410_RADIO).await;
+    wait_instance(&s, k, 50082000).await;
+    assert_eq!(cint(&s, k, "DEM_Tutorial"), 7);
+    a.activate(&s, NS4410_CANYON).await;
+    assert_eq!(s.step(|w| (count(w, k, 81700000), count(w, k, 20050537))), (1, 1));
+    a.activate(&s, NS4410_CANYON).await;
+    wait_instance(&s, k, 50083000).await;
+    assert_eq!(s.step(|w| count(w, k, 81700000)), 1);
+    a.activate(&s, CANYON_EXIT).await;
+    assert_eq!(cint(&s, k, "DEM_Tutorial"), 9);
+    a.activate(&s, NS4410_RADIO).await;
+    wait_instance(&s, k, 50082000).await;
+    a.activate(&s, NS4410_CANYON).await;
+    assert_eq!(s.step(|w| (count(w, k, 81400000), count(w, k, 20050538))), (1, 1));
+    a.activate(&s, NS4410_CANYON).await;
+    wait_instance(&s, k, 50083000).await;
+    // after the last escape the radio is silent
+    a.activate(&s, NS4410_RADIO).await;
+    assert_eq!(cint(&s, k, "DEM_Tutorial"), 12);
+    a.activate(&s, CANYON_EXIT).await;
+    wait_until(&s, 5000, |w| w.pc(k).unwrap().map_id == 50084000).await;
+    assert_eq!(cint(&s, k, "Beginner_Map"), 0);
+    assert_eq!(s.step(|w| (count(w, k, 81700000), count(w, k, 81400000))), (1, 1));
+    s.stop().await;
+}
+
+/// Dr. Quark: the DEManual and the four beginner support items, 30 more EP, then the DEM Customize Room.
+#[tokio::test]
+async fn dem_quark_gives_the_starter_items_and_thirty_ep() {
+    if no_pg() {
+        return;
+    }
+    let Some(s) = start().await else { return };
+    let mut a = enter(&s, "demquark").await;
+    let k = a.key(&s);
+    a.activate(&s, TEETA_DEM).await;
+    wait_instance(&s, k, DEM_CORE).await;
+    // before the canyon is done Quark gives nothing
+    a.activate(&s, QUARK).await;
+    wait_until(&s, 5000, |w| w.pc(k).unwrap().map_id == 50072000).await;
+    assert_eq!(s.step(|w| count(w, k, 10063701)), 0);
+    a.activate(&s, TEETA_DEM).await;
+    wait_until(&s, 5000, |w| w.pc(k).unwrap().map_id != 50072000).await;
+    wait_instance(&s, k, DEM_CORE).await;
+    s.step(|w| w.pc_mut(k).unwrap().c_int["DEM_Tutorial"] = 12);
+    let ep0 = ep(&s, k);
+    a.activate(&s, QUARK).await;
+    wait_until(&s, 5000, |w| w.pc(k).unwrap().map_id == 50072000).await;
+    for id in [10063701, 16000203, 16000105, 16001008, 16001107] {
+        assert_eq!(s.step(|w| count(w, k, id)), 1, "item {id}");
+    }
+    assert_eq!(ep(&s, k), ep0 + 30);
+    assert_eq!(cint(&s, k, "Beginner_Map"), 0);
+    assert_eq!(cint(&s, k, "DEM_Tutorial"), 13);
     s.stop().await;
 }

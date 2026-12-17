@@ -83,192 +83,132 @@
     <StartY>15</StartY>
   </StartStatus>
 
-<StartItem race="Emil" gender="Female">
+  <StartItem race="Emil" gender="Male">
     <Item>
-      <ItemID>50000055</ItemID>
+      <ItemID>60156400</ItemID>
       <Slot>UPPER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50010300</ItemID>
+      <ItemID>50240500</ItemID>
       <Slot>LOWER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50060100</ItemID>
+      <ItemID>50240600</ItemID>
       <Slot>SHOES</Slot>
-      <Count>1</Count>
-    </Item>
-    <Item>
-      <ItemID>10020114</ItemID>
-      <Slot>BODY</Slot>
-      <Count>1</Count>
-    </Item>
-    <Item>
-      <ItemID>60010082</ItemID>
-      <Slot>BODY</Slot>
       <Count>1</Count>
     </Item>
   </StartItem>
 
-  <StartItem race="Emil" gender="Male">
+  <StartItem race="Emil" gender="Female">
     <Item>
-      <ItemID>50000000</ItemID>
+      <ItemID>60156400</ItemID>
       <Slot>UPPER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50010300</ItemID>
+      <ItemID>50240500</ItemID>
       <Slot>LOWER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50060150</ItemID>
+      <ItemID>50240600</ItemID>
       <Slot>SHOES</Slot>
-      <Count>1</Count>
-    </Item>
-    <Item>
-      <ItemID>10020114</ItemID>
-      <Slot>BODY</Slot>
-      <Count>1</Count>
-    </Item>
-    <Item>
-      <ItemID>60010082</ItemID>
-      <Slot>BODY</Slot>
       <Count>1</Count>
     </Item>
   </StartItem>
 
   <StartItem race="Titania" gender="Male">
     <Item>
-      <ItemID>50000180</ItemID>
+      <ItemID>60156401</ItemID>
       <Slot>UPPER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50010456</ItemID>
+      <ItemID>50240501</ItemID>
       <Slot>LOWER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50060150</ItemID>
+      <ItemID>50240600</ItemID>
       <Slot>SHOES</Slot>
-      <Count>1</Count>
-    </Item>
-    <Item>
-      <ItemID>10020114</ItemID>
-      <Slot>BODY</Slot>
-      <Count>1</Count>
-    </Item>
-    <Item>
-      <ItemID>60010082</ItemID>
-      <Slot>BODY</Slot>
       <Count>1</Count>
     </Item>
   </StartItem>
 
   <StartItem race="Titania" gender="Female">
     <Item>
-      <ItemID>50001381</ItemID>
+      <ItemID>60156401</ItemID>
       <Slot>UPPER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50012360</ItemID>
+      <ItemID>50240501</ItemID>
       <Slot>LOWER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50060100</ItemID>
+      <ItemID>50240600</ItemID>
       <Slot>SHOES</Slot>
-      <Count>1</Count>
-    </Item>
-    <Item>
-      <ItemID>10020114</ItemID>
-      <Slot>BODY</Slot>
-      <Count>1</Count>
-    </Item>
-    <Item>
-      <ItemID>60010082</ItemID>
-      <Slot>BODY</Slot>
       <Count>1</Count>
     </Item>
   </StartItem>
 
   <StartItem race="Dominion" gender="Male">
     <Item>
-      <ItemID>50002754</ItemID>
+      <ItemID>60156402</ItemID>
       <Slot>UPPER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50010253</ItemID>
+      <ItemID>50240502</ItemID>
       <Slot>LOWER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50060150</ItemID>
+      <ItemID>50240600</ItemID>
       <Slot>SHOES</Slot>
-      <Count>1</Count>
-    </Item>
-    <Item>
-      <ItemID>10020114</ItemID>
-      <Slot>BODY</Slot>
-      <Count>1</Count>
-    </Item>
-    <Item>
-      <ItemID>60010082</ItemID>
-      <Slot>BODY</Slot>
       <Count>1</Count>
     </Item>
   </StartItem>
 
   <StartItem race="Dominion" gender="Female">
     <Item>
-      <ItemID>50001454</ItemID>
+      <ItemID>60156402</ItemID>
       <Slot>UPPER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50010155</ItemID>
+      <ItemID>50240502</ItemID>
       <Slot>LOWER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50060100</ItemID>
+      <ItemID>50240600</ItemID>
       <Slot>SHOES</Slot>
-      <Count>1</Count>
-    </Item>
-    <Item>
-      <ItemID>10020114</ItemID>
-      <Slot>BODY</Slot>
-      <Count>1</Count>
-    </Item>
-    <Item>
-      <ItemID>60010082</ItemID>
-      <Slot>BODY</Slot>
       <Count>1</Count>
     </Item>
   </StartItem>
 
- <StartItem race="DEM" gender="Male">
+  <StartItem race="DEM" gender="Male">
     <Item>
       <ItemID>50111700</ItemID>
       <Slot>FACE_ACCE</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50000950</ItemID>
+      <ItemID>50000900</ItemID>
       <Slot>UPPER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50068550</ItemID>
+      <ItemID>50068500</ItemID>
       <Slot>LOWER_BODY</Slot>
       <Count>1</Count>
     </Item>
     <Item>
-      <ItemID>50060350</ItemID>
+      <ItemID>50060300</ItemID>
       <Slot>SHOES</Slot>
       <Count>1</Count>
     </Item>
