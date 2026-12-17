@@ -409,11 +409,6 @@ pub fn equip_repair_list(slots: &[u32]) -> Vec<u8> {
     p.data
 }
 
-/// Item change add (0x022D), a fixed 9 bytes.
-pub fn item_change_add() -> Vec<u8> {
-    vec![0x02, 0x2D, 0x03, 0x27, 0x74, 0x27, 0x75, 0x27, 0x76]
-}
-
 /// Item change result (0x1EC1), 6 bytes.
 pub fn item_change_result(result: i32) -> Vec<u8> {
     let mut p = pkt(0x1EC1, 6);

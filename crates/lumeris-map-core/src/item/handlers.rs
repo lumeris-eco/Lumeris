@@ -850,7 +850,7 @@ pub fn on_item_change(w: &mut World, sid: SessionId, p: &mut Packet) -> HResult 
         i.change_mode = true;
         (i.base_data(items), c)
     };
-    w.send(sid, pk::item_change_add());
+    crate::combat::skill::send_heart_skill_list(w, sid);
     let shown = w.pc(pc)?.inventory.get_item(slot).cloned().unwrap_or(item.clone());
     w.send(sid, pk::item_info(slot, container, &shown, items));
     add_item(w, pc, change_product(b, tr.product, item.durability), false, true);

@@ -18,8 +18,6 @@ fn nothing(_ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 // ---- Uptown gate guards ------------------------------------------------------------------------------------------
 
 const UPTOWN: u32 = 10023000;
-/// Held instead of the pass flag, it opens the gate as well.
-const GATE_ITEM: u32 = 10042801;
 const BRIBE: i64 = 100;
 
 /// The lines and the Uptown entry point of one gate guard.
@@ -32,16 +30,8 @@ struct Gate {
     bribe_opts: [&'static str; 2],
     passage_title: &'static str,
     passages: [&'static str; 4],
-    secret: &'static str,
-    how_to_join: &'static str,
     cannot_join: Knights,
     why_ignored: &'static str,
-    again: &'static str,
-    greeting: &'static str,
-    listen_title: &'static str,
-    listen_opts: [&'static str; 2],
-    no_pass: &'static str,
-    explanation: &'static str,
 }
 
 const SOUTH_GATE: Gate = Gate {
@@ -57,16 +47,8 @@ const SOUTH_GATE: Gate = Gate {
         "Through the back of the South Gate",
         "Through the back of the North Gate",
     ],
-    secret: "The way to enter the Upper City is a secret,$R;don't tell anyone!$R;",
-    how_to_join: "Do you really want to join the mixed Knights?$R;$RThen of course you should join our strongest South Army!$R;$PHmm...$R;Then let me tell you how to get the permit$R;Going down from this stage$R;leads to the Acropolis Lower City$R;Got it?$R;Walk a bit south of the Lower City center$R;and you'll find an elderly lady$R;$PShe is hailed as$R;the Elder, the doctor of all things in the Lower City,$R;go find her! She'll tell you a few things,$R;it'll help you, just remember not to be rude.$R;",
     cannot_join: Knights::ToldCannotJoinSouthArmy,
     why_ignored: "The commander won't see you? Of course$R;$RIf you were famous, he might see you,$R he's probably afraid you're a spy from some country$R;$PIf you want to raise your reputation here,$R you have to spread your name first,$R start with something simple$R;$PHelping people, or being entrusted with tasks,$R can raise your fame$R;$RWhen you're famous, even just a little,$R the commander will of course meet you$R;$PBecause the Knights are always short of manpower$R;",
-    again: "It's you again, how annoying$R;Only those who hold the Acropolis Upper City$R;citizen pass can enter here$R;$RCome back after you get the permit$R;",
-    greeting: "Welcome to the world's largest trading city$R;Acropolis$R;$PThe layout of this street is a bit special,$R;$RFirst-time visitors often get lost,$R;let me give you a brief explanation$R;",
-    listen_title: "Listen to explanation?",
-    listen_opts: ["Skip", "I want to listen"],
-    no_pass: "Sorry, without a permit$R;you can't enter, please go back$R;",
-    explanation: "Acropolis sits on a huge lake$R;$ROn all four sides east, west, south and north, there are huge drawbridges$R;Where you're standing now is the South Gate$R;There are similar places on the$R east, west and north sides too$R;Looking at the map you can see,$R this city is symmetrical north-south-east-west$R;$PIt's also divided into above-ground and underground levels$R;$RInside the gate I'm guarding$R;the wide street is called Upper City$R;and underground is the Lower City$R;$PHow to get to the Lower City?$R;Go around the corner on my right or left side$R;and you'll see a staircase$R;Just follow the stairs down$R;$PAnyway, without a permit, the Upper City can't be entered$R;Which means you can't enter either$R;$RNow go on, head back$R;",
 };
 
 const WEST_GATE: Gate = Gate {
@@ -82,20 +64,12 @@ const WEST_GATE: Gate = Gate {
         "Through the South Gate back path",
         "Through the North Gate back path",
     ],
-    secret: "The way into the Upper City is a secret,$R;don't tell anyone else!$R;",
-    how_to_join: "Do you really want to join the Mixed Knights Order?$R;$RThen of course you should join our strongest Western Army!$R;$PHmm...$R;Then let me tell you how to get the permit$R;Go down these stairs$R;and you'll reach the Acropolis Lower City$R;Got it?$R;Walk a bit south from the Lower City center$R;and you'll find an elderly lady$R;$PShe's known as$R;the Lower City's elder, master of all things,$R;look for her! She'll tell you what you need,$R;it'll help you. Just don't be rude.$R;",
     cannot_join: Knights::ToldCannotJoinWestArmy,
     why_ignored: "The commander won't see you? Of course not$R;$RIf you were famous, maybe he would,$Rhe probably thinks you're a spy from some country$R;$PIf you want to build your reputation here,$Ryou'll have to spread your name first,$Rstart with simple things$R;$PHelping people, or taking on quests,$Rcan raise your fame$R;$ROnce you're known, even a little,$Rthe commander will surely meet you$R;$PThe Knights Order is always short on hands$R;",
-    again: "You again, how annoying$R;Only those holding an Acropolis$R;Upper City citizenship can enter$R;$RCome back when you have the permit$R;",
-    greeting: "Welcome to the world's largest trading city$R;Acropolis$R;$PThis street has a peculiar layout,$R;$Rfirst-time visitors often get lost,$R;let me give you a brief explanation$R;",
-    listen_title: "Listen to the explanation?",
-    listen_opts: ["Skip it", "I'd like to listen"],
-    no_pass: "Sorry, without an Upper City permit$R;you cannot enter, please go back$R;",
-    explanation: "Acropolis sits on a vast lake$R;$RWith giant drawbridges on all four sides$R;Where you stand now is the West side$R;There are similar gates$Rin the east, south, and north$R;Looking at the map, you'll see$Rthe city is symmetrical in all directions$R;$PIt's also split into upper and lower levels$R;$RInside this gate I'm guarding$R;the wide streets are called the Upper City$R;and below it is the Lower City$R;$PHow to get to the Lower City?$R;Go around the corner to my left or right$R;and you'll see a staircase$R;Just follow the stairs down$R;$PWithout a permit, you can't enter the Upper City anyway$R;Which means you can't get in either$R;$RGo on, head back$R;",
 };
 
-/// Uptown South Gate Guard (10000023), Uptown South Drawbridge (map 10023300): checks the Uptown pass, explains the
-/// Knights Order and shows the back paths for 100 gold.
+/// Uptown South Gate Guard (10000023), Uptown South Drawbridge (map 10023300): lets every PC into the Uptown,
+/// explains the Knights Order and shows the back paths for 100 gold.
 pub const SOUTH_GATE_GUARD: EventDef =
     event_def(10000023, "Script.M10023300.S10000023", EventKind::Npc, south_gate_guard);
 
@@ -111,49 +85,14 @@ fn gate_say(ctx: &mut ScriptCtx, g: &Gate, msg: &str) -> ScriptResult {
     }
 }
 
-/// The PC may pass the gate: it holds the gate item or has the Uptown pass flag.
-fn may_pass(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
-    let flag = ctx.pc_mut(|pc| pc.c_mask.test_flag(Knights::GotUptownPass))?;
-    Ok(flag || ctx.count_item(GATE_ITEM)? >= 1)
-}
-
+// intentional: the Uptown needs no pass or citizenship (the game dropped it before the 2014 tutorial), so the gate
+// opens for everyone; the Uptown pass from the pass quests is not checked here
 async fn gate_guard(ctx: &mut ScriptCtx, g: &'static Gate) -> ScriptResult {
-    if ctx.count_item(GATE_ITEM)? >= 1 {
-        return gate_pass(ctx, g).await;
-    }
-    let (how, considering, cannot_join, why, pass, no_pass) = ctx.pc_mut(|pc| {
-        let m = &pc.c_mask;
-        (
-            m.test_flag(Knights::ToldHowToJoinOrder),
-            m.test_flag(Knights::ConsideringJoiningOrder),
-            m.test_flag(g.cannot_join),
-            m.test_flag(Knights::ToldWhyCommanderIgnores),
-            m.test_flag(Knights::GotUptownPass),
-            m.test_flag(Knights::ToldNoPass),
-        )
-    })?;
-    if how && !pass {
-        return gate_say(ctx, g, g.secret);
-    }
-    if considering && !how && !pass {
-        gate_say(ctx, g, g.how_to_join)?;
-        return ctx.pc_mut(|pc| pc.c_mask.set_flag(Knights::ToldHowToJoinOrder, true));
-    }
+    let (cannot_join, why) =
+        ctx.pc_mut(|pc| (pc.c_mask.test_flag(g.cannot_join), pc.c_mask.test_flag(Knights::ToldWhyCommanderIgnores)))?;
     if cannot_join && !why {
         gate_say(ctx, g, g.why_ignored)?;
         return ctx.pc_mut(|pc| pc.c_mask.set_flag(Knights::ToldWhyCommanderIgnores, true));
-    }
-    if !pass && no_pass {
-        return gate_say(ctx, g, g.again);
-    }
-    if !pass {
-        gate_say(ctx, g, g.greeting)?;
-        match ctx.select(g.listen_title, "", &g.listen_opts).await? {
-            1 => gate_say(ctx, g, g.no_pass)?,
-            2 => gate_say(ctx, g, g.explanation)?,
-            _ => return Ok(()),
-        }
-        return ctx.pc_mut(|pc| pc.c_mask.set_flag(Knights::ToldNoPass, true));
     }
     gate_pass(ctx, g).await
 }
@@ -168,7 +107,7 @@ fn possession_alarm(ctx: &mut ScriptCtx, g: &Gate) -> Result<bool, ScriptError> 
     Ok(true)
 }
 
-/// The gate for a PC with a pass: below 100 gold it opens at once, otherwise the guard offers the back paths.
+/// The gate: below 100 gold it opens at once, otherwise the guard offers the back paths.
 async fn gate_pass(ctx: &mut ScriptCtx, g: &Gate) -> ScriptResult {
     let (x, y) = g.entry;
     if ctx.pc_mut(|pc| pc.gold())? < BRIBE {
@@ -180,10 +119,6 @@ async fn gate_pass(ctx: &mut ScriptCtx, g: &Gate) -> ScriptResult {
     match ctx.select("Welcome to Acropolis!", "", &g.welcome_opts).await? {
         1 => {
             if possession_alarm(ctx, g)? {
-                return Ok(());
-            }
-            // security: the pass is checked again after the menu, so a pass item dropped meanwhile opens nothing
-            if !may_pass(ctx)? {
                 return Ok(());
             }
             ctx.warp(UPTOWN, x, y)
@@ -524,8 +459,8 @@ async fn trash_first_use(ctx: &mut ScriptCtx) -> ScriptResult {
     Ok(())
 }
 
-/// Uptown West Gate Guard (10000013), Uptown West Drawbridge (map 10023200): checks the Uptown pass, explains the
-/// Knights Order and shows the back paths for 100 gold.
+/// Uptown West Gate Guard (10000013), Uptown West Drawbridge (map 10023200): lets every PC into the Uptown,
+/// explains the Knights Order and shows the back paths for 100 gold.
 pub const WEST_GATE_GUARD: EventDef = event_def(10000013, "Script.M10023200.S10000013", EventKind::Npc, west_gate_guard);
 
 fn west_gate_guard(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {

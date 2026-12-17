@@ -3,7 +3,7 @@
 use lumeris_db::actor::{Actor, ActorPc, PlayerMode};
 use lumeris_db::buff::BuffFlag;
 use lumeris_db::data::gd;
-use lumeris_db::global::{Element, MotionType, PcJob};
+use lumeris_db::global::{Element, JobType, MotionType, PcJob};
 use lumeris_db::ids::{ActorId, ActorKey};
 use lumeris_db::item::{EquipSlot, ItemType};
 use lumeris_db::map::MapFlags;
@@ -273,10 +273,23 @@ fn list_packet(pc: &ActorPc, tree: Option<PcJob>, learned: &lumeris_db::actor::S
     pk::skill_list(&list, job)
 }
 
-/// Sends the heart skill list.
+/// The H.E.ART skills of a job line: the two every character has, then the line's own. Race and gender do not
+/// matter. The client keeps at most 5 ids and drops a longer list whole.
+pub fn heart_skills(job: JobType) -> &'static [u16] {
+    match job {
+        JobType::Fighter => &[10100, 10102, 10103, 10104],
+        JobType::SpellUser => &[10100, 10102, 10105, 10106],
+        JobType::BackPacker => &[10100, 10102, 10107, 10109],
+        JobType::Novice | JobType::None => &[10100, 10102, 10101],
+    }
+}
+
+/// Sends the H.E.ART skill list of the PC's job line.
 pub fn send_heart_skill_list(w: &mut World, sid: SessionId) {
-    const HEART: [u16; 9] = [10100, 10101, 10102, 10103, 10104, 10105, 10106, 10107, 10109];
-    w.send(sid, pk::heart_skill_list(&HEART));
+    let Ok(k) = w.session_pc(sid) else { return };
+    let Ok(pc) = w.pc(k) else { return };
+    let p = pk::heart_skill_list(heart_skills(pc.job_type()));
+    w.send(sid, p);
 }
 
 /// Sends the skill lists of every tree, the reserve list and the joint list.
@@ -709,6 +722,8 @@ fn check_skill(pc: &ActorPc, id: u32, lv: u8) -> bool {
         || has(&pc.skills3)
         || has(&pc.skills_reserve)
         || (pc.dual_job_id != 0 && pc.dual_job_skills.iter().any(|s| s.id() == id && s.level >= lv))
+        // security: H.E.ART skills are level 1 and only those of the PC's own job line
+        || (lv <= 1 && heart_skills(pc.job_type()).iter().any(|&h| u32::from(h) == id))
         // security: joint skills are granted at level 1 (the 0x022F list), never at a higher requested level
         || (pc.job_joint != PcJob::NONE
             && lv <= 1
@@ -1418,5 +1433,25 @@ pub fn hpmpsp(w: &mut World, k: ActorKey) {
     broadcast(w, EventType::HpmpspUpdate, None, k, true);
     if w.resolve(k).is_some_and(|a| a.actor.as_mob().is_some()) {
         crate::combat::mob::on_hpmpsp_update(w, k);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn check_skill_heart_own_line_only() {
+        let mut pc = ActorPc::new();
+        pc.job_joint = PcJob::NONE;
+        pc.job = PcJob::SWORDMAN;
+        assert!(check_skill(&pc, 10100, 1) && check_skill(&pc, 10102, 1) && check_skill(&pc, 10103, 1));
+        assert!(check_skill(&pc, 10104, 0));
+        assert!(!check_skill(&pc, 10104, 2), "level above 1");
+        assert!(!check_skill(&pc, 10101, 1) && !check_skill(&pc, 10105, 1), "other lines");
+        assert!(!check_skill(&pc, 10108, 1), "unreleased");
+        assert!(!check_skill(&pc, 10100 + 65536, 1), "no u16 wrap");
+        pc.job = PcJob::JOKER;
+        assert!(check_skill(&pc, 10101, 1) && !check_skill(&pc, 10103, 1));
     }
 }

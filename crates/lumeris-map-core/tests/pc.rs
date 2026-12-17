@@ -127,14 +127,40 @@ fn exp_message_tamaire() {
     );
 }
 
-/// `heart_skill_list` reuses 0x022D with the 9 H.E.ART ids.
+/// H.E.ART tab 0x022D: the set of the job line (race and gender do not matter), at most 5 ids, which the client
+/// keeps; a longer list is dropped by the client.
 #[test]
 fn heart_skill_list() {
-    let ids = [10100, 10101, 10102, 10103, 10104, 10105, 10106, 10107, 10109];
-    assert_eq!(
-        lumeris_map_core::packets::combat::heart_skill_list(&ids),
-        hex("02 2D 09 27 74 27 75 27 76 27 77 27 78 27 79 27 7A 27 7B 27 7D")
-    );
+    use lumeris_db::global::{JobType, PcJob};
+    use lumeris_map_core::combat::skill::heart_skills;
+    use lumeris_db::actor::job::job_type;
+    let bytes = |job: PcJob| lumeris_map_core::packets::combat::heart_skill_list(heart_skills(job_type(job)));
+    assert_eq!(bytes(PcJob::NOVICE), hex("02 2D 03 27 74 27 76 27 75"));
+    assert_eq!(bytes(PcJob::JOKER), hex("02 2D 03 27 74 27 76 27 75"));
+    assert_eq!(bytes(PcJob::BREEDER), hex("02 2D 03 27 74 27 76 27 75"));
+    for j in [PcJob::SWORDMAN, PcJob::GLADIATOR, PcJob::KNIGHT, PcJob::ASSASSIN, PcJob::HAWKEYE] {
+        assert_eq!(bytes(j), hex("02 2D 04 27 74 27 76 27 77 27 78"), "{j:?}");
+    }
+    for j in [PcJob::WIZARD, PcJob::ASTRALIST, PcJob::CARDINAL, PcJob::WARLOCK, PcJob::SOULTAKER] {
+        assert_eq!(bytes(j), hex("02 2D 04 27 74 27 76 27 79 27 7A"), "{j:?}");
+    }
+    for j in [PcJob::TATARABE, PcJob::HARVEST, PcJob::STRIDER, PcJob::MERCHANT, PcJob::ROYALDEALER] {
+        assert_eq!(bytes(j), hex("02 2D 04 27 74 27 76 27 7B 27 7D"), "{j:?}");
+    }
+    for t in [JobType::Novice, JobType::Fighter, JobType::SpellUser, JobType::BackPacker, JobType::None] {
+        assert!(heart_skills(t).len() <= 5 && !heart_skills(t).contains(&10108), "{t:?}");
+    }
+}
+
+/// The player info starts with the H.E.ART list, so a job change refreshes the tab.
+#[test]
+fn player_info_sends_job_heart_list() {
+    let mut pc = sample_pc();
+    pc.job = lumeris_db::global::PcJob::WIZARD;
+    let mut t = T::new(pc);
+    t.sent();
+    pc::info::send_player_info(&mut t.w, t.sid);
+    assert_eq!(t.sent()[0], hex("02 2D 04 27 74 27 76 27 79 27 7A"));
 }
 
 #[test]
@@ -568,14 +594,14 @@ fn enter_map_sequence() {
     // stamp x2, title list, WRP ranking; the player info (skill list after the job, no CL for a non-DEM,
     // dual-job info and skills last); then login-finished, speed, daily stamp icon.
     let player_info = [
-        0x025D, 0x09EC, 0x0221, 0x021C, 0x0212, 0x09E8, 0x0217, 0x0230, 0x0244, 0x0226, 0x0226, 0x022E, 0x022F, 0x023A,
-        0x0235, 0x0FA7, 0x1D06, 0x1CE8, 0x0695, 0x22D4, 0x22D2,
+        0x022D, 0x025D, 0x09EC, 0x0221, 0x021C, 0x0212, 0x09E8, 0x0217, 0x0230, 0x0244, 0x0226, 0x0226, 0x022E, 0x022F,
+        0x023A, 0x0235, 0x0FA7, 0x1D06, 0x1CE8, 0x0695, 0x22D4, 0x22D2,
     ];
     // first `calc_status` -> player-elements, then the buff packet
     // + the equipment 0x09E9 after 0x0223 (item), quest-point 0x196E after 0x157C (quest), and the bond list after
     // the player info (social).
     // the player info starts with `heart_skill_list` 0x022D.
-    let mut want = vec![0x0223, 0x09E9, 0x157C, 0x196E, 0x1BBC, 0x1BBC, 0x2549, 0x0236, 0x022D];
+    let mut want = vec![0x0223, 0x09E9, 0x157C, 0x196E, 0x1BBC, 0x1BBC, 0x2549, 0x0236];
     want.extend(player_info);
     want.extend([0x1FEA, 0x1FEA, 0x1FEA, 0x1FEA, 0x1FEC, 0x1B67, 0x1239, 0x1F72]);
     assert_eq!(ops, want, "{ops:04X?}");
@@ -603,7 +629,7 @@ fn property_update_each_event() {
     assert_eq!(post(&mut t, UpdateEvent::ECoin, 5).first(), Some(&0x0235));
     assert_eq!(post(&mut t, UpdateEvent::Ep, 0), [0x0221, 0x021C]);
     let level = post(&mut t, UpdateEvent::Level, 0);
-    assert_eq!(level[..2], [0x0223, 0x025D]);
+    assert_eq!(level[..3], [0x0223, 0x022D, 0x025D]);
     for e in [UpdateEvent::Cp, UpdateEvent::NcPoint, UpdateEvent::Wrp, UpdateEvent::VcashPoint, UpdateEvent::EventTitle]
     {
         assert!(post(&mut t, e, 0).is_empty(), "{e:?}");

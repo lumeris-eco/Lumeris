@@ -394,9 +394,9 @@ fn quest_points_vector_8() {
     }
     tw.step(|w| Q::send_quest_points_with(w, sid, || now));
     let p = tw.w.pc(pc).unwrap();
-    assert_eq!(p.quest_remaining(), 13);
+    assert_eq!(p.quest_remaining(), 9);
     assert_eq!(p.quest_next_reset_time, now + TimeDelta::hours(18));
-    assert_eq!(tw.sent(sid), [P::quest_point(13, 18)]);
+    assert_eq!(tw.sent(sid), [P::quest_point(9, 18)]);
     // a clock that moves a little between the reads truncates to 17 h
     tw.w.pc_mut(pc).unwrap().quest_next_reset_time = now - TimeDelta::hours(30);
     let mut t = now;

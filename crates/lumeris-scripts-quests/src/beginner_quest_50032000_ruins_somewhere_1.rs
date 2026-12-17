@@ -149,11 +149,10 @@ async fn taiwan_beginner(ctx: &mut ScriptCtx) -> ScriptResult {
     }
 }
 
-/// Marks the prologue as done and adds 5 quest points.
+/// Marks the prologue as done.
 fn finish_prologue(ctx: &mut ScriptCtx) -> ScriptResult {
     ctx.pc_mut(|pc| {
         pc.c_int["NewQuestHack"] = 1;
-        pc.set_quest_remaining(pc.quest_remaining().wrapping_add(5));
     })
 }
 
@@ -187,8 +186,7 @@ fn japan_beginner(ctx: &mut ScriptCtx) -> ScriptResult {
         PcRace::Dominion => (30141000, 11, 17),
         _ => return Ok(()),
     };
-    ctx.warp(home.0, home.1, home.2)?;
-    ctx.pc_mut(|pc| pc.set_quest_remaining(pc.quest_remaining().wrapping_add(5)))
+    ctx.warp(home.0, home.1, home.2)
 }
 
 // ---- Downtown (10024000) -------------------------------------------------------------------------------------------

@@ -71,7 +71,7 @@ async fn prologue_gift_is_given_once() {
     a.select(1).await;
     assert_eq!(s.step(|w| count(w, k, GIFT)), 1);
     assert_eq!(cint(&s, k, "NewQuestHack"), 1);
-    assert_eq!(s.step(|w| w.pc(k).unwrap().quest_remaining()), qp.wrapping_add(5));
+    assert_eq!(s.step(|w| w.pc(k).unwrap().quest_remaining()), qp);
     has(&a.activate(&s, TEETA).await, 0x05DD);
     assert_eq!(s.step(|w| count(w, k, GIFT)), 1);
     s.stop().await;

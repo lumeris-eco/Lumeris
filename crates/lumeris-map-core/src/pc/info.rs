@@ -37,6 +37,8 @@ pub fn send_player_info(w: &mut World, sid: SessionId) {
     let Some((k, _)) = online_pc(w, sid) else {
         return;
     };
+    // first, so a job change refreshes the H.E.ART tab too
+    crate::combat::skill::send_heart_skill_list(w, sid);
     w.send(sid, pk::stats_break());
     send_gold_update(w, sid);
     send_actor_hpmpsp(w, sid, k);

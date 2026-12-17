@@ -137,6 +137,13 @@ fn now_local() -> NaiveDateTime {
 
 /// Display-only quest adjustment at login. The max reset time is taken before adjusting and then written to
 /// every char. One `now` is used for every comparison.
+/// `QuestPointsMax` of the map config (`LumerisMap.xml`).
+const QUEST_POINTS_MAX: u16 = 15;
+/// `QuestUpdateAmount` of the map config: points added per day.
+const QUEST_POINTS_PER_DAY: u16 = 3;
+/// Quest points of a new character.
+const NEW_CHAR_QUEST_POINTS: u16 = 9;
+
 pub(crate) fn quest_fixup(chars: &mut [CharSummary], now: NaiveDateTime) {
     let mut max = now;
     for c in chars.iter_mut() {
@@ -149,11 +156,11 @@ pub(crate) fn quest_fixup(chars: &mut [CharSummary], now: NaiveDateTime) {
             if days > 1000.0 {
                 c.quest_reset_time = Some(now + TimeDelta::days(1));
             } else {
-                // the u16 addition wraps, then the clamp to 500
+                // same rule as the map server's quest point reset, so the select screen shows what the game gives
                 c.quest_remaining = c
                     .quest_remaining
-                    .wrapping_add((days as u16 + 1) * 5)
-                    .min(500);
+                    .saturating_add((days as u16 + 1) * QUEST_POINTS_PER_DAY)
+                    .min(QUEST_POINTS_MAX);
             }
         }
     }
@@ -480,7 +487,7 @@ impl Session {
                                 job_level1: 1,
                                 job_level2x: 1,
                                 job_level2t: 1,
-                                quest_remaining: 3,
+                                quest_remaining: NEW_CHAR_QUEST_POINTS,
                                 equip_display: self.equip_of(&inv),
                                 ..CharSummary::default()
                             });
@@ -742,10 +749,10 @@ mod tests {
         };
         let mut chars = vec![c(at(8, 0), 3), c(at(20, 0), 3), c(at(10, 11), 498)];
         quest_fixup(&mut chars, now);
-        // 2.5 days late -> (2+1)*5; future -> unchanged; 1h late -> +5 then clamp 500
+        // 2.5 days late -> 3 + (2+1)*3 = 12; future -> unchanged; 1h late -> capped at 15
         assert_eq!(
             chars.iter().map(|c| c.quest_remaining).collect::<Vec<_>>(),
-            [18, 3, 500]
+            [12, 3, 15]
         );
         assert!(chars.iter().all(|c| c.quest_reset_time == Some(at(20, 0))));
     }

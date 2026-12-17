@@ -193,7 +193,7 @@ impl Default for Config {
             death_penalty_job_dominion: 0.02,
             sql_log: true,
             quest_update_time: 24,
-            quest_update_amount: 5,
+            quest_update_amount: 3,
             quest_points_max: 15,
             online_statistics: true,
             statistic_page_path: "index.htm".into(),

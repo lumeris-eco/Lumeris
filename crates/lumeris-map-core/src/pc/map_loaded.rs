@@ -93,8 +93,7 @@ pub fn on_map_loaded(w: &mut World, sid: SessionId, _p: &mut Packet) -> HResult 
     grant_map_skills(w, k, map)?;
     combat::on_map_loaded(w, sid)?;
 
-    // heart skills, bond master skill, player info
-    combat::skill::send_heart_skill_list(w, sid);
+    // bond master skill, player info (it starts with the heart skills)
     social::bond::update_master_skill(w, sid);
     info::send_player_info(w, sid);
     // WRP map greeting

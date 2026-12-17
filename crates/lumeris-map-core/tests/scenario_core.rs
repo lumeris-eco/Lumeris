@@ -162,7 +162,8 @@ async fn login_char_slot_map_loaded_sequence() {
     let speed = s.step(|w| w.pc(k).map(|x| x.speed())).unwrap();
     assert_eq!(p.slot_reply.first(), Some(&lumeris_map_core::packets::pc::actor_speed(id, speed)));
     let mut slot = vec![0x1239, 0x0FA7, 0x01FF];
-    slot.extend([0x025D, 0x09EC, 0x0221, 0x021C, 0x0212, 0x09E8, 0x0217, 0x0230, 0x0244, 0x023A, 0x0235, 0x0FA7]);
+    slot.extend([0x022D, 0x025D, 0x09EC, 0x0221, 0x021C, 0x0212, 0x09E8, 0x0217, 0x0230, 0x0244, 0x023A, 0x0235]);
+    slot.push(0x0FA7);
     // a new char has no Another Book yet, so no 0x23A0 button
     slot.extend([0x1D06, 0x1CE8, 0x0695, 0x0223]);
     assert_subsequence(&ops(&p.slot_reply), &slot);
@@ -173,8 +174,8 @@ async fn login_char_slot_map_loaded_sequence() {
     // `send_player_info`; login-finished; speed-update broadcast, then actor-speed; daily stamp icon.
     assert_eq!(got.first(), Some(&0x0223), "{got:04X?}");
     let player_info = [
-        0x025D, 0x09EC, 0x0221, 0x021C, 0x0212, 0x09E8, 0x0217, 0x0230, 0x0244, 0x023A, 0x0235, 0x0FA7, 0x1D06, 0x1CE8,
-        0x0695,
+        0x022D, 0x025D, 0x09EC, 0x0221, 0x021C, 0x0212, 0x09E8, 0x0217, 0x0230, 0x0244, 0x023A, 0x0235, 0x0FA7, 0x1D06,
+        0x1CE8, 0x0695,
     ];
     // + `send_equip` 0x09E9, quest-point 0x196E and the bond list after `send_player_info`
     // (`send_npc_states` 0x05E2 is absent: no NPC on the fixture map has a set state).

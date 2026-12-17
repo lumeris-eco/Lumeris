@@ -1,79 +1,60 @@
-//! Pass checks of the Uptown North Gate guard around the "Enter Upper City" menu, on a test server.
+//! The four Uptown gate guards let a PC without any pass into the Upper City, on a test server.
 
 #[path = "../../lumeris-scripts/tests/support/mod.rs"]
 mod support;
 
-use lumeris_db::ids::ActorKey;
-use lumeris_db::item::SearchType;
-use lumeris_scripts::flags::Knights;
-use lumeris_scripts_acropolis::agopolis_city_uptown_north_bridge_1::EVENTS;
+use lumeris_scripts_acropolis::{
+    agopolis_city_uptown_east_bridge_1, agopolis_city_uptown_north_bridge_1, agopolis_city_uptown_south_bridge_1,
+};
 use support::*;
 
-const GATE_GUARD: u32 = 10000033;
-const FORGED_PASS: u32 = 10042801;
+const NORTH: u32 = 10000033;
+const EAST: u32 = 10000003;
+const SOUTH: u32 = 10000023;
+const WEST: u32 = 10000013;
 const UPTOWN: u32 = 10023000;
 
 async fn start() -> Option<TestServer> {
-    support::start(&[EVENTS], &[UPTOWN]).await
+    support::start(
+        &[
+            agopolis_city_uptown_north_bridge_1::EVENTS,
+            agopolis_city_uptown_east_bridge_1::EVENTS,
+            agopolis_city_uptown_south_bridge_1::EVENTS,
+        ],
+        &[UPTOWN],
+    )
+    .await
 }
 
-fn drop_all(s: &TestServer, k: ActorKey, id: u32) {
-    s.step(|w| {
-        let it = w.pc(k).unwrap().inventory.get_item_by(id, SearchType::ItemId).unwrap();
-        let (slot, n) = (it.slot, it.stack);
-        lumeris_map_core::item::delete_item(w, k, slot, n, true);
-    });
-}
-
+/// A new PC with gold and no pass picks "Enter Upper City" at every gate and lands in the Uptown.
 #[tokio::test]
-async fn pass_holder_enters_the_upper_city() {
+async fn every_gate_lets_a_pc_without_pass_in() {
     if no_pg() {
         return;
     }
     let Some(s) = start().await else { return };
-    let mut a = enter(&s, "northpass").await;
-    let k = a.key(&s);
-    s.step(|w| w.pc_mut(k).unwrap().set_gold(1000));
-    give(&s, k, FORGED_PASS, 1);
-    has(&a.activate(&s, GATE_GUARD).await, 0x05F6);
-    a.select(1).await;
-    wait_until(&s, 2000, |w| w.pc(k).unwrap().map_id == UPTOWN).await;
+    for (i, gate) in [NORTH, EAST, SOUTH, WEST].into_iter().enumerate() {
+        let mut a = enter(&s, &format!("gate{i}")).await;
+        let k = a.key(&s);
+        s.step(|w| w.pc_mut(k).unwrap().set_gold(1000));
+        has(&a.activate(&s, gate).await, 0x05F6);
+        a.select(1).await;
+        wait_until(&s, 2000, |w| w.pc(k).unwrap().map_id == UPTOWN).await;
+    }
     s.stop().await;
 }
 
+/// Under 100 gold the gate opens at once, without the menu.
 #[tokio::test]
-async fn flag_holder_enters_the_upper_city() {
+async fn poor_pc_without_pass_walks_straight_in() {
     if no_pg() {
         return;
     }
     let Some(s) = start().await else { return };
-    let mut a = enter(&s, "northflag").await;
+    let mut a = enter(&s, "gatepoor").await;
     let k = a.key(&s);
-    s.step(|w| {
-        let pc = w.pc_mut(k).unwrap();
-        pc.set_gold(1000);
-        pc.c_mask.set_flag(Knights::GotUptownPass, true);
-    });
-    has(&a.activate(&s, GATE_GUARD).await, 0x05F6);
-    a.select(1).await;
+    s.step(|w| w.pc_mut(k).unwrap().set_gold(0));
+    a.activate(&s, NORTH).await;
     wait_until(&s, 2000, |w| w.pc(k).unwrap().map_id == UPTOWN).await;
-    s.stop().await;
-}
-
-/// security: a pass handed away while the menu is open does not open the gate.
-#[tokio::test]
-async fn pass_dropped_during_the_menu_opens_nothing() {
-    if no_pg() {
-        return;
-    }
-    let Some(s) = start().await else { return };
-    let mut a = enter(&s, "northdrop").await;
-    let k = a.key(&s);
-    s.step(|w| w.pc_mut(k).unwrap().set_gold(1000));
-    give(&s, k, FORGED_PASS, 1);
-    has(&a.activate(&s, GATE_GUARD).await, 0x05F6);
-    drop_all(&s, k, FORGED_PASS);
-    has(&a.select(1).await, 0x05DD);
-    assert_eq!(s.step(|w| w.pc(k).unwrap().map_id), FIXTURE_MAP);
     s.stop().await;
 }

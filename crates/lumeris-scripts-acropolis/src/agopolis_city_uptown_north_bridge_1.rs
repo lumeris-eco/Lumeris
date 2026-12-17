@@ -253,58 +253,24 @@ pub const NORTH_TRASH_CAN_1: EventDef = event_def(12000013, "Script.M10023400.S1
 /// Trash Can (12000015), Uptown North Drawbridge (map 10023400): discards items through an NPC trade.
 pub const NORTH_TRASH_CAN_2: EventDef = event_def(12000015, "Script.M10023400.S12000015", EventKind::Npc, trash_can);
 
-/// Uptown North Gate Guard (10000033), Uptown North Drawbridge (map 10023400): lets pass holders into the Uptown,
-/// sells back-path passages for 100 gold and points knight-order hopefuls to the Downtown elder.
+/// Uptown North Gate Guard (10000033), Uptown North Drawbridge (map 10023400): lets every PC into the Uptown, sells
+/// back-path passages for 100 gold and explains why the commander ignores a knight-order hopeful.
 pub const NORTH_GATE_GUARD: EventDef = event_def(10000033, "Script.M10023400.S10000033", EventKind::Npc, north_gate_guard);
 
 const GATE_GUARD: &str = "Upper City North Gate Guard";
-const FORGED_PASS: u32 = 10042801;
 const POSSESSION_BLOCKED: &str = "Beep!!!!$R;Forbidden... forbidden$R;$RPossession state cannot pass through$R;$PHmm...$R;This is a no-entry zone$R;To prevent possessions from passing,$R;a special checkpoint has been set up$R;$PPossession Pass$R refers to passing through$R;places normally inaccessible while possessed$R;$It's a very convenient technique,$R;however...$R;$PSigh...$R;Now that you know, please go back$R;";
 
+// intentional: the Uptown needs no pass or citizenship (the game dropped it before the 2014 tutorial), so the gate
+// opens for everyone; the Uptown pass from the pass quests is not checked here
 fn north_gate_guard(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        if ctx.count_item(FORGED_PASS)? >= 1 {
-            return gate_menu(ctx).await;
-        }
-        let (told_how, has_pass, considering, told_north, told_why, told_no_pass) = ctx.pc_mut(|pc| {
+        let (told_north, told_why) = ctx.pc_mut(|pc| {
             let c = &pc.c_mask;
-            (
-                c.test_flag(Knights::ToldHowToJoinOrder),
-                c.test_flag(Knights::GotUptownPass),
-                c.test_flag(Knights::ConsideringJoiningOrder),
-                c.test_flag(Knights::ToldCannotJoinNorthArmy),
-                c.test_flag(Knights::ToldWhyCommanderIgnores),
-                c.test_flag(Knights::ToldNoPass),
-            )
+            (c.test_flag(Knights::ToldCannotJoinNorthArmy), c.test_flag(Knights::ToldWhyCommanderIgnores))
         })?;
-        if told_how && !has_pass {
-            return ctx.say_t(131, "The way into the Upper City is a secret,$R;don't tell anyone else!$R;", GATE_GUARD);
-        }
-        if considering && !told_how && !has_pass {
-            ctx.say_t(131, "Do you really want to join the Mixed Knights Order?$R;$RThen of course you should join our strongest Northern Army!$R;$PHmm...$R;Then let me tell you how to get the permit$R;Go down these stairs$R;and you'll reach the Acropolis Lower City$R;Got it?$R;Walk a bit south from the Lower City center$R;and you'll find an elderly lady$R;$PShe's known as$R;the Lower City's elder, master of all things,$R;look for her! She'll tell you what you need,$R;it'll help you. Just don't be rude.$R;", GATE_GUARD)?;
-            return ctx.pc_mut(|pc| pc.c_mask.set_flag(Knights::ToldHowToJoinOrder, true));
-        }
         if told_north && !told_why {
             ctx.say_t(131, "The commander won't see you? Of course not$R;$RIf you were famous, maybe he would,$Rhe probably thinks you're a spy from some country$R;$PIf you want to build your reputation here,$Ryou'll have to spread your name first,$Rstart with simple things$R;$PHelping people, or taking on quests,$Rcan raise your fame$R;$ROnce you're known, even a little,$Rthe commander will surely meet you$R;$PThe Knights Order is always short on hands$R;", GATE_GUARD)?;
             return ctx.pc_mut(|pc| pc.c_mask.set_flag(Knights::ToldWhyCommanderIgnores, true));
-        }
-        if !has_pass && told_no_pass {
-            return ctx.say_t(131, "You again, how annoying$R;Only those holding an Acropolis$R;Upper City citizenship can enter$R;$RCome back when you have the permit$R;", GATE_GUARD);
-        }
-        if !has_pass {
-            ctx.say_t(131, "Welcome to the world's largest trading city$R;Acropolis$R;$PThis street has a peculiar layout,$R;$Rfirst-time visitors often get lost,$R;let me give you a brief explanation$R;", GATE_GUARD)?;
-            match ctx.select("Listen to the explanation?", "", &["Skip it", "I'd like to listen"]).await? {
-                1 => {
-                    ctx.say_t(131, "Sorry, without an Upper City permit$R;you cannot enter, please go back$R;", GATE_GUARD)?;
-                    ctx.pc_mut(|pc| pc.c_mask.set_flag(Knights::ToldNoPass, true))?;
-                }
-                2 => {
-                    ctx.say_t(131, "Acropolis sits on a vast lake$R;$RWith giant drawbridges on all four sides$R;Where you stand now is the North Gate$R;There are similar gates$Rin the south, west, and east$R;Looking at the map, you'll see$Rthe city is symmetrical in all directions$R;$PIt's also split into upper and lower levels$R;$RInside this gate I'm guarding$R;the wide streets are called the Upper City$R;and below it is the Lower City$R;$PHow to get to the Lower City?$R;Go around the corner to my left or right$R;and you'll see a staircase$R;Just follow the stairs down$R;$PWithout a permit, you can't enter the Upper City anyway$R;Which means you can't get in either$R;$RGo on, head back$R;", GATE_GUARD)?;
-                    ctx.pc_mut(|pc| pc.c_mask.set_flag(Knights::ToldNoPass, true))?;
-                }
-                _ => {}
-            }
-            return Ok(());
         }
         gate_menu(ctx).await
     })
@@ -320,7 +286,7 @@ fn possession_blocked(ctx: &mut ScriptCtx) -> Result<bool, ScriptError> {
     Ok(true)
 }
 
-/// The gate for pass holders: a PC under 100 gold walks straight in, others may also buy a back-path passage.
+/// The gate: a PC under 100 gold walks straight in, others may also buy a back-path passage.
 async fn gate_menu(ctx: &mut ScriptCtx) -> ScriptResult {
     if ctx.pc_mut(|pc| pc.gold())? < 100 {
         if possession_blocked(ctx)? {
@@ -331,10 +297,6 @@ async fn gate_menu(ctx: &mut ScriptCtx) -> ScriptResult {
     match ctx.select("Welcome to Acropolis!", "", &["Enter Upper City", "Thanks for your hard work", "Don't enter"]).await? {
         1 => {
             if possession_blocked(ctx)? {
-                return Ok(());
-            }
-            // security: the pass is checked again after the menu, so a pass item handed away meanwhile opens nothing
-            if !ctx.pc_mut(|pc| pc.c_mask.test_flag(Knights::GotUptownPass))? && ctx.count_item(FORGED_PASS)? < 1 {
                 return Ok(());
             }
             ctx.warp(10023000, 128, 37)

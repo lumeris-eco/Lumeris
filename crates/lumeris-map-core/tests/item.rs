@@ -94,7 +94,6 @@ fn packet_vectors() {
     assert_eq!(pk::equip_repair_list(&[]), hex("13 BF 00 00 00 00 00 00 00 00 00 00 00"));
     assert_eq!(pk::equip_repair_list(&[5]), hex("13 BF 01 00 00 00 05 00 00 00 00 00 00 00 00 00 00"));
     assert_eq!(pk::item_change_result(-1), hex("1E C1 FF FF FF FF"));
-    assert_eq!(pk::item_change_add(), hex("02 2D 03 27 74 27 75 27 76"));
     assert_eq!(pk::item_boost_panel(16000109, 3600), hex("06 5E 00 00 00 00 00 F4 24 6D 00 00 00 00 00 00 0E 10 00 01"));
     let mut p = lumeris_db::actor::ActorPc::new();
     p.actor_id = lumeris_db::ids::ActorId(1);

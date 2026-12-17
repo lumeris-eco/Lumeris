@@ -220,10 +220,10 @@ impl Db {
              mapid,lv,jlv1,jlv2x,jlv2t,questremaining,slot,x,y,dir,hp,max_hp,mp,max_mp,\
              sp,max_sp,str,dex,intel,vit,agi,mag,statspoint,skillpoint,skillpoint2x,\
              skillpoint2t,gold,ep,eplogindate,tailstyle,wingstyle,wingcolor,lv1,jlv3,\
-             skillpoint3,explorerexp) VALUES ($1,$2,$3,$4,$5,$6,255,$7,0,$8,1,1,1,1,3,$9,$10,$11,0,120,120,\
+             skillpoint3,explorerexp) VALUES ($1,$2,$3,$4,$5,$6,255,$7,0,$8,1,1,1,1,9,$9,$10,$11,0,120,120,\
              120,220,100,100,$12,$13,$14,$15,$16,$17,2,3,0,0,0,100,$18,0,0,0,0,0,0,0) RETURNING char_id",
         )
-        // wig=0xFF, lv/jlv1/2x/2t=1, questremaining=3, dir=2 -> stored dir/45=0, HP 120/120, MP 120/220,
+        // wig=0xFF, lv/jlv1/2x/2t=1, questremaining=9, dir=2 -> stored dir/45=0, HP 120/120, MP 120/220,
         // SP 100/100, statspoint=2, skillpoint=3, gold=0, EP=100.
         .bind(i64::from(nc.account_id))
         .bind(&nc.name)
@@ -711,7 +711,7 @@ mod tests {
             .await
             .unwrap();
         let got: Vec<u32> = ["wig", "job", "lv", "jlv1", "jlv2x", "jlv2t", "jlv3", "questremaining", "dir", "hp", "max_hp", "mp", "max_mp", "sp", "max_sp", "statspoint", "skillpoint", "ep", "x", "y", "str", "mag"].iter().map(|c| int(&r, c).unwrap()).collect();
-        assert_eq!(got, [255, 0, 1, 1, 1, 1, 0, 3, 0, 120, 120, 120, 220, 100, 100, 2, 3, 100, 128, 129, 8, 7]);
+        assert_eq!(got, [255, 0, 1, 1, 1, 1, 0, 9, 0, 120, 120, 120, 220, 100, 100, 2, 3, 100, 128, 129, 8, 7]);
         assert_eq!(r.try_get::<i64, _>("gold").unwrap(), 0);
         assert_eq!(r.try_get::<String, _>("epl").unwrap(), "0001-01-01 00:00:00");
         assert_eq!(r.try_get::<NaiveDateTime, _>("questresettime").unwrap().to_string(), "2000-01-01 00:00:00");
@@ -722,7 +722,7 @@ mod tests {
         let (h, hinv) = &list[0];
         assert_eq!((h.char_id, h.name.as_str(), h.slot, h.race, h.gender, h.form), (c1, "Hero", 0, 1, 1, 0));
         assert_eq!((h.hair_style, h.hair_color, h.wig, h.face, h.map_id), (7, 60, 255, 3, 10023000));
-        assert_eq!((h.level, h.job_level1, h.job_level2x, h.job_level2t, h.job_level3, h.quest_remaining), (1, 1, 1, 1, 0, 3));
+        assert_eq!((h.level, h.job_level1, h.job_level2x, h.job_level2t, h.job_level3, h.quest_remaining), (1, 1, 1, 1, 0, 9));
         assert!(!h.rebirth);
         assert_eq!(hinv.as_deref(), Some(&inv[..]));
         let (m, minv) = &list[1];

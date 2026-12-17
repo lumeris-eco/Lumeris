@@ -46,10 +46,11 @@ pub fn message_end() -> Vec<u8> {
     fixed(0x03FA, 2).data
 }
 
-/// NPC message (0x03F9): one line per `$R`. Lines are cut to 255 bytes and the title to 254 so their u8 length
-/// bytes cannot wrap and desync the packet.
+/// NPC message (0x03F9): the chunk as one line with its `$R`/`$P` codes kept, because the client breaks rows only
+/// on `$R` in the text and joins its lines without a break. The line is cut to 255 bytes and the title to 254 so
+/// their u8 length bytes cannot wrap and desync the packet.
 pub fn npc_message(npc_id: u32, message: &str, motion: u16, title: &str) -> Vec<u8> {
-    let lines: Vec<Vec<u8>> = message.split("$R").map(|l| text::encode_max(l, 255)).collect();
+    let lines = [text::encode_max(message, 255)];
     let title = text::encode_max(title, 254);
     let mut p = fixed(0x03F9, 18);
     p.put_u32_at(npc_id, 2);
@@ -233,10 +234,10 @@ mod tests {
     }
 
     #[test]
-    fn npc_message_two_lines() {
+    fn npc_message_keeps_row_break() {
         assert_eq!(
             npc_message(11000001, "Hello$R", 131, "Guide"),
-            hex("03 F9 00 A7 D8 C1 00 00 02 05 48 65 6C 6C 6F 00 00 83 06 47 75 69 64 65 00 00 00 00 00 00 00")
+            hex("03 F9 00 A7 D8 C1 00 00 01 07 48 65 6C 6C 6F 24 52 00 83 06 47 75 69 64 65 00 00 00 00 00 00 00")
         );
     }
 

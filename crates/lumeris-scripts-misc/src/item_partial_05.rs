@@ -10,7 +10,6 @@ use lumeris_map_core::partner::now;
 use lumeris_map_core::script::registry::{EventKind, event_def};
 use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptResult};
 use lumeris_map_core::timed::DropBoost;
-use lumeris_scripts::flags::Knights;
 use lumeris_scripts::{base_event, bases};
 
 // ---- Halloween sweet halves: the Shinigami contract ---------------------------------------------------------------
@@ -222,18 +221,14 @@ fn missing_chocolate(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
 // ---- Remia Hint Card ----------------------------------------------------------------------------------------------
 
 /// Remia Hint Card (90000032), item 10021100: shows the hint of the first unfinished step of a fixed list (the card
-/// is used up by the item use). Only two hints are known; guess: the order (pass before job change, since the job
-/// masters are in Uptown), the title and the fallback line.
+/// is used up by the item use). Only two hints are known; guess: the title and the fallback line. The Uptown pass
+/// hint ("Go and meet the Chairman in Downtown.") is not shown: the Uptown needs no pass.
 pub const REMIA_HINT_CARD: EventDef =
     event_def(90000032, "Script.ItemSpecific.S90000032", EventKind::Item, remia_hint_card);
 
 fn remia_hint_card(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        let (pass, novice) = ctx.pc_mut(|pc| (pc.c_mask.test_flag(Knights::GotUptownPass), pc.job == PcJob::NOVICE))?;
-        // the forged pass (10042801) also opens the Uptown gates
-        let msg = if !pass && ctx.count_item(10042801)? == 0 {
-            "Go and meet the Chairman in Downtown."
-        } else if novice {
+        let msg = if ctx.pc_mut(|pc| pc.job == PcJob::NOVICE)? {
             "Change your job."
         } else {
             "The card shows nothing.$RYour next step is for you to decide."

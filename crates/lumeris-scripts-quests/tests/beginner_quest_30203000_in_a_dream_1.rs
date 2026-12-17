@@ -41,7 +41,7 @@ async fn start() -> Option<TestServer> {
     support::start(&[EVENTS], &[AIRSHIP]).await
 }
 
-/// True when `s` is in the joined NPC lines (0x03F9, one line each: the bottom box drops the breaks) or in any
+/// True when `s` is in the joined NPC lines (0x03F9, one line each, `$R` row codes kept) or in any
 /// other packet (select options); a long line comes in several chunks.
 fn text(v: &[Vec<u8>], s: &str) -> bool {
     let lines: Vec<u8> = v
