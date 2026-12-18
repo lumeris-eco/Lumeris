@@ -371,14 +371,23 @@ async fn dem_quark_gives_the_starter_items_and_thirty_ep() {
     wait_instance(&s, k, DEM_CORE).await;
     // before the canyon is done Quark gives nothing
     a.activate(&s, QUARK).await;
+    a.select(2).await;
+    a.select(1).await;
+    a.select(1).await;
     wait_until(&s, 5000, |w| w.pc(k).unwrap().map_id == 50072000).await;
     assert_eq!(s.step(|w| count(w, k, 10063701)), 0);
+    // and does not start DEM tutorial 2
+    assert_eq!(cint(&s, k, "DEM_Tutorial2"), 0);
     a.activate(&s, TEETA_DEM).await;
     wait_until(&s, 5000, |w| w.pc(k).unwrap().map_id != 50072000).await;
     wait_instance(&s, k, DEM_CORE).await;
     s.step(|w| w.pc_mut(k).unwrap().c_int["DEM_Tutorial"] = 12);
     let ep0 = ep(&s, k);
     a.activate(&s, QUARK).await;
+    // the three 2013 menus: "Primula? / Got it", "How do I get back here?", "Got it"
+    a.select(2).await;
+    a.select(1).await;
+    a.select(1).await;
     wait_until(&s, 5000, |w| w.pc(k).unwrap().map_id == 50072000).await;
     for id in [10063701, 16000203, 16000105, 16001008, 16001107] {
         assert_eq!(s.step(|w| count(w, k, id)), 1, "item {id}");
@@ -387,5 +396,7 @@ async fn dem_quark_gives_the_starter_items_and_thirty_ep() {
     assert_eq!(cint(&s, k, "DEM_QuarkEp"), 2);
     assert_eq!(cint(&s, k, "Beginner_Map"), 0);
     assert_eq!(cint(&s, k, "DEM_Tutorial"), 13);
+    // DEM tutorial 2 starts
+    assert_eq!(cint(&s, k, "DEM_Tutorial2"), 1);
     s.stop().await;
 }

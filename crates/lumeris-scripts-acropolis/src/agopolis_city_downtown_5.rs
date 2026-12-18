@@ -481,12 +481,15 @@ const SAYLA_OPTS: [&str; 6] = [
 ];
 
 /// Sayla (11000078), Lower Town (map 10024000): explains Healing Magic to a PC on the Priest job change.
-pub const SEIRA: EventDef = event_def(
-    11000078,
-    "Script.M10024000.S11000078",
-    EventKind::Npc,
-    seira,
-);
+/// Source of the DEM tutorial 2 lost-item quest.
+pub const SEIRA: EventDef = EventDef {
+    texts: QuestTexts {
+        transport_source: lumeris_scripts_quests::dem_tutorial_2::SAYLA_GIVES,
+        transport_complete_src: lumeris_scripts_quests::dem_tutorial_2::SAYLA_AFTER,
+        ..QuestTexts::DEFAULT
+    },
+    ..event_def(11000078, "Script.M10024000.S11000078", EventKind::Npc, seira)
+};
 
 fn seira(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {

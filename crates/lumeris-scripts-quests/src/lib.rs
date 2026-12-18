@@ -15,6 +15,7 @@ pub mod beginner_quest_10025001_east_acronia_pla_3;
 pub mod beginner_quest_30201000_sky_garden_court_1;
 pub mod beginner_quest_30203000_in_a_dream_1;
 pub mod beginner_quest_50032000_ruins_somewhere_1;
+pub mod dem_tutorial_2;
 pub mod dual_job_quest_20070050_infinite_corrido_1;
 pub mod jj_job_quests_tamer_quest_1;
 pub mod job_outfit_quest_lv85_1;
@@ -62,6 +63,7 @@ pub static SETS: &[&[EventDef]] = &[
     beginner_quest_30201000_sky_garden_court_1::EVENTS,
     beginner_quest_30203000_in_a_dream_1::EVENTS,
     beginner_quest_50032000_ruins_somewhere_1::EVENTS,
+    dem_tutorial_2::EVENTS,
     dual_job_quest_20070050_infinite_corrido_1::EVENTS,
     jj_job_quests_tamer_quest_1::EVENTS,
     job_outfit_quest_lv85_1::EVENTS,

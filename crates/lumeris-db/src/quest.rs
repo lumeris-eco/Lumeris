@@ -141,6 +141,8 @@ pub struct QuestInfo {
     pub npc_source: u32,
     pub npc_destination: u32,
     pub quest_counter_name: Option<String>,
+    /// EP on completion in place of the usual 3 (EP quests); 0 = the usual. Not in the quest files: set by scripts.
+    pub ep: u32,
 }
 
 impl Default for QuestInfo {
@@ -173,6 +175,7 @@ impl Default for QuestInfo {
             npc_source: 0,
             npc_destination: 0,
             quest_counter_name: None,
+            ep: 0,
         }
     }
 }

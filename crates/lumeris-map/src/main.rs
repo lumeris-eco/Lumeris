@@ -67,6 +67,7 @@ async fn main() -> Result<()> {
     seasonal::install(seasonal);
     lumeris_scripts_quests::amis_tutorial::chain_navi(&mut gd.navi);
     lumeris_scripts_quests::amis_tutorial::add_quests(&mut gd.quests);
+    lumeris_scripts_quests::dem_tutorial_2::add_quests(&mut gd.quests);
     lumeris_db::install(gd);
 
     // skills, then GM command levels

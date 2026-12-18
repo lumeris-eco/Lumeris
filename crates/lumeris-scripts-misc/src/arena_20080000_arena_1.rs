@@ -5,7 +5,7 @@ use futures::future::BoxFuture;
 use lumeris_db::actor::PlayerMode;
 use lumeris_db::global::PcRace;
 use lumeris_map_core::script::registry::{EventKind, event_def};
-use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptResult};
+use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
 use lumeris_scripts::flags::World_01;
 
 fn nothing(_ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
@@ -121,8 +121,31 @@ const DR_DEM: &str = "Dr. DEM Know-It-All";
 pub const DEM_ANYTHING_DOCTOR: EventDef =
     event_def(18000247, "Script.M50072000.S18000247", EventKind::Npc, dem_anything_doctor);
 
+/// Scenes of DEM tutorial 2 already played in this room (bits in `c_int`): Quark's first advice, the apprentice.
+const T2_SEEN: &str = "DEM_Tutorial2_Seen";
+const SEEN_QUARK: i32 = 1;
+const SEEN_APPRENTICE: i32 = 2;
+
+/// True once per PC on DEM tutorial 2: marks scene `bit` played.
+fn t2_first(ctx: &mut ScriptCtx, bit: i32) -> Result<bool, ScriptError> {
+    ctx.pc_mut(|pc| {
+        let first = pc.c_int[lumeris_scripts_quests::dem_tutorial_2::STAGE] > 0 && pc.c_int[T2_SEEN] & bit == 0;
+        if first {
+            pc.c_int[T2_SEEN] |= bit;
+        }
+        first
+    })
+}
+
 fn dem_anything_doctor(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
+        // 2013: on DEM tutorial 2 the apprentice is introduced first (the trigger was not visible; a guess)
+        if t2_first(ctx, SEEN_APPRENTICE)? {
+            ctx.say_t(131, "G-good work...$R;", "Doctor's Apprentice")?;
+            ctx.say_t(131, "Come on, speak more clearly.$R;Maybe being tongue-tied$R;runs in the family...$R;", QUARK)?;
+            ctx.say_t(131, "Well, this one...$R;you just have to get used to it?$R;", DR_DEM)?;
+            ctx.say_t(131, "...Ah, yes.$R;P-pleased... to meet you...$R;...Sorry.$R;", "Doctor's Apprentice")?;
+        }
         ctx.say_t(131, "Nice to meet you... I guess?$R;$PTo tell the truth,$R;this isn't really our first meeting.$R;$RWhen I repaired you while you were broken,$R;we already met then.$R;$PWhen I heard a non-functioning DEM$R;had been discovered, I was surprised.$R;$RWhy would a DEM be in the Emil World...$R;I wondered.$R;$PDr. Quark contacted me$R;saying \"Could you help with the repairs?\"$R;and that's how it started.$R;$PNot to brag, but when it comes to DEM,$R;no one knows more than I do!$R;$P...Ah, sorry, sorry,$R;I haven't introduced myself yet.$R;$PI'm called$R;the \"DEM Know-It-All Doctor\"!$R;$R...But that's a bit long$R;and hard to remember,$R;so just call me \"Dr. DEM\" for short.$R;$PWhen I heard you'd awakened,$R;I was truly... truly happy.$R;$PBut I was so busy restoring$R;the equipment for you$R;that I had no time to talk.$R;$PYou'd just awakened after all,$R;and if any problems occurred while incomplete,$R;there'd be nothing we could do.$R;$PI'll always be waiting for you here,$R;so come back anytime you need me.$R;$PAh, that's right!$R;$PThe \"DEManual\" that$R;Dr. Quark had me give you,$R;reading it should broaden your knowledge!$R;$PSpecifically, the more you read,$R;the more EP you'll gain,$R;so be sure to give it a thorough read!$R;", DR_DEM)?;
         let options = [
             "I want to chat",
@@ -170,7 +193,16 @@ pub const DR_QUARK: EventDef = event_def(11002232, "Script.M50072000.S11002232",
 
 fn dr_quark(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {
-        ctx.say_t(131, "Ah, you're here.$R;Need something?$R;", QUARK)?;
+        // 2013: the first talk on DEM tutorial 2 adds the ECO SHOP advice
+        if t2_first(ctx, SEEN_QUARK)? {
+            ctx.say_t(
+                131,
+                "Oh, welcome back.$R;$PAre you using the \"ECO SHOP\"?$R;Support items for Lv30 and below$R;are free to use, so you lose out$R;if you don't use them.$R;$PMy recommendation is...$R;\"Cost Limit Add\", I think.$R;It adds DEMIC panels$R;you can place chips on.$R;$PIf you want to level up fast,$R;\"EP Increase 100\"$R;is recommended.$R;",
+                QUARK,
+            )?;
+        } else {
+            ctx.say_t(131, "Ah, you're here.$R;Need something?$R;", QUARK)?;
+        }
         let options = [
             "Cost Limit Upgrade",
             "Parts Customization",

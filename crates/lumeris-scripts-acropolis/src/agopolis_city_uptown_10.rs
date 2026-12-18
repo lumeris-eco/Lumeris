@@ -5,7 +5,7 @@ use futures::future::BoxFuture;
 use lumeris_db::item::types::EquipSlot;
 use lumeris_map_core::content::knight_army::{Faction, faction_of};
 use lumeris_map_core::script::registry::{EventKind, event_def};
-use lumeris_map_core::script::{EventDef, ScriptCtx, ScriptError, ScriptResult};
+use lumeris_map_core::script::{EventDef, QuestTexts, ScriptCtx, ScriptError, ScriptResult};
 use lumeris_scripts::flags::{JobBasic_12, Knights, Neko_04, Puppetry};
 
 /// The body of an NPC without dialog: the click only ends the event.
@@ -562,8 +562,14 @@ async fn renovate(ctx: &mut ScriptCtx) -> ScriptResult {
 // ---- Uptown: Grandpa's family and friend (11000081, 11000085, 11000083) -------------------------------------------
 
 /// Grandpa's Child (11000081), Uptown (map 10023000): hands over Grandpa's Wallet during the merchant quest.
-pub const GRANDPAS_CHILD: EventDef =
-    event_def(11000081, "Script.M10023000.S11000081", EventKind::Npc, grandpas_child);
+/// Destination of the DEM tutorial 2 lost-item quest.
+pub const GRANDPAS_CHILD: EventDef = EventDef {
+    texts: QuestTexts {
+        transport_dest: lumeris_scripts_quests::dem_tutorial_2::CHILD_TAKES,
+        ..QuestTexts::DEFAULT
+    },
+    ..event_def(11000081, "Script.M10023000.S11000081", EventKind::Npc, grandpas_child)
+};
 
 fn grandpas_child(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
     Box::pin(async move {

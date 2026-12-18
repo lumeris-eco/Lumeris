@@ -1116,7 +1116,31 @@ fn dr_quark(ctx: &mut ScriptCtx) -> BoxFuture<'_, ScriptResult> {
         )?;
         ctx.say_t(
             131,
-            "Where... um, faster than words$R;is having \"Primula\"$R;show you the way.$R;$PWell then, start$R;\"DEM Tutorial 2.\"$R;$PIf you close the navigation info$R;by mistake, open the event$R;navigation from \"Event Navi\" in$R;Quest Navi Info in the menu and$R;you can resume anytime.$R;",
+            "The place is... um, rather than$R;explain it in words, it's faster$R;to have \"Primula\"$R;show you the way.$R;",
+            QUARK,
+        )?;
+        // 2013: an untitled menu; only "Got it" was seen, so both go on
+        ctx.select("", "", &["Primula?", "Got it"]).await?;
+        ctx.say_t(131, "Well then,$R;start$R;\"DEM Tutorial 2.\"$R;", QUARK)?;
+        // only once DEM tutorial 1 is done (the stage moved on with the gifts above)
+        if stage(ctx)? == DONE {
+            crate::dem_tutorial_2::start(ctx)?;
+        }
+        ctx.say_t(
+            131,
+            "If you end the navigation$R;by mistake, press the \"navi\"$R;button in the menu at the right$R;edge of the screen and you can$R;resume anytime.$R;",
+            QUARK,
+        )?;
+        ctx.select("", "", &["How do I get back here?"]).await?;
+        ctx.say_t(
+            131,
+            "Right outside there's an Elekiter$R;called the \"Lab Guide\";$R;talk to it and you can$R;come back here.$R;",
+            QUARK,
+        )?;
+        ctx.select("", "", &["Got it"]).await?;
+        ctx.say_t(
+            131,
+            "Well, just try going$R;outside for now.$R;Getting lost is good experience too!$R;Now, off you go!$R;",
             QUARK,
         )?;
         // security: paid once, only while marked due

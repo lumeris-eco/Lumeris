@@ -142,7 +142,8 @@ impl ScriptCtx {
             pc.set_cp(pc.cp().wrapping_add(info.cp));
             // a quest completion gives 3 EP, raised by the EP boost, capped at max EP; the player info sent when the
             // quest is dropped shows it (official H.E.ART page, heartskill.html: 通常クエストを達成する 3ポイント)
-            pc.ep = pc.ep.saturating_add(crate::timed::EPBoost::gain(pc, QUEST_EP, Q::now())).min(pc.max_ep);
+            let ep = if info.ep > 0 { info.ep } else { QUEST_EP };
+            pc.ep = pc.ep.saturating_add(crate::timed::EPBoost::gain(pc, ep, Q::now())).min(pc.max_ep);
             if !too_easy {
                 pc.set_fame(pc.fame().wrapping_add(info.fame));
             }
